@@ -3,9 +3,11 @@
 ## Setup
 
 ```bash
-corepack enable
-pnpm install
+corepack pnpm install
+corepack pnpm check
 ```
+
+If `corepack enable` works on your machine, plain `pnpm install` and `pnpm check` are equivalent.
 
 Copy `.dev.vars.example` to `.dev.vars` and fill it with local values. Never commit `.dev.vars`.
 

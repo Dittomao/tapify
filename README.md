@@ -53,10 +53,11 @@ Read [`CONTEXT.md`](CONTEXT.md) first. It is the one-page memory for every new m
 The application scaffold is not built yet. The context check runs now:
 
 ```bash
-corepack enable
-pnpm install
-pnpm check
+corepack pnpm install
+corepack pnpm check
 ```
+
+If `corepack enable` works on your machine, plain `pnpm install` and `pnpm check` are equivalent.
 
 When the app scaffold lands, this section will add:
 
