@@ -1,0 +1,5 @@
+{
+  "name": "Tapify",
+  "description": "QR redirect bridge and admin dashboard for managing dynamic physical QR card destinations with 302 no-store redirects, first-scan activation, bulk SVG/PNG export, and scan analytics.",
+  "requestFramePermissions": []
+}

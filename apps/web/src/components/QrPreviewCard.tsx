@@ -1,0 +1,212 @@
+import { useEffect, useState } from 'react';
+import { Check, Copy, Download, ExternalLink } from 'lucide-react';
+import { buildRedirectUrl } from '@tapify/core';
+import { generateQrSvg, type QrErrorCorrection } from '@tapify/qr';
+import { api } from '../lib/api';
+
+interface QrPreviewCardProps {
+  qrId?: number;
+  code: string;
+  serial?: string | null;
+  baseUrl: string;
+  showDownloads?: boolean;
+}
+
+function svgToDataUri(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+export function QrPreviewCard({
+  qrId,
+  code,
+  serial,
+  baseUrl,
+  showDownloads = true,
+}: QrPreviewCardProps) {
+  const [ecLevel, setEcLevel] = useState<QrErrorCorrection>('Q');
+  const [includeCaption, setIncludeCaption] = useState(true);
+  const [svgDataUri, setSvgDataUri] = useState<string>('');
+  const [copied, setCopied] = useState(false);
+  const [downloading, setDownloading] = useState<'svg' | 'png' | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  const redirectUrl = buildRedirectUrl(baseUrl, code);
+  const safeBaseName = `${serial ? `${serial}_` : ''}${code}`.replace(/[^A-Za-z0-9._-]/g, '-');
+
+  useEffect(() => {
+    let active = true;
+    generateQrSvg(redirectUrl, {
+      errorCorrectionLevel: ecLevel,
+      margin: 4,
+      captionCode: includeCaption ? code : undefined,
+      captionSerial: includeCaption ? serial : undefined,
+    })
+      .then((svg) => {
+        if (active) setSvgDataUri(svgToDataUri(svg));
+      })
+      .catch(() => {
+        if (active) setSvgDataUri('');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [redirectUrl, ecLevel, includeCaption, code, serial]);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(redirectUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard fallback unavailable in restricted frames
+    }
+  };
+
+  const handleDownloadSvg = async () => {
+    if (!qrId) return;
+    setDownloading('svg');
+    setDownloadError(null);
+    try {
+      await api.downloadSvg(qrId, `${safeBaseName}.svg`, ecLevel, includeCaption);
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : 'SVG download failed.');
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  const handleDownloadPng = async () => {
+    if (!qrId) return;
+    setDownloading('png');
+    setDownloadError(null);
+    try {
+      await api.downloadPng(qrId, `${safeBaseName}.png`, ecLevel);
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : 'PNG download failed.');
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-lg p-5">
+      <div className="flex items-center justify-between gap-2 mb-4">
+        <h2 className="text-sm font-semibold text-slate-900">Encoded Redirect QR</h2>
+        <span className="text-xs font-mono text-slate-500 tabular-nums">
+          ECC {ecLevel} · 4-mod quiet zone
+        </span>
+      </div>
+
+      <div className="flex justify-center bg-slate-50 border border-slate-200 rounded-md p-4">
+        {svgDataUri ? (
+          <img
+            src={svgDataUri}
+            alt={`QR code encoding ${redirectUrl}`}
+            className="w-52 h-auto max-w-full bg-white rounded-sm"
+          />
+        ) : (
+          <div className="w-52 h-52 bg-slate-100 rounded-sm flex items-center justify-center text-xs text-slate-500">
+            Generating QR…
+          </div>
+        )}
+      </div>
+
+      <div className="mt-4">
+        <p className="text-xs text-slate-500 mb-1">Permanent redirect address (printed on card)</p>
+        <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">
+          <code className="text-xs font-mono text-slate-800 truncate flex-1" title={redirectUrl}>
+            {redirectUrl}
+          </code>
+          <button
+            type="button"
+            onClick={handleCopy}
+            aria-label="Copy permanent redirect URL"
+            className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-blue-700 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md" role="group" aria-label="Error correction level">
+          <button
+            type="button"
+            onClick={() => setEcLevel('Q')}
+            className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+              ecLevel === 'Q'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Level Q (25%)
+          </button>
+          <button
+            type="button"
+            onClick={() => setEcLevel('H')}
+            className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+              ecLevel === 'H'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Level H (30%)
+          </button>
+        </div>
+
+        <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={includeCaption}
+            onChange={(e) => setIncludeCaption(e.target.checked)}
+            className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+          />
+          Print code caption
+        </label>
+      </div>
+
+      {showDownloads && qrId && (
+        <div className="mt-4 pt-4 border-t border-slate-100 space-y-2.5">
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={handleDownloadSvg}
+              disabled={downloading !== null}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {downloading === 'svg' ? 'Exporting…' : 'Download SVG'}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadPng}
+              disabled={downloading !== null}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {downloading === 'png' ? 'Exporting…' : 'Download PNG'}
+            </button>
+          </div>
+
+          <a
+            href={`/q/${encodeURIComponent(code)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors whitespace-nowrap"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            Test Redirect (/q/{code})
+          </a>
+
+          {downloadError && (
+            <p className="text-xs text-red-600" role="alert">
+              {downloadError}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -2,17 +2,41 @@
   "name": "tapify",
   "version": "0.0.0",
   "private": true,
+  "type": "module",
   "description": "Tapify — QR redirect bridge and admin dashboard",
-  "packageManager": "pnpm@10.0.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "check": "node scripts/check.mjs",
-    "dev": "echo \"Scaffold pending: add the web app\"",
-    "build": "echo \"Scaffold pending: add the web app\"",
-    "lint": "node scripts/check.mjs",
-    "typecheck": "node scripts/check.mjs",
-    "test": "node scripts/check.mjs"
+    "dev": "tsx server.ts",
+    "build": "vite build",
+    "start": "NODE_ENV=production tsx server.ts",
+    "lint": "tsc --noEmit && node scripts/check.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test packages/core/src/core.test.ts packages/qr/src/qr.test.ts apps/web/src/edge/store.test.ts",
+    "check": "node scripts/check.mjs && npm run typecheck && npm run test"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "express": "^5.3.0",
+    "jszip": "^3.10.2",
+    "lucide-react": "^1.83.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
   }
 }
