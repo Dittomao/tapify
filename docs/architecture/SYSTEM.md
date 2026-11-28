@@ -1,0 +1,88 @@
+# System Architecture
+
+## Overview
+
+```text
+                    ┌──────────────────────────┐
+                    │  React dashboard (/admin) │
+                    └─────────────┬────────────┘
+                                  │ fetch /api/*
+                                  v
+┌──────────────┐       ┌──────────────────────────┐       ┌──────────────┐
+│ Printed card │──────>│  Cloudflare Worker       │──────>│  Destination │
+│ QR /q/CODE   │       │  /q/:code → D1 lookup    │  302  │  Google / IG │
+└──────────────┘       └─────────────┬────────────┘       └──────────────┘
+                                      │
+                                      v
+                            ┌──────────────────┐
+                            │  D1 (SQLite)     │
+                            │  qr_links        │
+                            │  qr_daily_stats  │
+                            │  qr_changes      │
+                            └──────────────────┘
+```
+
+One Cloudflare Worker serves:
+
+- the React dashboard (static assets),
+- the admin API (`/api/*`),
+- the public redirect (`/q/:code`),
+- the first-scan activation page.
+
+Keeping the dashboard and API on the same origin avoids cross-domain cookie problems.
+
+## Redirect path
+
+1. Request: `GET /q/7K2M9Q`.
+2. Validate the code format.
+3. Query D1: `SELECT destination_url, status FROM qr_links WHERE code = ?`.
+4. If `active` and the URL is valid:
+   - increment counters asynchronously,
+   - return `302` with `Location: <destination>`,
+   - set `Cache-Control: no-store, no-cache, must-revalidate`.
+5. If `unassigned`: redirect to `/activate/7K2M9Q` (or render the activation page).
+6. If `disabled` or unknown: render a friendly fallback page.
+
+**Never use 301.** A 301 is cached by browsers and phones; the edit would not take effect.
+
+## Dashboard path
+
+- `/login` — admin login.
+- `/admin` — overview and QR list.
+- `/admin/qr/new` — create one QR.
+- `/admin/qr/bulk` — create many.
+- `/admin/qr/:id` — edit, analytics, download, disable.
+- `/activate/:code` — first-scan setup (admin login required).
+
+## Auth
+
+- One admin account.
+- Password hash stored as a Worker secret, not in D1.
+- Login sets a signed, `HttpOnly`, `Secure`, `SameSite=Lax` session cookie.
+- Rate-limit login attempts.
+- The public scan route never exposes edit controls after activation.
+
+## QR generation
+
+- QR content is always `PUBLIC_BASE_URL + "/q/" + code`.
+- Error correction: Q or H.
+- Margin: at least 4 modules.
+- Output: SVG for print, PNG for preview.
+- The QR never contains the destination URL.
+
+## Analytics
+
+- `qr_links.scan_count` and `last_scan_at` for totals.
+- `qr_daily_stats` for one row per QR per day.
+- Increment with `ctx.waitUntil()` or a batched write so the redirect is not delayed.
+- Do not store raw IP addresses. Optional country/device metadata must be aggregate-only.
+
+## Why Cloudflare instead of Supabase
+
+- D1 is SQLite and easily handles ~2,000 rows.
+- Workers run at the edge and are a natural fit for redirects.
+- No free-project pausing.
+- One platform for hosting, API, redirect and database.
+- Data is portable: export SQLite and move to a VPS if needed.
+
+Supabase remains an option only if the product later becomes a complex multi-user SaaS with file uploads and roles. That is not this phase.

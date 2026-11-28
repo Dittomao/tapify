@@ -1,0 +1,51 @@
+# AGENTS.md — Rules for Coding Agents
+
+Read this file and `CONTEXT.md` before changing anything. These rules apply to every coding agent and every machine.
+
+## Product rules
+
+1. **One QR = one destination.** Do not add multi-link profiles or activation forms beyond the first-scan setup without a decision record.
+2. **The QR encodes the redirect URL, never the destination.** The QR must stay `https://<domain>/q/<code>`.
+3. **Use 302, never 301.** Add `Cache-Control: no-store` to redirect responses.
+4. **After activation, editing happens only in `/admin`.** The public scan route must never expose an edit form.
+5. **Cards are manufactured inactive.** A new QR is `unassigned` until an admin activates it.
+6. **Do not delete a QR record.** Disable it instead; a printed card exists in the physical world.
+7. **Do not build card design, PDF, inventory, NFC or reseller features** in this phase. They are explicitly out of scope in `CONTEXT.md`.
+
+## Technical rules
+
+- Stack: React + TypeScript + Vite on **Cloudflare Workers** with **D1**. Do not introduce Supabase, Postgres, Firebase or another database.
+- Use the schema in `migrations/`. Migrations are append-only; never edit an applied migration.
+- Keep the redirect route fast: one indexed D1 lookup, then `Response.redirect(url, 302)`.
+- Validate destinations: `https://` only (allow `http://` only if a decision record explicitly permits it). Reject `javascript:`, `data:`, `file:` and other schemes.
+- Never build an open redirect (`?url=...`). Destinations come only from the admin-managed database.
+- Never commit secrets. `.dev.vars` is ignored; use `.dev.vars.example` for placeholders.
+- Use `pnpm`. Commit `pnpm-lock.yaml`. Do not mix package managers.
+- Pin Node in `.nvmrc` and `package.json`.
+- Keep line endings LF; `.gitattributes` handles this.
+
+## Code quality
+
+- Run `pnpm check` before opening a PR.
+- Add tests for redirect status, `no-store`, unassigned/disabled behavior, and URL validation.
+- Keep PRs small: one concern per PR.
+- Update `CONTEXT.md` when a product decision changes.
+- Add a decision record in `docs/decisions/` for architectural changes.
+- Do not commit generated files (`node_modules`, `dist`, `.wrangler`, QR ZIPs, coverage).
+
+## Multi-agent / multi-machine workflow
+
+1. `git pull` before starting.
+2. Create a branch: `feat/<slug>`, `fix/<slug>`, `docs/<slug>`.
+3. Commit often with clear messages.
+4. Push and open a PR. CI must pass.
+5. Rebase on `main` before merging.
+6. Do not push directly to `main`.
+
+## What to read first
+
+- `CONTEXT.md`
+- `docs/product/SCOPE.md`
+- `docs/architecture/SYSTEM.md`
+- `docs/architecture/DATA_MODEL.md`
+- relevant `docs/decisions/*.md`

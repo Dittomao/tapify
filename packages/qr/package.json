@@ -1,0 +1,9 @@
+{
+  "name": "@tapify/qr",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "echo \"Scaffold pending: add QR tests\""
+  }
+}

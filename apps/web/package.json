@@ -1,0 +1,11 @@
+{
+  "name": "@tapify/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "echo \"Scaffold pending: add Vite + Worker\"",
+    "build": "echo \"Scaffold pending: add Vite + Worker\"",
+    "check": "echo \"Scaffold pending: add web checks\""
+  }
+}

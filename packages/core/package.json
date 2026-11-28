@@ -1,0 +1,9 @@
+{
+  "name": "@tapify/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "echo \"Scaffold pending: add core tests\""
+  }
+}

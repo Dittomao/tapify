@@ -1,0 +1,43 @@
+# Dependencies and build output
+node_modules/
+.pnpm-store/
+.pnpm-workspace-state.json
+.pnpm-debug.log*
+dist/
+coverage/
+.wrangler/
+.turbo/
+*.tsbuildinfo
+package-lock.json
+yarn.lock
+
+# Environment and secrets
+.dev.vars
+.env
+.env.*
+!.env.example
+!.dev.vars.example
+
+# Local research workspace and large media
+/analysis/
+*.apks
+*.mp4
+*.wav
+*.onnx
+*.bin
+models/
+venv/
+__pycache__/
+*.pyc
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Logs and temporary files
+*.log
+tmp/

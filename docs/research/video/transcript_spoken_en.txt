@@ -1,0 +1,45 @@
+language=hi probability=0.9904396533966064 task=translate
+[75.70-77.18] I was not able to hear the sound of my voice
+[77.18-83.78] So the thing is, as soon as he scans the QR code, his own website comes out
+[83.78-88.40] Then he said that we have to put all the links that we have to put
+[88.40-92.86] And then after doing it live, we have to copy this link from there
+[92.86-99.54] I don't know if it will show in the end, but yes, we have to copy that link and put it in NFC
+[100.88-103.46] So if you open it in NFC, it will look like this
+[103.46-106.74] See, all this is needed in one thing and we have to make our own website
+[108.68-120.62] And the thing is, not only this, this is the thing
+[120.62-124.12] He made his own card like this, this is the QR code
+[124.12-127.38] Not at the back, we have to keep our own website in our own admin dashboard
+[128.86-131.94] That you can generate 10 QR codes yourself
+[132.56-137.50] You can generate 20 QR codes within one click or 50 to 100
+[137.50-137.88] You understand?
+[138.10-140.38] You can generate 100 QR codes yourself on this website
+[141.62-144.54] On this website, whenever you want, you can make it like this
+[144.54-145.78] You have to do something like that
+[145.78-148.74] And with each QR code, there should be a special number
+[148.74-150.04] Like this one has a number below
+[150.04-152.02] So we will keep it with us
+[152.02-156.20] By chance, if someone has an issue that he has to remove it from here
+[156.20-159.92] So if he gives us this number, we can remove it
+[159.92-162.34] And we will have access to it
+[162.34-164.02] How to keep the QR code active
+[164.02-166.28] Meaning, it will remain active the whole time
+[166.92-170.36] If someone has to deactivate it, then we will remove the link from there
+[170.38-171.38] We can remove it and deactivate it
+[171.38-172.58] We have to do something like this
+[172.58-176.04] And we have to do the same with Instagram
+[177.34-178.30] Where is it?
+[179.46-180.42] With this card
+[180.42-184.80] I will do this with Google
+[184.80-186.30] There will be no issue with Instagram
+[186.30-189.86] The main thing with this is that we have to make a link for the last one
+[191.04-192.70] First, the QR code will be scanned
+[192.70-195.70] After scanning the QR code, we will fill all the details in it
+[195.70-197.94] Instagram, Google and WhatsApp
+[197.94-202.88] And then after filling it on our website, its own profile will be created
+[202.88-204.16] Its own URL will be created
+[204.16-206.16] And we will copy that URL in NFC
+[206.78-208.94] So if you tap on NFC, it should have its own profile
+[209.70-210.98] Do you understand?
+[211.22-213.26] We need our own website
+[213.86-214.14] And...
+[216.26-217.14] What was I supposed to show?
