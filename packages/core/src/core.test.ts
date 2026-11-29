@@ -4,8 +4,13 @@ import {
   buildRedirectUrl,
   canTransitionStatus,
   CODE_ALPHABET,
+  collectCatalogFacets,
   escapeCsvCell,
   evaluateRedirect,
+  extractClientGroup,
+  extractDestinationHost,
+  extractSerialPrefix,
+  filterAndSortQrs,
   formatQrManifestCsv,
   formatSerial,
   generateCode,
@@ -115,4 +120,63 @@ test('isTemporaryTestOrigin flags workers.dev and local preview hosts while allo
 
   assert.equal(isTemporaryTestOrigin('https://qr.mybrand.com'), false);
   assert.equal(isTemporaryTestOrigin('https://tapify.co'), false);
+});
+
+test('catalog helpers extract client/domain/batch facets and filter/sort across any parameter', () => {
+  const links: QrLink[] = [
+    makeLink({
+      id: 1,
+      code: 'AAA111',
+      serial: 'TPF-0001',
+      label: 'Sharma Dental — Front Desk',
+      destination_url: 'https://g.page/r/sharma-dental/review',
+      scan_count: 140,
+      last_scan_at: '2026-11-28T10:00:00.000Z',
+    }),
+    makeLink({
+      id: 2,
+      code: 'BBB222',
+      serial: 'CAFE-0002',
+      label: 'Kora Coffee — Table 4',
+      destination_url: 'https://www.instagram.com/kora.coffee',
+      scan_count: 25,
+      last_scan_at: '2026-11-27T10:00:00.000Z',
+    }),
+    makeLink({
+      id: 3,
+      code: 'CCC333',
+      serial: 'TPF-0003',
+      label: 'Batch #1 — Unassigned Card 03',
+      destination_url: null,
+      status: 'unassigned',
+      scan_count: 0,
+      last_scan_at: null,
+    }),
+  ];
+
+  assert.equal(extractDestinationHost(links[1]!.destination_url), 'instagram.com');
+  assert.equal(extractSerialPrefix(links[1]!.serial), 'CAFE');
+  assert.equal(extractClientGroup(links[0]!), 'Sharma Dental');
+  assert.equal(extractClientGroup(links[2]!), null);
+
+  const facets = collectCatalogFacets(links);
+  assert.deepEqual(facets.clients.map((c) => c.value), ['Kora Coffee', 'Sharma Dental']);
+  assert.deepEqual(facets.domains.map((d) => d.value), ['g.page', 'instagram.com']);
+  assert.deepEqual(facets.batches, [
+    { value: 'TPF', count: 2 },
+    { value: 'CAFE', count: 1 },
+  ]);
+
+  assert.equal(filterAndSortQrs(links, { client: 'Sharma Dental' }).length, 1);
+  assert.equal(filterAndSortQrs(links, { domain: 'instagram.com' })[0]?.code, 'BBB222');
+  assert.equal(filterAndSortQrs(links, { batch: 'TPF' }).length, 2);
+  assert.equal(filterAndSortQrs(links, { q: 'instagram' })[0]?.code, 'BBB222');
+  assert.deepEqual(
+    filterAndSortQrs(links, { sortBy: 'scans_desc' }).map((l) => l.code),
+    ['AAA111', 'BBB222', 'CCC333']
+  );
+  assert.deepEqual(
+    filterAndSortQrs(links, { sortBy: 'client_asc' }).map((l) => l.code),
+    ['CCC333', 'BBB222', 'AAA111']
+  );
 });

@@ -17,6 +17,7 @@ import {
 } from '@tapify/qr';
 import type { QrRepository } from './repository';
 import type { AdminAuthManager, SessionPayload } from './auth';
+import { executeBatchQrAction } from './batch';
 
 interface AuthenticatedRequest extends Request {
   adminSession?: SessionPayload;
@@ -344,6 +345,31 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
       res.status(400).json({ error: err instanceof Error ? err.message : 'Bulk creation failed.' });
     }
   });
+
+  router.post(
+    '/api/admin/qr/batch',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      res.set(NO_STORE_HEADERS);
+      try {
+        const body =
+          typeof req.body === 'object' && req.body !== null
+            ? (req.body as Record<string, unknown>)
+            : {};
+        const result = await executeBatchQrAction(
+          store,
+          body,
+          req.adminSession?.sub ?? 'admin'
+        );
+        res.json({
+          ...result,
+          publicBaseUrl: resolvePublicBaseUrl(req),
+        });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Batch update failed.' });
+      }
+    }
+  );
 
   router.post(
     '/api/admin/qr/bulk-zip',

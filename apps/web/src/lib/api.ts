@@ -191,6 +191,24 @@ export const api = {
       body: JSON.stringify({ status }),
     }),
 
+  batchUpdateQrs: (input: {
+    ids: number[];
+    action: 'disable' | 'enable' | 'assign';
+    destinationUrl?: string;
+    label?: string;
+    appendSerialToLabel?: boolean;
+  }) =>
+    requestJson<{
+      action: 'disable' | 'enable' | 'assign';
+      updatedIds: number[];
+      skippedIds: number[];
+      items: QrLink[];
+      publicBaseUrl: string;
+    }>('/api/admin/qr/batch', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
   downloadSvg: async (id: number, filename: string, ec: 'Q' | 'H', caption: boolean) => {
     const blob = await requestBlob(
       `/api/admin/qr/${id}/svg?ec=${ec}&caption=${caption ? '1' : '0'}`

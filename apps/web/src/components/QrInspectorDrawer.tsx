@@ -1,0 +1,517 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowUpRight,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  Power,
+  X,
+} from 'lucide-react';
+import {
+  buildRedirectUrl,
+  extractClientGroup,
+  validateDestinationUrl,
+  type QrLink,
+} from '@tapify/core';
+import { generateQrSvg } from '@tapify/qr';
+import { api, type QrDetailWithOrigin } from '../lib/api';
+import { formatDateTime, truncateUrl } from '../lib/format';
+import { Link } from '../lib/router';
+import { StatusText } from './StatusText';
+import { ScanChart } from './ScanChart';
+
+interface QrInspectorDrawerProps {
+  qrId: number | null;
+  onClose: () => void;
+  onUpdated: (updated: QrLink) => void;
+}
+
+export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawerProps) {
+  const [detail, setDetail] = useState<QrDetailWithOrigin | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [label, setLabel] = useState('');
+  const [serial, setSerial] = useState('');
+  const [destinationUrl, setDestinationUrl] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const [confirmDisable, setConfirmDisable] = useState(false);
+  const [togglingStatus, setTogglingStatus] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [downloadingSvg, setDownloadingSvg] = useState(false);
+  const [qrSvgUri, setQrSvgUri] = useState('');
+
+  useEffect(() => {
+    if (qrId === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [qrId, onClose]);
+
+  useEffect(() => {
+    if (qrId === null) {
+      setDetail(null);
+      return;
+    }
+
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
+    setSaveMessage(null);
+    setSaveError(null);
+    setConfirmDisable(false);
+
+    api
+      .getQrDetail(qrId)
+      .then((res) => {
+        if (cancelled) return;
+        setDetail(res);
+        setLabel(res.qr.label ?? '');
+        setSerial(res.qr.serial ?? '');
+        setDestinationUrl(res.qr.destination_url ?? '');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLoadError(err instanceof Error ? err.message : 'Could not load QR details.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [qrId]);
+
+  const redirectUrl = useMemo(() => {
+    if (!detail) return '';
+    return buildRedirectUrl(detail.publicBaseUrl || window.location.origin, detail.qr.code);
+  }, [detail]);
+
+  useEffect(() => {
+    if (!detail || !redirectUrl) {
+      setQrSvgUri('');
+      return;
+    }
+    let active = true;
+    generateQrSvg(redirectUrl, {
+      errorCorrectionLevel: 'Q',
+      margin: 4,
+      captionCode: detail.qr.code,
+      captionSerial: detail.qr.serial,
+    })
+      .then((svg) => {
+        if (active) setQrSvgUri(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+      })
+      .catch(() => {
+        if (active) setQrSvgUri('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [detail, redirectUrl]);
+
+  const urlCheck = useMemo(() => {
+    if (!destinationUrl.trim()) return null;
+    return validateDestinationUrl(destinationUrl);
+  }, [destinationUrl]);
+
+  if (qrId === null) return null;
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail) return;
+    setSaveError(null);
+    setSaveMessage(null);
+
+    if (destinationUrl.trim() && urlCheck && !urlCheck.valid) {
+      setSaveError(urlCheck.error ?? 'Destination URL must start with https://');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const updated = await api.updateQr(detail.qr.id, {
+        label: label.trim(),
+        serial: serial.trim(),
+        destinationUrl: destinationUrl.trim(),
+      });
+      setDetail(updated);
+      setLabel(updated.qr.label ?? '');
+      setSerial(updated.qr.serial ?? '');
+      setDestinationUrl(updated.qr.destination_url ?? '');
+      setSaveMessage('Changes saved live.');
+      onUpdated(updated.qr);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save changes.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleStatus = async (target: 'active' | 'disabled') => {
+    if (!detail) return;
+    setTogglingStatus(true);
+    setSaveError(null);
+    setSaveMessage(null);
+    try {
+      const updated = await api.updateQrStatus(detail.qr.id, target);
+      setDetail(updated);
+      setConfirmDisable(false);
+      setSaveMessage(target === 'disabled' ? 'QR card disabled.' : 'QR card re-enabled.');
+      onUpdated(updated.qr);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Status update failed.');
+    } finally {
+      setTogglingStatus(false);
+    }
+  };
+
+  const handleCopy = async () => {
+    if (!redirectUrl) return;
+    try {
+      await navigator.clipboard.writeText(redirectUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard blocked in restricted frames
+    }
+  };
+
+  const handleDownloadSvg = async () => {
+    if (!detail) return;
+    setDownloadingSvg(true);
+    try {
+      const baseName = `${detail.qr.serial ? `${detail.qr.serial}_` : ''}${detail.qr.code}`.replace(
+        /[^A-Za-z0-9._-]/g,
+        '-'
+      );
+      await api.downloadSvg(detail.qr.id, `${baseName}.svg`, 'Q', true);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'SVG download failed.');
+    } finally {
+      setDownloadingSvg(false);
+    }
+  };
+
+  const clientName = detail ? extractClientGroup(detail.qr) : null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-label={detail ? `Inspect QR ${detail.qr.code}` : 'Inspect QR Code'}
+    >
+      <div
+        className="fixed inset-0 bg-slate-900/30 transition-opacity"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+
+      <aside className="relative z-10 w-full max-w-xl bg-white border-l border-slate-200 h-full flex flex-col shadow-xl">
+        {/* Drawer Header */}
+        <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4 shrink-0">
+          <div className="min-w-0">
+            {detail ? (
+              <>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h2 className="text-lg font-mono font-bold text-slate-900 tracking-tight">
+                    {detail.qr.code}
+                  </h2>
+                  {detail.qr.serial && (
+                    <>
+                      <span className="text-slate-300" aria-hidden="true">·</span>
+                      <span className="text-xs font-mono text-slate-600">{detail.qr.serial}</span>
+                    </>
+                  )}
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <StatusText status={detail.qr.status} />
+                </div>
+                <p className="text-xs text-slate-500 mt-1 truncate">
+                  {clientName ? `${clientName} · ` : ''}
+                  Created {formatDateTime(detail.qr.created_at)}
+                </p>
+              </>
+            ) : (
+              <h2 className="text-base font-semibold text-slate-900">Loading QR details…</h2>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close inspector"
+            className="p-2 -mr-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Drawer Body */}
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+          {loading ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-3 gap-3">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="h-20 bg-slate-100 rounded-md animate-pulse" />
+                ))}
+              </div>
+              <div className="h-44 bg-slate-100 rounded-md animate-pulse" />
+              <div className="h-52 bg-slate-100 rounded-md animate-pulse" />
+            </div>
+          ) : loadError || !detail ? (
+            <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-sm text-red-700">
+              {loadError ?? 'QR code not found.'}
+            </div>
+          ) : (
+            <>
+              {/* Quick Redirect Strip */}
+              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">
+                <code className="text-xs font-mono text-slate-800 truncate flex-1" title={redirectUrl}>
+                  {redirectUrl}
+                </code>
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-blue-700 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? 'Copied' : 'Copy'}
+                </button>
+                <span className="text-slate-300" aria-hidden="true">|</span>
+                <a
+                  href={`/q/${encodeURIComponent(detail.qr.code)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline whitespace-nowrap shrink-0"
+                >
+                  Test
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+
+              {/* Per-QR Analytics Summary */}
+              <section aria-label="QR analytics" className="space-y-3">
+                <div className="grid grid-cols-4 gap-2.5">
+                  <div className="border border-slate-200 rounded-lg p-3">
+                    <p className="text-[11px] text-slate-500">Today</p>
+                    <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums mt-0.5">
+                      {detail.analytics.today.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="border border-slate-200 rounded-lg p-3">
+                    <p className="text-[11px] text-slate-500">7 Days</p>
+                    <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums mt-0.5">
+                      {detail.analytics.last7Days.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="border border-slate-200 rounded-lg p-3">
+                    <p className="text-[11px] text-slate-500">30 Days</p>
+                    <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums mt-0.5">
+                      {detail.analytics.last30Days.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="border border-slate-200 rounded-lg p-3">
+                    <p className="text-[11px] text-slate-500">Lifetime</p>
+                    <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums mt-0.5">
+                      {detail.analytics.total.toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+
+                <ScanChart
+                  data={detail.analytics.daily}
+                  title="14-Day Scans"
+                  subtitle={`Last scan: ${formatDateTime(detail.qr.last_scan_at)}`}
+                />
+              </section>
+
+              {/* Inline Quick Edit */}
+              <form onSubmit={handleSave} className="pt-5 border-t border-slate-200 space-y-4" noValidate>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-slate-900">Edit Card &amp; Destination</h3>
+                  <Link
+                    to={`/admin/qr/${detail.qr.id}`}
+                    onClick={onClose}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline whitespace-nowrap"
+                  >
+                    Full detail page
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+
+                <div>
+                  <label htmlFor="inspector-label" className="block text-xs font-medium text-slate-700 mb-1">
+                    Customer / Card label
+                  </label>
+                  <input
+                    id="inspector-label"
+                    type="text"
+                    value={label}
+                    onChange={(e) => setLabel(e.target.value)}
+                    placeholder="e.g. Sharma Dental — Front Desk"
+                    maxLength={120}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Tip: Use &ldquo;Customer Name — Location&rdquo; to automatically group cards by customer.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="inspector-serial" className="block text-xs font-medium text-slate-700 mb-1">
+                      Serial number
+                    </label>
+                    <input
+                      id="inspector-serial"
+                      type="text"
+                      value={serial}
+                      onChange={(e) => setSerial(e.target.value)}
+                      placeholder="e.g. TPF-0005"
+                      maxLength={40}
+                      className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      onClick={handleDownloadSvg}
+                      disabled={downloadingSvg}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      {downloadingSvg ? 'Exporting…' : 'Download SVG'}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="inspector-destination" className="block text-xs font-medium text-slate-700 mb-1">
+                    Destination URL (HTTPS)
+                  </label>
+                  <input
+                    id="inspector-destination"
+                    type="url"
+                    value={destinationUrl}
+                    onChange={(e) => setDestinationUrl(e.target.value)}
+                    placeholder="https://g.page/r/your-business/review"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                  />
+                  {urlCheck && !urlCheck.valid && (
+                    <p className="text-xs text-red-600 mt-1" role="alert">
+                      {urlCheck.error}
+                    </p>
+                  )}
+                </div>
+
+                {saveError && (
+                  <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2" role="alert">
+                    {saveError}
+                  </p>
+                )}
+
+                {saveMessage && (
+                  <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2" role="status">
+                    {saveMessage}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="px-4 py-2 text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    {saving ? 'Saving…' : 'Save Changes'}
+                  </button>
+
+                  {detail.qr.status === 'disabled' ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleStatus('active')}
+                      disabled={togglingStatus || !detail.qr.destination_url}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md hover:bg-emerald-100 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Power className="w-3.5 h-3.5" />
+                      {togglingStatus ? 'Updating…' : 'Re-enable Card'}
+                    </button>
+                  ) : !confirmDisable ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDisable(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-md hover:bg-red-50 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Power className="w-3.5 h-3.5" />
+                      Disable Card
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleStatus('disabled')}
+                        disabled={togglingStatus}
+                        className="px-3 py-1.5 text-xs font-medium text-white bg-red-600 rounded-md hover:bg-red-700 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                      >
+                        {togglingStatus ? 'Disabling…' : 'Confirm disable'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDisable(false)}
+                        className="px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer whitespace-nowrap"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </form>
+
+              {/* Compact QR Preview + Recent Changes */}
+              <div className="pt-5 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-5 items-start">
+                <div className="sm:col-span-5 flex flex-col items-center bg-slate-50 border border-slate-200 rounded-lg p-3">
+                  {qrSvgUri ? (
+                    <img
+                      src={qrSvgUri}
+                      alt={`QR code ${detail.qr.code}`}
+                      className="w-36 h-auto bg-white rounded-sm"
+                    />
+                  ) : (
+                    <div className="w-36 h-36 bg-slate-100 rounded-sm" />
+                  )}
+                </div>
+
+                <div className="sm:col-span-7 space-y-2.5">
+                  <h3 className="text-xs font-semibold text-slate-900">Recent Changes</h3>
+                  {detail.changes.length === 0 ? (
+                    <p className="text-xs text-slate-500">No destination changes recorded yet.</p>
+                  ) : (
+                    <ul className="divide-y divide-slate-100 text-xs">
+                      {detail.changes.slice(0, 4).map((ch) => (
+                        <li key={ch.id} className="py-2 first:pt-0">
+                          <p className="font-mono text-slate-800 truncate" title={ch.new_url ?? 'Cleared'}>
+                            {ch.new_url ? truncateUrl(ch.new_url, 36) : 'Destination cleared'}
+                          </p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {formatDateTime(ch.changed_at)} · {ch.changed_by ?? 'admin'}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}

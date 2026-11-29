@@ -212,8 +212,55 @@ test('Cloudflare Worker auto-detects qr-test.*.workers.dev origin when PUBLIC_BA
     ctx
   );
   assert.equal(bulkRes.status, 201);
-  const bulkData = (await bulkRes.json()) as { publicBaseUrl: string; items: Array<{ code: string }> };
+  const bulkData = (await bulkRes.json()) as { publicBaseUrl: string; items: Array<{ id: number; code: string }> };
   assert.equal(bulkData.publicBaseUrl, origin);
   assert.equal(bulkData.items.length, 2);
+
+  // Batch assign customer label + destination URL activates both cards
+  const ids = bulkData.items.map((item) => item.id);
+  const assignRes = await worker.fetch(
+    new Request(`${origin}/api/admin/qr/batch`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        ids,
+        action: 'assign',
+        label: 'Sharma Dental',
+        appendSerialToLabel: true,
+        destinationUrl: 'https://g.page/r/sharma-dental/review',
+      }),
+    }),
+    testEnv,
+    ctx
+  );
+  assert.equal(assignRes.status, 200);
+  const assignData = (await assignRes.json()) as {
+    updatedIds: number[];
+    items: Array<{ status: string; label: string | null }>;
+  };
+  assert.equal(assignData.updatedIds.length, 2);
+  assert.equal(assignData.items[0]?.status, 'active');
+  assert.ok(assignData.items[0]?.label?.startsWith('Sharma Dental — TST-'));
+
+  // Batch disable preserves records while stopping redirects
+  const disableRes = await worker.fetch(
+    new Request(`${origin}/api/admin/qr/batch`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ ids, action: 'disable' }),
+    }),
+    testEnv,
+    ctx
+  );
+  assert.equal(disableRes.status, 200);
+  const disableData = (await disableRes.json()) as { items: Array<{ status: string }> };
+  assert.equal(disableData.items.every((i) => i.status === 'disabled'), true);
 });
+
 

@@ -6,6 +6,7 @@ import {
   Menu,
   Plus,
   QrCode,
+  TableProperties,
   X,
 } from 'lucide-react';
 import { Link, useRouter } from '../lib/router';
@@ -33,8 +34,12 @@ export function AppShell({
   const { pathname } = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const isManageRoute =
+    pathname === '/admin/manage' || /^\/admin\/qr\/\d+\/?$/.test(pathname);
+
   const navItems = [
-    { label: 'Overview', to: '/admin', icon: LayoutGrid, active: pathname === '/admin' },
+    { label: 'Overview', to: '/admin', icon: LayoutGrid, active: pathname === '/admin' || pathname === '/' },
+    { label: 'Manage QRs', to: '/admin/manage', icon: TableProperties, active: isManageRoute },
     { label: 'New QR Code', to: '/admin/qr/new', icon: Plus, active: pathname === '/admin/qr/new' },
     { label: 'Bulk Generate', to: '/admin/qr/bulk', icon: Layers, active: pathname === '/admin/qr/bulk' },
   ];

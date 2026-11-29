@@ -9,6 +9,7 @@ import {
 } from '@tapify/core';
 import { generateQrSvg, type QrErrorCorrection } from '@tapify/qr';
 import { AdminAuthManager, type AuthEnv } from './auth';
+import { executeBatchQrAction } from './batch';
 import { D1QrRepository, type D1DatabaseLike } from './d1-repository';
 import type { QrRepository } from './repository';
 
@@ -328,6 +329,19 @@ export function createWorkerHandler(
             return jsonResponse({ items, publicBaseUrl: baseUrl }, 201);
           } catch (err) {
             return jsonResponse({ error: err instanceof Error ? err.message : 'Bulk failed.' }, 400);
+          }
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/qr/batch') {
+          const body = await readJsonBody(request);
+          try {
+            const result = await executeBatchQrAction(repo, body, session.sub);
+            return jsonResponse({ ...result, publicBaseUrl: baseUrl });
+          } catch (err) {
+            return jsonResponse(
+              { error: err instanceof Error ? err.message : 'Batch update failed.' },
+              400
+            );
           }
         }
 

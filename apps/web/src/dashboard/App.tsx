@@ -5,6 +5,7 @@ import { Link, RouterProvider, useRouter } from '../lib/router';
 import { AppShell } from '../components/AppShell';
 import { LoginPage } from './LoginPage';
 import { OverviewPage } from './OverviewPage';
+import { ManageQrsPage } from './ManageQrsPage';
 import { NewQrPage } from './NewQrPage';
 import { BulkQrPage } from './BulkQrPage';
 import { QrDetailPage } from './QrDetailPage';
@@ -150,6 +151,23 @@ function TapifyRoutes() {
     </Link>
   );
 
+  // /admin/manage
+  if (pathname === '/admin/manage') {
+    return (
+      <AppShell
+        breadcrumbs={[
+          { label: 'Overview', to: '/admin' },
+          { label: 'Manage QRs' },
+        ]}
+        primaryAction={newQrButton}
+        adminEmail={adminEmail}
+        onLogout={handleLogout}
+      >
+        <ManageQrsPage />
+      </AppShell>
+    );
+  }
+
   // /admin/qr/new
   if (pathname === '/admin/qr/new') {
     return (
@@ -190,7 +208,7 @@ function TapifyRoutes() {
     return (
       <AppShell
         breadcrumbs={[
-          { label: 'Overview', to: '/admin' },
+          { label: 'Manage QRs', to: '/admin/manage' },
           { label: `QR #${id}` },
         ]}
         primaryAction={newQrButton}
