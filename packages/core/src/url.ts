@@ -69,3 +69,24 @@ export function buildRedirectUrl(baseUrl: string, code: string): string {
   const cleanCode = code.trim().toUpperCase();
   return `${cleanBase}/q/${encodeURIComponent(cleanCode)}`;
 }
+
+const TEMPORARY_HOST_SUFFIXES = ['.workers.dev', '.pages.dev', '.run.app', '.local'];
+const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '0.0.0.0', '::1', '[::1]']);
+
+/**
+ * Returns true when an origin points to a local, preview, or temporary testing host
+ * (such as *.workers.dev) rather than a permanent custom domain suitable for physical printing.
+ */
+export function isTemporaryTestOrigin(originOrUrl: string): boolean {
+  const trimmed = originOrUrl.trim();
+  if (!trimmed) return true;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (LOCAL_HOSTNAMES.has(host)) return true;
+    return TEMPORARY_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+  } catch {
+    return true;
+  }
+}
+

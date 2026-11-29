@@ -1,0 +1,219 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  D1QrRepository,
+  type D1DatabaseLike,
+  type D1PreparedStatementLike,
+  type D1ResultLike,
+} from './d1-repository';
+import { createWorkerHandler, type WorkerEnv } from './worker';
+import { TapifyStore } from './store';
+import { AdminAuthManager, hashPasswordPbkdf2 } from './auth';
+
+interface RecordedQuery {
+  sql: string;
+  params: unknown[];
+}
+
+function createFakeD1(handlers: {
+  onQuery?: (sql: string, params: unknown[]) => D1ResultLike<Record<string, unknown>>;
+}): { db: D1DatabaseLike; queries: RecordedQuery[]; batches: RecordedQuery[][] } {
+  const queries: RecordedQuery[] = [];
+  const batches: RecordedQuery[][] = [];
+
+  const makeStmt = (sql: string, params: unknown[] = []): D1PreparedStatementLike => ({
+    bind(...values: unknown[]) {
+      return makeStmt(sql, values);
+    },
+    async first<T = Record<string, unknown>>() {
+      queries.push({ sql, params });
+      const res = handlers.onQuery?.(sql, params) ?? { results: [], success: true };
+      return (res.results[0] as T | undefined) ?? null;
+    },
+    async all<T = Record<string, unknown>>() {
+      queries.push({ sql, params });
+      const res = handlers.onQuery?.(sql, params) ?? { results: [], success: true };
+      return res as D1ResultLike<T>;
+    },
+    async run() {
+      queries.push({ sql, params });
+      return handlers.onQuery?.(sql, params) ?? { results: [], success: true, meta: { changes: 1 } };
+    },
+  });
+
+  const db: D1DatabaseLike = {
+    prepare(query: string) {
+      return makeStmt(query);
+    },
+    async batch<T = unknown>(statements: D1PreparedStatementLike[]) {
+      const start = queries.length;
+      const out: Array<D1ResultLike<T>> = [];
+      for (const stmt of statements) {
+        out.push((await stmt.run()) as D1ResultLike<T>);
+      }
+      batches.push(queries.slice(start));
+      return out;
+    },
+  };
+
+  return { db, queries, batches };
+}
+
+test('D1QrRepository uses parameterized indexed lookup and batched 2-write recordScan', async () => {
+  const { db, queries, batches } = createFakeD1({
+    onQuery: (sql) => {
+      if (sql.includes('SELECT 1 AS ok')) {
+        return { results: [{ ok: 1 }], success: true };
+      }
+      if (sql.includes('WHERE code = ?')) {
+        return {
+          results: [
+            {
+              id: 42,
+              code: 'K8R4N2',
+              serial: 'TPF-0042',
+              label: 'Dental Clinic',
+              destination_url: 'https://example.com/review',
+              status: 'active',
+              redirect_mode: 'direct',
+              scan_count: 10,
+              last_scan_at: null,
+              created_at: '2026-11-01T00:00:00.000Z',
+              activated_at: '2026-11-02T00:00:00.000Z',
+              updated_at: '2026-11-02T00:00:00.000Z',
+            },
+          ],
+          success: true,
+        };
+      }
+      return { results: [], success: true, meta: { changes: 1 } };
+    },
+  });
+
+  const repo = new D1QrRepository(db);
+  assert.equal(await repo.ping(), true);
+
+  // Hot path: single indexed lookup by normalized code
+  const found = await repo.getByCode('k8r4n2');
+  assert.equal(found?.id, 42);
+  const lookup = queries.find((q) => q.sql.includes('WHERE code = ?'));
+  assert.ok(lookup);
+  assert.deepEqual(lookup.params, ['K8R4N2']);
+
+  // recordScan runs 2 parameterized statements in a single D1 batch
+  await repo.recordScan(42, new Date('2026-11-28T12:00:00.000Z'));
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0]?.length, 2);
+  assert.ok(batches[0]?.[0]?.sql.includes('UPDATE qr_links SET scan_count = scan_count + 1'));
+  assert.deepEqual(batches[0]?.[0]?.params, ['2026-11-28T12:00:00.000Z', 42]);
+  assert.ok(batches[0]?.[1]?.sql.includes('ON CONFLICT(qr_id, day) DO UPDATE SET scans = scans + 1'));
+  assert.deepEqual(batches[0]?.[1]?.params, [42, '2026-11-28']);
+});
+
+test('Cloudflare Worker fetch handler returns 302 no-store and defers scan write via ctx.waitUntil', async () => {
+  const store = new TapifyStore({ seed: true });
+  const hash = await hashPasswordPbkdf2('EdgeWorker2026!');
+  const auth = new AdminAuthManager({
+    ADMIN_EMAIL: 'edge@tapify.test',
+    ADMIN_PASSWORD_HASH: hash,
+    AUTH_SECRET: 'edge-worker-signing-secret-123456',
+  });
+  const worker = createWorkerHandler(() => store, auth);
+
+  const waitUntilPromises: Promise<unknown>[] = [];
+  const ctx = {
+    waitUntil(p: Promise<unknown>) {
+      waitUntilPromises.push(p);
+    },
+  };
+  const fakeEnv = {
+    DB: {} as D1DatabaseLike,
+    PUBLIC_BASE_URL: 'https://go.tapify.app',
+  } as WorkerEnv;
+
+  // 1. /health returns 200 OK
+  const healthRes = await worker.fetch(new Request('https://go.tapify.app/health'), fakeEnv, ctx);
+  assert.equal(healthRes.status, 200);
+  const healthData = (await healthRes.json()) as { ok: boolean };
+  assert.equal(healthData.ok, true);
+
+  // 2. /q/K8R4N2 returns 302 + no-store and schedules scan write via ctx.waitUntil
+  const before = (await store.getByCode('K8R4N2'))!.scan_count;
+  const redirectRes = await worker.fetch(new Request('https://go.tapify.app/q/K8R4N2'), fakeEnv, ctx);
+  assert.equal(redirectRes.status, 302);
+  assert.equal(redirectRes.headers.get('location'), 'https://g.page/r/sharma-dental/review');
+  assert.equal(redirectRes.headers.get('cache-control'), 'no-store, no-cache, must-revalidate');
+  assert.equal(waitUntilPromises.length, 1);
+  await Promise.all(waitUntilPromises);
+  assert.equal((await store.getByCode('K8R4N2'))!.scan_count, before + 1);
+
+  // 3. Authenticated /api/admin/backup.json works via Worker handler
+  const loginRes = await worker.fetch(
+    new Request('https://go.tapify.app/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'edge@tapify.test', password: 'EdgeWorker2026!' }),
+    }),
+    fakeEnv,
+    ctx
+  );
+  assert.equal(loginRes.status, 200);
+  const { token } = (await loginRes.json()) as { token: string };
+
+  const backupRes = await worker.fetch(
+    new Request('https://go.tapify.app/api/admin/backup.json', {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    fakeEnv,
+    ctx
+  );
+  assert.equal(backupRes.status, 200);
+  const backup = (await backupRes.json()) as { schemaVersion: string };
+  assert.equal(backup.schemaVersion, '0001_init');
+});
+
+test('Cloudflare Worker auto-detects qr-test.*.workers.dev origin when PUBLIC_BASE_URL is omitted', async () => {
+  const store = new TapifyStore({ seed: false });
+  const hash = await hashPasswordPbkdf2('FreshAccount2026!');
+  const auth = new AdminAuthManager({
+    ADMIN_EMAIL: 'owner@tapify.test',
+    ADMIN_PASSWORD_HASH: hash,
+    AUTH_SECRET: 'fresh-account-signing-secret-1234',
+  });
+  const worker = createWorkerHandler(() => store, auth);
+  const ctx = { waitUntil(_p: Promise<unknown>) {} };
+
+  // Notice PUBLIC_BASE_URL is intentionally omitted — Worker should use the live .workers.dev origin
+  const testEnv = { DB: {} as D1DatabaseLike } as WorkerEnv;
+  const origin = 'https://qr-test.freshsub.workers.dev';
+
+  const loginRes = await worker.fetch(
+    new Request(`${origin}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'owner@tapify.test', password: 'FreshAccount2026!' }),
+    }),
+    testEnv,
+    ctx
+  );
+  assert.equal(loginRes.status, 200);
+  const { token } = (await loginRes.json()) as { token: string };
+
+  const bulkRes = await worker.fetch(
+    new Request(`${origin}/api/admin/qr/bulk`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ count: 2, serialPrefix: 'TST', startSequence: 1 }),
+    }),
+    testEnv,
+    ctx
+  );
+  assert.equal(bulkRes.status, 201);
+  const bulkData = (await bulkRes.json()) as { publicBaseUrl: string; items: Array<{ code: string }> };
+  assert.equal(bulkData.publicBaseUrl, origin);
+  assert.equal(bulkData.items.length, 2);
+});
+

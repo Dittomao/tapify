@@ -9,6 +9,7 @@ import {
   formatQrManifestCsv,
   formatSerial,
   generateCode,
+  isTemporaryTestOrigin,
   isValidCode,
   NO_STORE_HEADERS,
   normalizeCode,
@@ -102,4 +103,16 @@ test('buildRedirectUrl encodes redirect bridge path and CSV protects against for
   const csv = formatQrManifestCsv([makeLink({ label: 'Acme, Inc.' })], 'https://go.tapify.app');
   assert.ok(csv.includes('"Acme, Inc."'));
   assert.ok(csv.includes('https://go.tapify.app/q/7K2M9Q'));
+});
+
+test('isTemporaryTestOrigin flags workers.dev and local preview hosts while allowing custom domains', () => {
+  assert.equal(isTemporaryTestOrigin('https://qr-test.mynewsub.workers.dev'), true);
+  assert.equal(isTemporaryTestOrigin('https://tapify.pages.dev'), true);
+  assert.equal(isTemporaryTestOrigin('https://ais-dev-abc.asia-northeast1.run.app'), true);
+  assert.equal(isTemporaryTestOrigin('http://localhost:3000'), true);
+  assert.equal(isTemporaryTestOrigin('http://127.0.0.1:8787'), true);
+  assert.equal(isTemporaryTestOrigin(''), true);
+
+  assert.equal(isTemporaryTestOrigin('https://qr.mybrand.com'), false);
+  assert.equal(isTemporaryTestOrigin('https://tapify.co'), false);
 });

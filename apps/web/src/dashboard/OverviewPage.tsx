@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, Download, ExternalLink, Plus, Search } from 'lucide-react';
+import { Check, Copy, Database, Download, ExternalLink, Plus, Search } from 'lucide-react';
 import { buildRedirectUrl, type QrLink, type QrStatus } from '@tapify/core';
 import { api, type OverviewWithOrigin } from '../lib/api';
 import { formatDateTime, truncateUrl } from '../lib/format';
@@ -19,6 +19,7 @@ export function OverviewPage() {
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [exportingCsv, setExportingCsv] = useState(false);
+  const [exportingBackup, setExportingBackup] = useState(false);
 
   const loadData = useCallback(async (q: string, status: StatusFilter) => {
     try {
@@ -65,6 +66,17 @@ export function OverviewPage() {
     }
   };
 
+  const handleExportBackup = async () => {
+    setExportingBackup(true);
+    try {
+      await api.downloadBackupJson();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Backup export failed.');
+    } finally {
+      setExportingBackup(false);
+    }
+  };
+
   const filterTabs: Array<{ key: StatusFilter; label: string; count?: number }> = [
     { key: 'all', label: 'All', count: overview?.counts.total },
     { key: 'active', label: 'Active', count: overview?.counts.active },
@@ -85,7 +97,16 @@ export function OverviewPage() {
             bridge that forwards via 302 no-store.
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleExportBackup}
+            disabled={exportingBackup}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Database className="w-3.5 h-3.5" />
+            {exportingBackup ? 'Exporting…' : 'Backup JSON'}
+          </button>
           <button
             type="button"
             onClick={handleExportCsv}

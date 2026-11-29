@@ -1,0 +1,468 @@
+import {
+  buildRedirectUrl,
+  evaluateRedirect,
+  formatQrManifestCsv,
+  isValidCode,
+  NO_STORE_HEADERS,
+  normalizeCode,
+  type QrStatus,
+} from '@tapify/core';
+import { generateQrSvg, type QrErrorCorrection } from '@tapify/qr';
+import { AdminAuthManager, type AuthEnv } from './auth';
+import { D1QrRepository, type D1DatabaseLike } from './d1-repository';
+import type { QrRepository } from './repository';
+
+export interface WorkerAssetsBinding {
+  fetch(request: Request): Promise<Response>;
+}
+
+export interface WorkerEnv extends AuthEnv {
+  DB: D1DatabaseLike;
+  PUBLIC_BASE_URL?: string;
+  ASSETS?: WorkerAssetsBinding;
+}
+
+export interface WorkerExecutionContext {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
+function jsonResponse(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...NO_STORE_HEADERS,
+      ...extraHeaders,
+    },
+  });
+}
+
+function extractBearerToken(request: Request): string | null {
+  const header = request.headers.get('authorization');
+  if (!header) return null;
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  return match?.[1]?.trim() ?? null;
+}
+
+function getClientIp(request: Request): string {
+  return (
+    request.headers.get('cf-connecting-ip') ||
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    'unknown'
+  );
+}
+
+function resolveBaseUrl(request: Request, env: WorkerEnv): string {
+  const configured = env.PUBLIC_BASE_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  return new URL(request.url).origin;
+}
+
+function parsePositiveId(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+function parseStatus(raw: unknown): QrStatus | null {
+  if (raw === 'unassigned' || raw === 'active' || raw === 'disabled') return raw;
+  return null;
+}
+
+async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
+  try {
+    const parsed = await request.json();
+    return typeof parsed === 'object' && parsed !== null
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+async function serveSpaFallback(
+  request: Request,
+  env: WorkerEnv,
+  status = 200
+): Promise<Response> {
+  if (!env.ASSETS) {
+    return new Response(status === 410 ? 'QR code inactive' : 'Not found', {
+      status,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', ...NO_STORE_HEADERS },
+    });
+  }
+  const indexReq = new Request(new URL('/index.html', request.url), { method: 'GET' });
+  const assetRes = await env.ASSETS.fetch(indexReq);
+  return new Response(assetRes.body, {
+    status,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      ...NO_STORE_HEADERS,
+    },
+  });
+}
+
+/**
+ * Creates a Cloudflare Worker Fetch handler backed by QrRepository (D1 in production)
+ * and Web Crypto AdminAuthManager. Uses ctx.waitUntil() so /q/:code 302 redirects
+ * return immediately without blocking on scan counter writes.
+ */
+export function createWorkerHandler(
+  createRepo: (env: WorkerEnv) => QrRepository = (env) => new D1QrRepository(env.DB),
+  sharedAuth?: AdminAuthManager
+) {
+  let cachedAuth = sharedAuth;
+
+  return {
+    async fetch(
+      request: Request,
+      env: WorkerEnv,
+      ctx: WorkerExecutionContext
+    ): Promise<Response> {
+      const url = new URL(request.url);
+      const { pathname, searchParams } = url;
+      const method = request.method.toUpperCase();
+      const repo = createRepo(env);
+      const auth = cachedAuth ?? (cachedAuth = new AdminAuthManager(env));
+      const baseUrl = resolveBaseUrl(request, env);
+
+      // 1. Health check (for external uptime monitors)
+      if (method === 'GET' && pathname === '/health') {
+        try {
+          const ok = await repo.ping();
+          return jsonResponse({ ok, storage: repo.storageEngine, timestamp: new Date().toISOString() }, ok ? 200 : 503);
+        } catch {
+          return jsonResponse({ ok: false, storage: repo.storageEngine }, 503);
+        }
+      }
+
+      // 2. Public QR Redirect Bridge — GET /q/:code (302 Found + Cache-Control: no-store)
+      const scanMatch = pathname.match(/^\/q\/([^/]+)\/?$/);
+      if (method === 'GET' && scanMatch?.[1]) {
+        const rawCode = decodeURIComponent(scanMatch[1]);
+        const record = isValidCode(rawCode) ? await repo.getByCode(rawCode) : null;
+        const decision = evaluateRedirect(record, rawCode);
+
+        if (decision.kind === 'redirect') {
+          if (record) {
+            ctx.waitUntil(repo.recordScan(record.id));
+          }
+          return new Response(null, {
+            status: 302,
+            headers: { Location: decision.location, ...decision.headers },
+          });
+        }
+
+        if (decision.kind === 'activate') {
+          const activateLocation = new URL(decision.location, url.origin).toString();
+          return new Response(null, {
+            status: 302,
+            headers: { Location: activateLocation, ...decision.headers },
+          });
+        }
+
+        return serveSpaFallback(request, env, decision.status);
+      }
+
+      // 3. Auth API
+      if (method === 'GET' && pathname === '/api/auth/status') {
+        const session = await auth.verifyToken(extractBearerToken(request));
+        return jsonResponse({
+          configured: auth.isConfigured(),
+          authenticated: Boolean(session),
+          adminEmail: session?.sub ?? null,
+        });
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/setup') {
+        const clientIp = getClientIp(request);
+        const limit = auth.checkRateLimit(clientIp);
+        if (!limit.allowed) {
+          return jsonResponse(
+            { error: 'Too many attempts. Please wait a few minutes and try again.' },
+            429,
+            { 'Retry-After': String(limit.retryAfterSec ?? 60) }
+          );
+        }
+        if (auth.isConfigured()) {
+          return jsonResponse({ error: 'Admin account is already set up. Sign in instead.' }, 409);
+        }
+        const body = await readJsonBody(request);
+        try {
+          const res = await auth.claimAdmin(
+            typeof body.email === 'string' ? body.email : '',
+            typeof body.password === 'string' ? body.password : ''
+          );
+          auth.clearRateLimit(clientIp);
+          return jsonResponse({ authenticated: true, adminEmail: res.email, token: res.token }, 201);
+        } catch (err) {
+          auth.recordFailedAttempt(clientIp);
+          return jsonResponse({ error: err instanceof Error ? err.message : 'Setup failed.' }, 400);
+        }
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/login') {
+        const clientIp = getClientIp(request);
+        const limit = auth.checkRateLimit(clientIp);
+        if (!limit.allowed) {
+          return jsonResponse(
+            { error: 'Too many sign-in attempts. Please wait before trying again.' },
+            429,
+            { 'Retry-After': String(limit.retryAfterSec ?? 60) }
+          );
+        }
+        if (!auth.isConfigured()) {
+          return jsonResponse({ error: 'Admin account has not been set up yet.' }, 409);
+        }
+        const body = await readJsonBody(request);
+        const result = await auth.verifyLogin(
+          typeof body.email === 'string' ? body.email : '',
+          typeof body.password === 'string' ? body.password : ''
+        );
+        if (!result.ok || !result.token || !result.email) {
+          auth.recordFailedAttempt(clientIp);
+          return jsonResponse({ error: 'Invalid email or password.' }, 401);
+        }
+        auth.clearRateLimit(clientIp);
+        return jsonResponse({ authenticated: true, adminEmail: result.email, token: result.token });
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/logout') {
+        auth.revokeToken(extractBearerToken(request));
+        return jsonResponse({ ok: true });
+      }
+
+      // 4. Public QR Status
+      const publicQrMatch = pathname.match(/^\/api\/public\/qr\/([^/]+)\/?$/);
+      if (method === 'GET' && publicQrMatch?.[1]) {
+        const normalized = normalizeCode(decodeURIComponent(publicQrMatch[1]));
+        if (!isValidCode(normalized)) {
+          return jsonResponse({ status: 'not_found', code: normalized }, 404);
+        }
+        const record = await repo.getByCode(normalized);
+        if (!record) {
+          return jsonResponse({ status: 'not_found', code: normalized }, 404);
+        }
+        return jsonResponse({
+          code: record.code,
+          serial: record.serial,
+          status: record.status,
+          redirectUrl: buildRedirectUrl(baseUrl, record.code),
+        });
+      }
+
+      // 5. Protected routes (first-scan activation + /api/admin/*)
+      if (pathname.startsWith('/api/activate/') || pathname.startsWith('/api/admin/')) {
+        const session = await auth.verifyToken(extractBearerToken(request));
+        if (!session) {
+          return jsonResponse({ error: 'Admin sign-in required.' }, 401);
+        }
+
+        const activateMatch = pathname.match(/^\/api\/activate\/([^/]+)\/?$/);
+        if (method === 'POST' && activateMatch?.[1]) {
+          const body = await readJsonBody(request);
+          try {
+            const activated = await repo.activateByCode(
+              decodeURIComponent(activateMatch[1]),
+              typeof body.destinationUrl === 'string' ? body.destinationUrl : '',
+              typeof body.label === 'string' ? body.label : undefined,
+              session.sub
+            );
+            return jsonResponse({
+              qr: activated,
+              redirectUrl: buildRedirectUrl(baseUrl, activated.code),
+            });
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Activation failed.';
+            const status = msg.includes('not found')
+              ? 404
+              : msg.includes('already activated')
+                ? 409
+                : 400;
+            return jsonResponse({ error: msg }, status);
+          }
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/overview') {
+          return jsonResponse({ ...(await repo.getOverview(14)), publicBaseUrl: baseUrl });
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/qr') {
+          const q = searchParams.get('q') ?? '';
+          const rawStatus = searchParams.get('status') ?? 'all';
+          const status = rawStatus === 'all' ? 'all' : (parseStatus(rawStatus) ?? 'all');
+          const items = await repo.listLinks({ q, status });
+          return jsonResponse({ items, publicBaseUrl: baseUrl });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/qr') {
+          const body = await readJsonBody(request);
+          try {
+            const qr = await repo.createQr(
+              {
+                label: typeof body.label === 'string' ? body.label : null,
+                serial: typeof body.serial === 'string' ? body.serial : null,
+                destinationUrl: typeof body.destinationUrl === 'string' ? body.destinationUrl : null,
+                code: typeof body.code === 'string' ? body.code : null,
+              },
+              session.sub
+            );
+            return jsonResponse({ qr, publicBaseUrl: baseUrl }, 201);
+          } catch (err) {
+            return jsonResponse({ error: err instanceof Error ? err.message : 'Create failed.' }, 400);
+          }
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/qr/bulk') {
+          const body = await readJsonBody(request);
+          try {
+            const items = await repo.createBulk({
+              count: Number(body.count),
+              serialPrefix: typeof body.serialPrefix === 'string' ? body.serialPrefix : '',
+              startSequence:
+                body.startSequence !== undefined && body.startSequence !== ''
+                  ? Number(body.startSequence)
+                  : 1,
+              labelPrefix: typeof body.labelPrefix === 'string' ? body.labelPrefix : '',
+            });
+            return jsonResponse({ items, publicBaseUrl: baseUrl }, 201);
+          } catch (err) {
+            return jsonResponse({ error: err instanceof Error ? err.message : 'Bulk failed.' }, 400);
+          }
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/export.csv') {
+          const rawIds = searchParams.get('ids') ?? '';
+          const ids = rawIds
+            ? rawIds
+                .split(',')
+                .map((s) => Number(s.trim()))
+                .filter((n) => Number.isInteger(n) && n > 0)
+            : [];
+          const links =
+            ids.length > 0
+              ? (await Promise.all(ids.map((id) => repo.getById(id)))).filter(
+                  (item): item is NonNullable<typeof item> => item !== null
+                )
+              : await repo.listLinks();
+          const csv = formatQrManifestCsv(links, baseUrl);
+          return new Response(csv, {
+            status: 200,
+            headers: {
+              'Content-Type': 'text/csv; charset=utf-8',
+              'Content-Disposition': 'attachment; filename="tapify-manifest.csv"',
+              ...NO_STORE_HEADERS,
+            },
+          });
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/backup.json') {
+          const backup = await repo.exportBackup();
+          const dateTag = backup.exportedAt.slice(0, 10);
+          return new Response(JSON.stringify(backup, null, 2), {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Content-Disposition': `attachment; filename="tapify-backup-${dateTag}.json"`,
+              ...NO_STORE_HEADERS,
+            },
+          });
+        }
+
+        const qrIdMatch = pathname.match(/^\/api\/admin\/qr\/(\d+)\/?$/);
+        if (qrIdMatch?.[1]) {
+          const id = parsePositiveId(qrIdMatch[1]);
+          if (!id) return jsonResponse({ error: 'Invalid QR ID.' }, 400);
+
+          if (method === 'GET') {
+            const detail = await repo.getDetail(id, 14);
+            if (!detail) return jsonResponse({ error: 'QR code not found.' }, 404);
+            return jsonResponse({ ...detail, publicBaseUrl: baseUrl });
+          }
+
+          if (method === 'PATCH') {
+            const body = await readJsonBody(request);
+            try {
+              await repo.updateQr(
+                id,
+                {
+                  label: body.label !== undefined ? String(body.label ?? '') : undefined,
+                  serial: body.serial !== undefined ? String(body.serial ?? '') : undefined,
+                  destinationUrl:
+                    body.destinationUrl !== undefined ? String(body.destinationUrl ?? '') : undefined,
+                },
+                session.sub
+              );
+              const detail = await repo.getDetail(id, 14);
+              return jsonResponse({ ...detail, publicBaseUrl: baseUrl });
+            } catch (err) {
+              return jsonResponse({ error: err instanceof Error ? err.message : 'Update failed.' }, 400);
+            }
+          }
+        }
+
+        const statusMatch = pathname.match(/^\/api\/admin\/qr\/(\d+)\/status\/?$/);
+        if (method === 'POST' && statusMatch?.[1]) {
+          const id = parsePositiveId(statusMatch[1]);
+          if (!id) return jsonResponse({ error: 'Invalid QR ID.' }, 400);
+          const body = await readJsonBody(request);
+          const target = parseStatus(body.status);
+          if (!target) {
+            return jsonResponse({ error: 'Status must be unassigned, active, or disabled.' }, 400);
+          }
+          try {
+            await repo.updateStatus(id, target, session.sub);
+            const detail = await repo.getDetail(id, 14);
+            return jsonResponse({ ...detail, publicBaseUrl: baseUrl });
+          } catch (err) {
+            return jsonResponse(
+              { error: err instanceof Error ? err.message : 'Status update failed.' },
+              400
+            );
+          }
+        }
+
+        const svgMatch = pathname.match(/^\/api\/admin\/qr\/(\d+)\/svg\/?$/);
+        if (method === 'GET' && svgMatch?.[1]) {
+          const id = parsePositiveId(svgMatch[1]);
+          if (!id) return jsonResponse({ error: 'Invalid QR ID.' }, 400);
+          const record = await repo.getById(id);
+          if (!record) return jsonResponse({ error: 'QR code not found.' }, 404);
+          const ec: QrErrorCorrection = searchParams.get('ec') === 'H' ? 'H' : 'Q';
+          const caption = searchParams.get('caption') !== '0';
+          const svg = await generateQrSvg(buildRedirectUrl(baseUrl, record.code), {
+            errorCorrectionLevel: ec,
+            margin: 4,
+            captionCode: caption ? record.code : undefined,
+            captionSerial: caption ? record.serial : undefined,
+          });
+          const filename = `${record.serial ? `${record.serial}_` : ''}${record.code}.svg`.replace(
+            /[^A-Za-z0-9._-]/g,
+            '-'
+          );
+          return new Response(svg, {
+            status: 200,
+            headers: {
+              'Content-Type': 'image/svg+xml; charset=utf-8',
+              'Content-Disposition': `attachment; filename="${filename}"`,
+              ...NO_STORE_HEADERS,
+            },
+          });
+        }
+
+        return jsonResponse({ error: 'API endpoint not found.' }, 404);
+      }
+
+      // 6. Serve static Vite assets + SPA fallback
+      if (env.ASSETS) {
+        const assetResponse = await env.ASSETS.fetch(request);
+        if (assetResponse.status !== 404) {
+          return assetResponse;
+        }
+      }
+      return serveSpaFallback(request, env, 200);
+    },
+  };
+}
+
+export default createWorkerHandler();

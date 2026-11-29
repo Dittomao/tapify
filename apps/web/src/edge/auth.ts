@@ -1,7 +1,6 @@
-import crypto from 'node:crypto';
-
 interface StoredCredential {
   email: string;
+  iterations: number;
   saltHex: string;
   hashHex: string;
 }
@@ -17,39 +16,161 @@ export interface SessionPayload {
   exp: number;
 }
 
+export interface AuthEnv {
+  AUTH_SECRET?: string;
+  ADMIN_EMAIL?: string;
+  ADMIN_PASSWORD?: string;
+  ADMIN_PASSWORD_HASH?: string;
+}
+
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const RATE_LIMIT_MAX_ATTEMPTS = 10;
+const PBKDF2_ITERATIONS = 100_000;
 
-function hashPassword(password: string, saltHex: string): string {
-  return crypto.scryptSync(password, saltHex, 64).toString('hex');
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function timingSafeEqualString(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
+function hexToBytes(hex: string): Uint8Array {
+  const clean = hex.trim();
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i] ?? 0);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function base64UrlToBytes(input: string): Uint8Array {
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((input.length + 3) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function randomHex(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength);
+  globalThis.crypto.getRandomValues(bytes);
+  return bytesToHex(bytes);
+}
+
+function constantTimeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  }
+  return diff === 0;
+}
+
+function constantTimeEqualString(a: string, b: string): boolean {
+  return constantTimeEqualBytes(textEncoder.encode(a), textEncoder.encode(b));
+}
+
+async function derivePbkdf2Hex(
+  password: string,
+  saltHex: string,
+  iterations = PBKDF2_ITERATIONS
+): Promise<string> {
+  const keyMaterial = await globalThis.crypto.subtle.importKey(
+    'raw',
+    textEncoder.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const saltBytes = hexToBytes(saltHex);
+  const derivedBits = await globalThis.crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: saltBytes.buffer as ArrayBuffer,
+      iterations,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return bytesToHex(new Uint8Array(derivedBits));
 }
 
 /**
- * Single-admin server-side authentication manager.
- * - Uses ADMIN_PASSWORD (+ optional ADMIN_EMAIL) from process.env when configured.
- * - Otherwise enables a one-time first-run setup/claim flow (atomic scrypt hash, locks once claimed).
- * - Signs Bearer tokens with HMAC-SHA256 using AUTH_SECRET or an ephemeral per-boot random secret.
- * - Enforces IP-based rate limiting on login/setup attempts.
+ * Produces a portable Web Crypto PBKDF2 hash string (`pbkdf2$100000$<saltHex>$<hashHex>`)
+ * suitable for storing in Cloudflare Worker secrets (`ADMIN_PASSWORD_HASH`).
+ */
+export async function hashPasswordPbkdf2(password: string): Promise<string> {
+  const saltHex = randomHex(16);
+  const hashHex = await derivePbkdf2Hex(password, saltHex, PBKDF2_ITERATIONS);
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${saltHex}$${hashHex}`;
+}
+
+function parsePbkdf2Hash(
+  raw: string
+): { iterations: number; saltHex: string; hashHex: string } | null {
+  const parts = raw.trim().split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2') return null;
+  const iterations = Number(parts[1]);
+  const saltHex = parts[2] ?? '';
+  const hashHex = parts[3] ?? '';
+  if (!Number.isInteger(iterations) || iterations < 10_000 || !saltHex || !hashHex) {
+    return null;
+  }
+  return { iterations, saltHex, hashHex };
+}
+
+/**
+ * Web-Standard Crypto admin authentication manager.
+ * Works identically in Node.js 22 and Cloudflare Workers (no Node-only crypto modules).
+ *
+ * Credential priority:
+ * 1. ADMIN_PASSWORD_HASH (PBKDF2 hash stored in Worker/server secret)
+ * 2. ADMIN_PASSWORD (plain secret from environment)
+ * 3. One-time first-run admin setup claim (PBKDF2-hashed in memory, locks once claimed)
  */
 export class AdminAuthManager {
   private readonly signingSecret: string;
   private claimedCredential: StoredCredential | null = null;
   private revokedTokens = new Set<string>();
   private rateLimits = new Map<string, RateLimitEntry>();
+  private hmacKeyPromise: Promise<CryptoKey> | null = null;
 
-  constructor(private readonly env: NodeJS.ProcessEnv = process.env) {
+  constructor(private readonly env: AuthEnv = {}) {
     this.signingSecret =
       env.AUTH_SECRET && env.AUTH_SECRET.trim().length >= 16
         ? env.AUTH_SECRET.trim()
-        : crypto.randomBytes(32).toString('hex');
+        : randomHex(32);
+  }
+
+  private getHmacKey(): Promise<CryptoKey> {
+    if (!this.hmacKeyPromise) {
+      this.hmacKeyPromise = globalThis.crypto.subtle.importKey(
+        'raw',
+        textEncoder.encode(this.signingSecret),
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['sign', 'verify']
+      );
+    }
+    return this.hmacKeyPromise;
+  }
+
+  private getEnvPasswordHash(): { iterations: number; saltHex: string; hashHex: string } | null {
+    const raw = this.env.ADMIN_PASSWORD_HASH?.trim();
+    if (!raw) return null;
+    return parsePbkdf2Hash(raw);
   }
 
   private getEnvPassword(): string | null {
@@ -63,11 +184,15 @@ export class AdminAuthManager {
   }
 
   isConfigured(): boolean {
-    return this.getEnvPassword() !== null || this.claimedCredential !== null;
+    return (
+      this.getEnvPasswordHash() !== null ||
+      this.getEnvPassword() !== null ||
+      this.claimedCredential !== null
+    );
   }
 
   getConfiguredEmail(): string | null {
-    if (this.getEnvPassword() !== null) {
+    if (this.getEnvPasswordHash() !== null || this.getEnvPassword() !== null) {
       return this.getEnvEmail();
     }
     return this.claimedCredential?.email ?? null;
@@ -100,10 +225,7 @@ export class AdminAuthManager {
     this.rateLimits.delete(clientKey);
   }
 
-  /**
-   * One-time first-run admin setup. Locks permanently once claimed or when ADMIN_PASSWORD is set.
-   */
-  claimAdmin(email: string, password: string): { email: string; token: string } {
+  async claimAdmin(email: string, password: string): Promise<{ email: string; token: string }> {
     if (this.isConfigured()) {
       throw new Error('Admin credentials are already configured.');
     }
@@ -117,42 +239,62 @@ export class AdminAuthManager {
       throw new Error('Admin password must be at least 8 characters long.');
     }
 
-    const saltHex = crypto.randomBytes(16).toString('hex');
-    const hashHex = hashPassword(password, saltHex);
+    const saltHex = randomHex(16);
+    const hashHex = await derivePbkdf2Hex(password, saltHex, PBKDF2_ITERATIONS);
 
     this.claimedCredential = {
       email: normalizedEmail,
+      iterations: PBKDF2_ITERATIONS,
       saltHex,
       hashHex,
     };
 
     return {
       email: normalizedEmail,
-      token: this.issueToken(normalizedEmail),
+      token: await this.issueToken(normalizedEmail),
     };
   }
 
-  verifyLogin(email: string, password: string): { ok: boolean; email?: string; token?: string } {
+  async verifyLogin(
+    email: string,
+    password: string
+  ): Promise<{ ok: boolean; email?: string; token?: string }> {
     const normalizedEmail = email.trim().toLowerCase();
-    const envPass = this.getEnvPassword();
+    const envHash = this.getEnvPasswordHash();
 
+    if (envHash) {
+      const expectedEmail = this.getEnvEmail();
+      const emailMatches = constantTimeEqualString(normalizedEmail, expectedEmail);
+      const derived = await derivePbkdf2Hex(password, envHash.saltHex, envHash.iterations);
+      const hashMatches = constantTimeEqualString(derived, envHash.hashHex);
+      if (!emailMatches || !hashMatches) {
+        return { ok: false };
+      }
+      return { ok: true, email: expectedEmail, token: await this.issueToken(expectedEmail) };
+    }
+
+    const envPass = this.getEnvPassword();
     if (envPass !== null) {
       const expectedEmail = this.getEnvEmail();
-      const emailMatches = timingSafeEqualString(normalizedEmail, expectedEmail);
-      const passMatches = timingSafeEqualString(password, envPass);
+      const emailMatches = constantTimeEqualString(normalizedEmail, expectedEmail);
+      const passMatches = constantTimeEqualString(password, envPass);
       if (!emailMatches || !passMatches) {
         return { ok: false };
       }
-      return { ok: true, email: expectedEmail, token: this.issueToken(expectedEmail) };
+      return { ok: true, email: expectedEmail, token: await this.issueToken(expectedEmail) };
     }
 
     if (!this.claimedCredential) {
       return { ok: false };
     }
 
-    const emailMatches = timingSafeEqualString(normalizedEmail, this.claimedCredential.email);
-    const derived = hashPassword(password, this.claimedCredential.saltHex);
-    const hashMatches = timingSafeEqualString(derived, this.claimedCredential.hashHex);
+    const emailMatches = constantTimeEqualString(normalizedEmail, this.claimedCredential.email);
+    const derived = await derivePbkdf2Hex(
+      password,
+      this.claimedCredential.saltHex,
+      this.claimedCredential.iterations
+    );
+    const hashMatches = constantTimeEqualString(derived, this.claimedCredential.hashHex);
 
     if (!emailMatches || !hashMatches) {
       return { ok: false };
@@ -161,43 +303,49 @@ export class AdminAuthManager {
     return {
       ok: true,
       email: this.claimedCredential.email,
-      token: this.issueToken(this.claimedCredential.email),
+      token: await this.issueToken(this.claimedCredential.email),
     };
   }
 
-  issueToken(email: string, now = Date.now()): string {
+  async issueToken(email: string, now = Date.now()): Promise<string> {
     const payload: SessionPayload = {
       sub: email,
       iat: now,
       exp: now + SESSION_TTL_MS,
     };
-    const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-    const sig = crypto
-      .createHmac('sha256', this.signingSecret)
-      .update(encodedPayload)
-      .digest('base64url');
+    const encodedPayload = bytesToBase64Url(textEncoder.encode(JSON.stringify(payload)));
+    const key = await this.getHmacKey();
+    const sigBuffer = await globalThis.crypto.subtle.sign(
+      'HMAC',
+      key,
+      textEncoder.encode(encodedPayload)
+    );
+    const sig = bytesToBase64Url(new Uint8Array(sigBuffer));
     return `${encodedPayload}.${sig}`;
   }
 
-  verifyToken(token: string | null | undefined, now = Date.now()): SessionPayload | null {
+  async verifyToken(token: string | null | undefined, now = Date.now()): Promise<SessionPayload | null> {
     if (!token || this.revokedTokens.has(token)) return null;
     const parts = token.split('.');
     if (parts.length !== 2) return null;
     const [encodedPayload, sig] = parts;
     if (!encodedPayload || !sig) return null;
 
-    const expectedSig = crypto
-      .createHmac('sha256', this.signingSecret)
-      .update(encodedPayload)
-      .digest('base64url');
+    const key = await this.getHmacKey();
+    const expectedBuffer = await globalThis.crypto.subtle.sign(
+      'HMAC',
+      key,
+      textEncoder.encode(encodedPayload)
+    );
+    const expectedSig = bytesToBase64Url(new Uint8Array(expectedBuffer));
 
-    if (!timingSafeEqualString(sig, expectedSig)) {
+    if (!constantTimeEqualString(sig, expectedSig)) {
       return null;
     }
 
     try {
       const parsed = JSON.parse(
-        Buffer.from(encodedPayload, 'base64url').toString('utf8')
+        textDecoder.decode(base64UrlToBytes(encodedPayload))
       ) as SessionPayload;
       if (!parsed.sub || typeof parsed.exp !== 'number' || now >= parsed.exp) {
         return null;

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Archive, Download } from 'lucide-react';
-import { buildRedirectUrl, type QrLink } from '@tapify/core';
+import { buildRedirectUrl, isTemporaryTestOrigin, type QrLink } from '@tapify/core';
 import { api } from '../lib/api';
 import { Link } from '../lib/router';
 import { StatusText } from '../components/StatusText';
@@ -20,6 +20,7 @@ export function BulkQrPage() {
   const [error, setError] = useState<string | null>(null);
   const [createdItems, setCreatedItems] = useState<QrLink[]>([]);
   const [publicBaseUrl, setPublicBaseUrl] = useState(window.location.origin);
+  const isTestOrigin = isTemporaryTestOrigin(publicBaseUrl);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,6 +91,25 @@ export function BulkQrPage() {
           and a CSV manifest. Activate each card on first scan or later from the dashboard.
         </p>
       </div>
+
+      {isTestOrigin && (
+        <div
+          role="note"
+          className="bg-amber-50/70 border border-amber-200 rounded-lg px-4 py-3.5 text-sm text-amber-950"
+        >
+          <p className="font-medium text-amber-900">
+            Testing address active — great for phone scans, hold off on mass printing
+          </p>
+          <p className="text-xs text-amber-900/85 mt-1 leading-relaxed">
+            QR codes generated here encode{' '}
+            <code className="font-mono text-[11px] bg-white/80 border border-amber-200/80 rounded px-1.5 py-0.5 text-amber-950">
+              {publicBaseUrl}/q/CODE
+            </code>
+            . Connect your permanent short domain before ordering physical printed cards so your
+            printed QR links stay active long-term.
+          </p>
+        </div>
+      )}
 
       <form
         onSubmit={handleGenerate}

@@ -14,26 +14,15 @@ import {
   type QrLink,
   type QrStatus,
 } from '@tapify/core';
+import type {
+  BulkCreateQrInput,
+  CreateQrInput,
+  QrRepository,
+  TapifyBackupPayload,
+  UpdateQrInput,
+} from './repository';
 
-export interface CreateQrInput {
-  label?: string | null;
-  serial?: string | null;
-  destinationUrl?: string | null;
-  code?: string | null;
-}
-
-export interface BulkCreateQrInput {
-  count: number;
-  serialPrefix?: string;
-  startSequence?: number;
-  labelPrefix?: string;
-}
-
-export interface UpdateQrInput {
-  label?: string | null;
-  serial?: string | null;
-  destinationUrl?: string | null;
-}
+export type { BulkCreateQrInput, CreateQrInput, UpdateQrInput };
 
 function toUtcDay(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -53,11 +42,11 @@ function cleanOptionalText(value: string | null | undefined, maxLen = 120): stri
 }
 
 /**
- * Schema-faithful data store mirroring migrations/0001_init.sql
- * (`qr_links`, `qr_daily_stats`, `qr_changes`).
- * Portable across Node.js preview and Cloudflare D1 adapters.
+ * Local in-memory implementation of QrRepository mirroring migrations/0001_init.sql
+ * (`qr_links`, `qr_daily_stats`, `qr_changes`) for preview and automated tests.
  */
-export class TapifyStore {
+export class TapifyStore implements QrRepository {
+  readonly storageEngine = 'memory' as const;
   private nextQrId = 1;
   private nextChangeId = 1;
   private links = new Map<number, QrLink>();
@@ -69,6 +58,10 @@ export class TapifyStore {
     if (options.seed !== false) {
       this.seedInitialData();
     }
+  }
+
+  async ping(): Promise<boolean> {
+    return true;
   }
 
   private seedInitialData(): void {
@@ -256,7 +249,7 @@ export class TapifyStore {
     throw new Error('Could not generate a unique code. Try again.');
   }
 
-  listLinks(filter?: { q?: string; status?: QrStatus | 'all' }): QrLink[] {
+  async listLinks(filter?: { q?: string; status?: QrStatus | 'all' }): Promise<QrLink[]> {
     const query = filter?.q?.trim().toLowerCase() ?? '';
     const status = filter?.status ?? 'all';
 
@@ -275,12 +268,12 @@ export class TapifyStore {
       .map((l) => ({ ...l }));
   }
 
-  getById(id: number): QrLink | null {
+  async getById(id: number): Promise<QrLink | null> {
     const found = this.links.get(id);
     return found ? { ...found } : null;
   }
 
-  getByCode(rawCode: string): QrLink | null {
+  async getByCode(rawCode: string): Promise<QrLink | null> {
     const code = normalizeCode(rawCode);
     const id = this.codeIndex.get(code);
     if (id === undefined) return null;
@@ -288,7 +281,7 @@ export class TapifyStore {
     return found ? { ...found } : null;
   }
 
-  createQr(input: CreateQrInput, changedBy: string): QrLink {
+  async createQr(input: CreateQrInput, changedBy: string): Promise<QrLink> {
     const code = this.allocateUniqueCode(input.code);
     const label = cleanOptionalText(input.label, 120);
     const serial = cleanOptionalText(input.serial, 40);
@@ -343,7 +336,7 @@ export class TapifyStore {
     return { ...record };
   }
 
-  createBulk(input: BulkCreateQrInput): QrLink[] {
+  async createBulk(input: BulkCreateQrInput): Promise<QrLink[]> {
     const count = Math.floor(input.count);
     if (!Number.isFinite(count) || count < 1 || count > 100) {
       throw new Error('Bulk count must be between 1 and 100.');
@@ -353,7 +346,6 @@ export class TapifyStore {
     const labelPrefix = input.labelPrefix?.trim() ?? '';
     let seq = Math.max(1, Math.floor(input.startSequence ?? 1));
 
-    // Pre-allocate unique serials if a prefix was provided
     const plannedSerials: Array<string | null> = [];
     for (let i = 0; i < count; i++) {
       if (!serialPrefix) {
@@ -372,7 +364,7 @@ export class TapifyStore {
       const serial = plannedSerials[i] ?? null;
       const label = labelPrefix ? `${labelPrefix} #${String(i + 1).padStart(2, '0')}` : null;
       created.push(
-        this.createQr(
+        await this.createQr(
           {
             serial,
             label,
@@ -386,7 +378,7 @@ export class TapifyStore {
     return created;
   }
 
-  updateQr(id: number, patch: UpdateQrInput, changedBy: string): QrLink {
+  async updateQr(id: number, patch: UpdateQrInput, changedBy: string): Promise<QrLink> {
     const existing = this.links.get(id);
     if (!existing) {
       throw new Error('QR code not found.');
@@ -452,16 +444,12 @@ export class TapifyStore {
     return { ...updated };
   }
 
-  /**
-   * First-scan activation (Decision 0005).
-   * Succeeds ONLY when status === 'unassigned'. Never allows editing active cards.
-   */
-  activateByCode(
+  async activateByCode(
     rawCode: string,
     destinationUrl: string,
     label: string | null | undefined,
     changedBy: string
-  ): QrLink {
+  ): Promise<QrLink> {
     const code = normalizeCode(rawCode);
     const id = this.codeIndex.get(code);
     if (id === undefined) {
@@ -505,7 +493,7 @@ export class TapifyStore {
     return { ...updated };
   }
 
-  updateStatus(id: number, targetStatus: QrStatus, changedBy: string): QrLink {
+  async updateStatus(id: number, targetStatus: QrStatus, changedBy: string): Promise<QrLink> {
     const existing = this.links.get(id);
     if (!existing) {
       throw new Error('QR code not found.');
@@ -553,7 +541,7 @@ export class TapifyStore {
     return { ...updated };
   }
 
-  recordScan(id: number, now = new Date()): void {
+  async recordScan(id: number, now = new Date()): Promise<void> {
     const existing = this.links.get(id);
     if (!existing) return;
 
@@ -575,8 +563,8 @@ export class TapifyStore {
     });
   }
 
-  getDetail(id: number, days = 14): QrDetailResponse | null {
-    const qr = this.getById(id);
+  async getDetail(id: number, days = 14): Promise<QrDetailResponse | null> {
+    const qr = await this.getById(id);
     if (!qr) return null;
 
     const analytics = this.computeQrAnalytics(id, qr.scan_count, days);
@@ -615,7 +603,7 @@ export class TapifyStore {
     return { total, today, last7Days, last30Days, daily };
   }
 
-  getOverview(seriesDays = 14): OverviewResponse {
+  async getOverview(seriesDays = 14): Promise<OverviewResponse> {
     const all = Array.from(this.links.values());
     const counts = {
       total: all.length,
@@ -670,6 +658,25 @@ export class TapifyStore {
       },
       daily,
       recentChanges,
+    };
+  }
+
+  async exportBackup(): Promise<TapifyBackupPayload> {
+    return {
+      exportedAt: new Date().toISOString(),
+      schemaVersion: '0001_init',
+      storage: this.storageEngine,
+      tables: {
+        qr_links: Array.from(this.links.values())
+          .sort((a, b) => a.id - b.id)
+          .map((row) => ({ ...row })),
+        qr_daily_stats: Array.from(this.dailyStats.values())
+          .sort((a, b) => a.qr_id - b.qr_id || a.day.localeCompare(b.day))
+          .map((row) => ({ ...row })),
+        qr_changes: [...this.changes]
+          .sort((a, b) => a.id - b.id)
+          .map((row) => ({ ...row })),
+      },
     };
   }
 }

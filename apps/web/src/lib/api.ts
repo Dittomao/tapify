@@ -209,6 +209,12 @@ export const api = {
     triggerBrowserDownload(blob, 'tapify-manifest.csv');
   },
 
+  downloadBackupJson: async () => {
+    const blob = await requestBlob('/api/admin/backup.json');
+    const dateTag = new Date().toISOString().slice(0, 10);
+    triggerBrowserDownload(blob, `tapify-backup-${dateTag}.json`);
+  },
+
   downloadBulkZip: async (options: {
     ids: number[];
     errorCorrectionLevel: 'Q' | 'H';

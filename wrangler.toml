@@ -1,0 +1,37 @@
+# Cloudflare Workers + D1 deployment configuration for Tapify (Test Subdomain)
+# Plain-English guide: docs/architecture/TEST_DEPLOY.md
+#
+# Quick deploy on a separate free Cloudflare account:
+#   1. npx wrangler logout && npx wrangler login   (sign into your NEW Cloudflare account)
+#   2. npx wrangler d1 create tapify-db
+#   3. Paste the returned database_id below
+#   4. npx wrangler d1 migrations apply tapify-db --remote
+#   5. npx wrangler secret put AUTH_SECRET
+#   6. npx wrangler secret put ADMIN_EMAIL
+#   7. npx wrangler secret put ADMIN_PASSWORD_HASH  (run: node scripts/hash-password.mjs)
+#   8. npm run build && npx wrangler deploy
+#
+# Your test URL will be: https://qr-test.<your-new-subdomain>.workers.dev
+
+name = "qr-test"
+main = "apps/web/src/edge/worker.ts"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "router-db"
+database_id = "c0bf8295-aa8c-4c43-9df9-e9c53e2af840"
+migrations_dir = "migrations"
+
+[vars]
+# Leave PUBLIC_BASE_URL commented out while testing on *.workers.dev so Tapify
+# automatically encodes your live https://qr-test.<subdomain>.workers.dev origin.
+# Uncomment and set your final short domain BEFORE printing physical QR cards:
+# PUBLIC_BASE_URL = "https://qr.yourdomain.com"

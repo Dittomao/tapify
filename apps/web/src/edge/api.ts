@@ -15,7 +15,7 @@ import {
   generateQrSvg,
   type QrErrorCorrection,
 } from '@tapify/qr';
-import type { TapifyStore } from './store';
+import type { QrRepository } from './repository';
 import type { AdminAuthManager, SessionPayload } from './auth';
 
 interface AuthenticatedRequest extends Request {
@@ -45,7 +45,8 @@ function resolvePublicBaseUrl(req: Request): string {
     return configured.replace(/\/+$/, '');
   }
   const proto = req.header('x-forwarded-proto')?.split(',')[0]?.trim() || req.protocol || 'http';
-  const host = req.header('x-forwarded-host')?.split(',')[0]?.trim() || req.get('host') || 'localhost:3000';
+  const host =
+    req.header('x-forwarded-host')?.split(',')[0]?.trim() || req.get('host') || 'localhost:3000';
   return `${proto}://${host}`;
 }
 
@@ -63,12 +64,16 @@ function parseStatusParam(raw: unknown): QrStatus | null {
   return null;
 }
 
-export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): Router {
+export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager): Router {
   const router = Router();
 
-  const requireAdmin = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+  const requireAdmin = async (
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
     const token = extractBearerToken(req);
-    const session = auth.verifyToken(token);
+    const session = await auth.verifyToken(token);
     if (!session) {
       res.status(401).json({ error: 'Admin sign-in required.' });
       return;
@@ -79,12 +84,29 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
   };
 
   // =========================================================================
+  // 0. HEALTH CHECK — GET /health (for uptime monitors)
+  // =========================================================================
+  router.get('/health', async (_req: Request, res: Response) => {
+    res.set(NO_STORE_HEADERS);
+    try {
+      const ok = await store.ping();
+      res.status(ok ? 200 : 503).json({
+        ok,
+        storage: store.storageEngine,
+        timestamp: new Date().toISOString(),
+      });
+    } catch {
+      res.status(503).json({ ok: false, storage: store.storageEngine });
+    }
+  });
+
+  // =========================================================================
   // 1. PUBLIC REDIRECT ROUTE — GET /q/:code
   //    Rule: Always 302 Found + Cache-Control: no-store, NEVER 301.
   // =========================================================================
-  router.get('/q/:code', (req: Request, res: Response, next: NextFunction) => {
+  router.get('/q/:code', async (req: Request, res: Response, next: NextFunction) => {
     const rawCode = String(req.params.code ?? '');
-    const record = isValidCode(rawCode) ? store.getByCode(rawCode) : null;
+    const record = isValidCode(rawCode) ? await store.getByCode(rawCode) : null;
     const decision = evaluateRedirect(record, rawCode);
 
     for (const [k, v] of Object.entries(decision.headers)) {
@@ -93,7 +115,7 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
 
     if (decision.kind === 'redirect') {
       if (record) {
-        store.recordScan(record.id);
+        await store.recordScan(record.id);
       }
       res.redirect(302, decision.location);
       return;
@@ -104,8 +126,6 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
       return;
     }
 
-    // For disabled (410) or not_found (404), let the SPA render a clean neutral status page
-    // while preserving the semantic HTTP status code.
     res.locals.spaStatusCode = decision.status;
     next();
   });
@@ -113,10 +133,10 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
   // =========================================================================
   // 2. AUTH ROUTES
   // =========================================================================
-  router.get('/api/auth/status', (req: Request, res: Response) => {
+  router.get('/api/auth/status', async (req: Request, res: Response) => {
     res.set(NO_STORE_HEADERS);
     const token = extractBearerToken(req);
-    const session = auth.verifyToken(token);
+    const session = await auth.verifyToken(token);
     res.json({
       configured: auth.isConfigured(),
       authenticated: Boolean(session),
@@ -124,7 +144,7 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
     });
   });
 
-  router.post('/api/auth/setup', (req: Request, res: Response) => {
+  router.post('/api/auth/setup', async (req: Request, res: Response) => {
     res.set(NO_STORE_HEADERS);
     const clientIp = getClientIp(req);
     const limit = auth.checkRateLimit(clientIp);
@@ -145,7 +165,7 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
     try {
-      const result = auth.claimAdmin(email, password);
+      const result = await auth.claimAdmin(email, password);
       auth.clearRateLimit(clientIp);
       res.status(201).json({
         authenticated: true,
@@ -158,7 +178,7 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
     }
   });
 
-  router.post('/api/auth/login', (req: Request, res: Response) => {
+  router.post('/api/auth/login', async (req: Request, res: Response) => {
     res.set(NO_STORE_HEADERS);
     const clientIp = getClientIp(req);
     const limit = auth.checkRateLimit(clientIp);
@@ -177,7 +197,7 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
 
     const email = typeof req.body?.email === 'string' ? req.body.email : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const result = auth.verifyLogin(email, password);
+    const result = await auth.verifyLogin(email, password);
 
     if (!result.ok || !result.token || !result.email) {
       auth.recordFailedAttempt(clientIp);
@@ -203,7 +223,7 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
   // =========================================================================
   // 3. PUBLIC STATUS & FIRST-SCAN ACTIVATION ROUTES (Decision 0005)
   // =========================================================================
-  router.get('/api/public/qr/:code', (req: Request, res: Response) => {
+  router.get('/api/public/qr/:code', async (req: Request, res: Response) => {
     res.set(NO_STORE_HEADERS);
     const rawCode = String(req.params.code ?? '');
     const normalized = normalizeCode(rawCode);
@@ -212,13 +232,12 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
       return;
     }
 
-    const record = store.getByCode(normalized);
+    const record = await store.getByCode(normalized);
     if (!record) {
       res.status(404).json({ status: 'not_found', code: normalized });
       return;
     }
 
-    // Never expose destination_url or private admin metadata publicly
     res.json({
       code: record.code,
       serial: record.serial,
@@ -227,14 +246,15 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
     });
   });
 
-  router.post('/api/activate/:code', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
+  router.post('/api/activate/:code', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
     res.set(NO_STORE_HEADERS);
     const rawCode = String(req.params.code ?? '');
-    const destinationUrl = typeof req.body?.destinationUrl === 'string' ? req.body.destinationUrl : '';
+    const destinationUrl =
+      typeof req.body?.destinationUrl === 'string' ? req.body.destinationUrl : '';
     const label = typeof req.body?.label === 'string' ? req.body.label : undefined;
 
     try {
-      const activated = store.activateByCode(
+      const activated = await store.activateByCode(
         rawCode,
         destinationUrl,
         label,
@@ -258,34 +278,35 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
   // =========================================================================
   // 4. PROTECTED ADMIN API ROUTES
   // =========================================================================
-  router.get('/api/admin/overview', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
+  router.get('/api/admin/overview', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
     res.set(NO_STORE_HEADERS);
     res.json({
-      ...store.getOverview(14),
+      ...(await store.getOverview(14)),
       publicBaseUrl: resolvePublicBaseUrl(req),
     });
   });
 
-  router.get('/api/admin/qr', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
+  router.get('/api/admin/qr', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
     res.set(NO_STORE_HEADERS);
     const q = typeof req.query.q === 'string' ? req.query.q : '';
     const rawStatus = typeof req.query.status === 'string' ? req.query.status : 'all';
     const status = rawStatus === 'all' ? 'all' : (parseStatusParam(rawStatus) ?? 'all');
-    const items = store.listLinks({ q, status });
+    const items = await store.listLinks({ q, status });
     res.json({
       items,
       publicBaseUrl: resolvePublicBaseUrl(req),
     });
   });
 
-  router.post('/api/admin/qr', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
+  router.post('/api/admin/qr', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
     res.set(NO_STORE_HEADERS);
     try {
-      const created = store.createQr(
+      const created = await store.createQr(
         {
           label: typeof req.body?.label === 'string' ? req.body.label : null,
           serial: typeof req.body?.serial === 'string' ? req.body.serial : null,
-          destinationUrl: typeof req.body?.destinationUrl === 'string' ? req.body.destinationUrl : null,
+          destinationUrl:
+            typeof req.body?.destinationUrl === 'string' ? req.body.destinationUrl : null,
           code: typeof req.body?.code === 'string' ? req.body.code : null,
         },
         req.adminSession?.sub ?? 'admin'
@@ -295,11 +316,13 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
         publicBaseUrl: resolvePublicBaseUrl(req),
       });
     } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Could not create QR code.' });
+      res
+        .status(400)
+        .json({ error: err instanceof Error ? err.message : 'Could not create QR code.' });
     }
   });
 
-  router.post('/api/admin/qr/bulk', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
+  router.post('/api/admin/qr/bulk', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
     res.set(NO_STORE_HEADERS);
     try {
       const count = Number(req.body?.count);
@@ -307,7 +330,7 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
         req.body?.startSequence !== undefined && req.body?.startSequence !== ''
           ? Number(req.body.startSequence)
           : 1;
-      const items = store.createBulk({
+      const items = await store.createBulk({
         count,
         serialPrefix: typeof req.body?.serialPrefix === 'string' ? req.body.serialPrefix : '',
         startSequence,
@@ -322,75 +345,99 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
     }
   });
 
-  router.post('/api/admin/qr/bulk-zip', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
-    res.set(NO_STORE_HEADERS);
-    try {
-      const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
-      const ids = rawIds
-        .map((v: unknown) => Number(v))
-        .filter((n: number) => Number.isInteger(n) && n > 0);
+  router.post(
+    '/api/admin/qr/bulk-zip',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      res.set(NO_STORE_HEADERS);
+      try {
+        const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+        const ids = rawIds
+          .map((v: unknown) => Number(v))
+          .filter((n: number) => Number.isInteger(n) && n > 0);
+
+        const links: QrLink[] =
+          ids.length > 0
+            ? (await Promise.all(ids.map((id: number) => store.getById(id)))).filter(
+                (item: QrLink | null): item is QrLink => item !== null
+              )
+            : await store.listLinks();
+
+        if (links.length === 0) {
+          res.status(400).json({ error: 'No QR codes selected for ZIP export.' });
+          return;
+        }
+
+        const ecLevel: QrErrorCorrection = req.body?.errorCorrectionLevel === 'H' ? 'H' : 'Q';
+        const includeCaption = req.body?.includeCaption !== false;
+        const includePng = req.body?.includePng !== false;
+
+        const zipBuffer = await buildBulkQrZipBuffer(links, resolvePublicBaseUrl(req), {
+          errorCorrectionLevel: ecLevel,
+          includeCaption,
+          includePng,
+        });
+
+        res.setHeader('Content-Type', 'application/zip');
+        res.setHeader('Content-Disposition', 'attachment; filename="tapify-qr-batch.zip"');
+        res.send(zipBuffer);
+      } catch (err) {
+        res.status(500).json({ error: err instanceof Error ? err.message : 'ZIP export failed.' });
+      }
+    }
+  );
+
+  router.get(
+    '/api/admin/export.csv',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      res.set(NO_STORE_HEADERS);
+      const rawIds = typeof req.query.ids === 'string' ? req.query.ids : '';
+      const parsedIds = rawIds
+        ? rawIds
+            .split(',')
+            .map((s) => Number(s.trim()))
+            .filter((n) => Number.isInteger(n) && n > 0)
+        : [];
 
       const links: QrLink[] =
-        ids.length > 0
-          ? ids
-              .map((id: number) => store.getById(id))
-              .filter((item: QrLink | null): item is QrLink => item !== null)
-          : store.listLinks();
+        parsedIds.length > 0
+          ? (await Promise.all(parsedIds.map((id) => store.getById(id)))).filter(
+              (item: QrLink | null): item is QrLink => item !== null
+            )
+          : await store.listLinks();
 
-      if (links.length === 0) {
-        res.status(400).json({ error: 'No QR codes selected for ZIP export.' });
-        return;
-      }
-
-      const ecLevel: QrErrorCorrection = req.body?.errorCorrectionLevel === 'H' ? 'H' : 'Q';
-      const includeCaption = req.body?.includeCaption !== false;
-      const includePng = req.body?.includePng !== false;
-
-      const zipBuffer = await buildBulkQrZipBuffer(links, resolvePublicBaseUrl(req), {
-        errorCorrectionLevel: ecLevel,
-        includeCaption,
-        includePng,
-      });
-
-      res.setHeader('Content-Type', 'application/zip');
-      res.setHeader('Content-Disposition', 'attachment; filename="tapify-qr-batch.zip"');
-      res.send(zipBuffer);
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'ZIP export failed.' });
+      const csv = formatQrManifestCsv(links, resolvePublicBaseUrl(req));
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="tapify-manifest.csv"');
+      res.send(csv);
     }
-  });
+  );
 
-  router.get('/api/admin/export.csv', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
-    res.set(NO_STORE_HEADERS);
-    const rawIds = typeof req.query.ids === 'string' ? req.query.ids : '';
-    const parsedIds = rawIds
-      ? rawIds
-          .split(',')
-          .map((s) => Number(s.trim()))
-          .filter((n) => Number.isInteger(n) && n > 0)
-      : [];
+  router.get(
+    '/api/admin/backup.json',
+    requireAdmin,
+    async (_req: AuthenticatedRequest, res: Response) => {
+      res.set(NO_STORE_HEADERS);
+      const backup = await store.exportBackup();
+      const dateTag = backup.exportedAt.slice(0, 10);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="tapify-backup-${dateTag}.json"`
+      );
+      res.send(JSON.stringify(backup, null, 2));
+    }
+  );
 
-    const links =
-      parsedIds.length > 0
-        ? parsedIds
-            .map((id) => store.getById(id))
-            .filter((item): item is NonNullable<typeof item> => item !== null)
-        : store.listLinks();
-
-    const csv = formatQrManifestCsv(links, resolvePublicBaseUrl(req));
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="tapify-manifest.csv"');
-    res.send(csv);
-  });
-
-  router.get('/api/admin/qr/:id', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
+  router.get('/api/admin/qr/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
     res.set(NO_STORE_HEADERS);
     const id = parsePositiveId(req.params.id);
     if (!id) {
       res.status(400).json({ error: 'Invalid QR ID.' });
       return;
     }
-    const detail = store.getDetail(id, 14);
+    const detail = await store.getDetail(id, 14);
     if (!detail) {
       res.status(404).json({ error: 'QR code not found.' });
       return;
@@ -401,122 +448,139 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
     });
   });
 
-  router.patch('/api/admin/qr/:id', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
-    res.set(NO_STORE_HEADERS);
-    const id = parsePositiveId(req.params.id);
-    if (!id) {
-      res.status(400).json({ error: 'Invalid QR ID.' });
-      return;
-    }
+  router.patch(
+    '/api/admin/qr/:id',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      res.set(NO_STORE_HEADERS);
+      const id = parsePositiveId(req.params.id);
+      if (!id) {
+        res.status(400).json({ error: 'Invalid QR ID.' });
+        return;
+      }
 
-    try {
-      store.updateQr(
-        id,
-        {
-          label: req.body?.label !== undefined ? String(req.body.label ?? '') : undefined,
-          serial: req.body?.serial !== undefined ? String(req.body.serial ?? '') : undefined,
-          destinationUrl:
-            req.body?.destinationUrl !== undefined
-              ? String(req.body.destinationUrl ?? '')
-              : undefined,
-        },
-        req.adminSession?.sub ?? 'admin'
+      try {
+        await store.updateQr(
+          id,
+          {
+            label: req.body?.label !== undefined ? String(req.body.label ?? '') : undefined,
+            serial: req.body?.serial !== undefined ? String(req.body.serial ?? '') : undefined,
+            destinationUrl:
+              req.body?.destinationUrl !== undefined
+                ? String(req.body.destinationUrl ?? '')
+                : undefined,
+          },
+          req.adminSession?.sub ?? 'admin'
+        );
+        const detail = await store.getDetail(id, 14);
+        res.json({
+          ...detail,
+          publicBaseUrl: resolvePublicBaseUrl(req),
+        });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Update failed.' });
+      }
+    }
+  );
+
+  router.post(
+    '/api/admin/qr/:id/status',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      res.set(NO_STORE_HEADERS);
+      const id = parsePositiveId(req.params.id);
+      if (!id) {
+        res.status(400).json({ error: 'Invalid QR ID.' });
+        return;
+      }
+
+      const status = parseStatusParam(req.body?.status);
+      if (!status) {
+        res.status(400).json({ error: 'Status must be unassigned, active, or disabled.' });
+        return;
+      }
+
+      try {
+        await store.updateStatus(id, status, req.adminSession?.sub ?? 'admin');
+        const detail = await store.getDetail(id, 14);
+        res.json({
+          ...detail,
+          publicBaseUrl: resolvePublicBaseUrl(req),
+        });
+      } catch (err) {
+        res
+          .status(400)
+          .json({ error: err instanceof Error ? err.message : 'Status update failed.' });
+      }
+    }
+  );
+
+  router.get(
+    '/api/admin/qr/:id/svg',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      res.set(NO_STORE_HEADERS);
+      const id = parsePositiveId(req.params.id);
+      if (!id) {
+        res.status(400).json({ error: 'Invalid QR ID.' });
+        return;
+      }
+      const record = await store.getById(id);
+      if (!record) {
+        res.status(404).json({ error: 'QR code not found.' });
+        return;
+      }
+      const ecLevel: QrErrorCorrection = req.query.ec === 'H' ? 'H' : 'Q';
+      const caption = req.query.caption !== '0';
+      const redirectUrl = buildRedirectUrl(resolvePublicBaseUrl(req), record.code);
+      const svg = await generateQrSvg(redirectUrl, {
+        errorCorrectionLevel: ecLevel,
+        margin: 4,
+        captionCode: caption ? record.code : undefined,
+        captionSerial: caption ? record.serial : undefined,
+      });
+      const filename = `${record.serial ? `${record.serial}_` : ''}${record.code}.svg`.replace(
+        /[^A-Za-z0-9._-]/g,
+        '-'
       );
-      const detail = store.getDetail(id, 14);
-      res.json({
-        ...detail,
-        publicBaseUrl: resolvePublicBaseUrl(req),
+      res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(svg);
+    }
+  );
+
+  router.get(
+    '/api/admin/qr/:id/png',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      res.set(NO_STORE_HEADERS);
+      const id = parsePositiveId(req.params.id);
+      if (!id) {
+        res.status(400).json({ error: 'Invalid QR ID.' });
+        return;
+      }
+      const record = await store.getById(id);
+      if (!record) {
+        res.status(404).json({ error: 'QR code not found.' });
+        return;
+      }
+      const ecLevel: QrErrorCorrection = req.query.ec === 'H' ? 'H' : 'Q';
+      const redirectUrl = buildRedirectUrl(resolvePublicBaseUrl(req), record.code);
+      const png = await generateQrPngBuffer(redirectUrl, {
+        errorCorrectionLevel: ecLevel,
+        margin: 4,
+        width: 1024,
       });
-    } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Update failed.' });
+      const filename = `${record.serial ? `${record.serial}_` : ''}${record.code}.png`.replace(
+        /[^A-Za-z0-9._-]/g,
+        '-'
+      );
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(png);
     }
-  });
+  );
 
-  router.post('/api/admin/qr/:id/status', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
-    res.set(NO_STORE_HEADERS);
-    const id = parsePositiveId(req.params.id);
-    if (!id) {
-      res.status(400).json({ error: 'Invalid QR ID.' });
-      return;
-    }
-
-    const status = parseStatusParam(req.body?.status);
-    if (!status) {
-      res.status(400).json({ error: 'Status must be unassigned, active, or disabled.' });
-      return;
-    }
-
-    try {
-      store.updateStatus(id, status, req.adminSession?.sub ?? 'admin');
-      const detail = store.getDetail(id, 14);
-      res.json({
-        ...detail,
-        publicBaseUrl: resolvePublicBaseUrl(req),
-      });
-    } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Status update failed.' });
-    }
-  });
-
-  router.get('/api/admin/qr/:id/svg', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
-    res.set(NO_STORE_HEADERS);
-    const id = parsePositiveId(req.params.id);
-    if (!id) {
-      res.status(400).json({ error: 'Invalid QR ID.' });
-      return;
-    }
-    const record = store.getById(id);
-    if (!record) {
-      res.status(404).json({ error: 'QR code not found.' });
-      return;
-    }
-    const ecLevel: QrErrorCorrection = req.query.ec === 'H' ? 'H' : 'Q';
-    const caption = req.query.caption !== '0';
-    const redirectUrl = buildRedirectUrl(resolvePublicBaseUrl(req), record.code);
-    const svg = await generateQrSvg(redirectUrl, {
-      errorCorrectionLevel: ecLevel,
-      margin: 4,
-      captionCode: caption ? record.code : undefined,
-      captionSerial: caption ? record.serial : undefined,
-    });
-    const filename = `${record.serial ? `${record.serial}_` : ''}${record.code}.svg`.replace(
-      /[^A-Za-z0-9._-]/g,
-      '-'
-    );
-    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.send(svg);
-  });
-
-  router.get('/api/admin/qr/:id/png', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
-    res.set(NO_STORE_HEADERS);
-    const id = parsePositiveId(req.params.id);
-    if (!id) {
-      res.status(400).json({ error: 'Invalid QR ID.' });
-      return;
-    }
-    const record = store.getById(id);
-    if (!record) {
-      res.status(404).json({ error: 'QR code not found.' });
-      return;
-    }
-    const ecLevel: QrErrorCorrection = req.query.ec === 'H' ? 'H' : 'Q';
-    const redirectUrl = buildRedirectUrl(resolvePublicBaseUrl(req), record.code);
-    const png = await generateQrPngBuffer(redirectUrl, {
-      errorCorrectionLevel: ecLevel,
-      margin: 4,
-      width: 1024,
-    });
-    const filename = `${record.serial ? `${record.serial}_` : ''}${record.code}.png`.replace(
-      /[^A-Za-z0-9._-]/g,
-      '-'
-    );
-    res.setHeader('Content-Type', 'image/png');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.send(png);
-  });
-
-  // Catch-all for unknown /api/* routes so they return JSON 404 rather than HTML
   router.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
@@ -524,7 +588,7 @@ export function createTapifyRouter(store: TapifyStore, auth: AdminAuthManager): 
   return router;
 }
 
-export function createTapifyApp(store: TapifyStore, auth: AdminAuthManager): express.Express {
+export function createTapifyApp(store: QrRepository, auth: AdminAuthManager): express.Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '100kb' }));
