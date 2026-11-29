@@ -10,6 +10,7 @@ coverage/
 *.tsbuildinfo
 package-lock.json
 yarn.lock
+bun.lock
 
 # Environment and secrets
 .dev.vars
