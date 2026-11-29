@@ -17,9 +17,9 @@ export function ScanChart({ data, title, subtitle }: ScanChartProps) {
   return (
     <section
       aria-label={title}
-      className="bg-white border border-slate-200 rounded-lg p-5"
+      className="bg-white border border-slate-200 rounded-lg p-4 sm:p-5"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-3 mb-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 sm:gap-3 mb-4 sm:mb-5">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
           {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
@@ -45,7 +45,7 @@ export function ScanChart({ data, title, subtitle }: ScanChartProps) {
         </div>
       ) : (
         <div className="w-full">
-          <div className="relative h-36 flex items-end gap-1.5 sm:gap-2 pt-4 pb-1 border-b border-slate-200">
+          <div className="relative h-32 sm:h-36 flex items-end gap-1 sm:gap-2 pt-4 pb-1 border-b border-slate-200">
             {/* Subtle horizontal reference lines */}
             <div
               aria-hidden="true"
@@ -63,12 +63,13 @@ export function ScanChart({ data, title, subtitle }: ScanChartProps) {
                 <button
                   key={point.day}
                   type="button"
+                  onClick={() => setHoveredIdx((prev) => (prev === idx ? null : idx))}
                   onMouseEnter={() => setHoveredIdx(idx)}
                   onMouseLeave={() => setHoveredIdx(null)}
                   onFocus={() => setHoveredIdx(idx)}
                   onBlur={() => setHoveredIdx(null)}
                   aria-label={`${formatShortDay(point.day)}: ${point.scans} scans`}
-                  className="group relative flex-1 h-full flex items-end justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-sm"
+                  className="group relative flex-1 h-full flex items-end justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-sm cursor-pointer"
                 >
                   <span
                     style={{ height: `${pct}%` }}

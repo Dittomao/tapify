@@ -76,7 +76,7 @@ export function ActivatePage({ code, authenticated, adminEmail }: ActivatePagePr
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center px-4 py-12">
+    <div className="min-h-[100dvh] bg-slate-50 flex flex-col justify-center px-4 py-8 sm:py-12">
       <div className="w-full max-w-md mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2.5">
@@ -91,13 +91,13 @@ export function ActivatePage({ code, authenticated, adminEmail }: ActivatePagePr
             </span>
           </div>
           {authenticated && (
-            <Link to="/admin" className="text-xs font-medium text-slate-600 hover:text-slate-900">
+            <Link to="/admin" className="py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900">
               Back to Dashboard
             </Link>
           )}
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-6 sm:p-7">
+        <div className="bg-white border border-slate-200 rounded-lg p-5 sm:p-7">
           {loading ? (
             <div className="space-y-3 py-4">
               <div className="h-5 w-40 bg-slate-200 rounded animate-pulse" />
@@ -123,14 +123,14 @@ export function ActivatePage({ code, authenticated, adminEmail }: ActivatePagePr
                   href={`/q/${encodeURIComponent(activatedResult.code)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] py-2.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
                 >
                   <ExternalLink className="w-4 h-4" />
                   Test Redirect (/q/{activatedResult.code})
                 </a>
                 <Link
                   to={`/admin/qr/${activatedResult.id}`}
-                  className="w-full inline-flex items-center justify-center px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
+                  className="w-full inline-flex items-center justify-center px-4 min-h-[44px] py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
                 >
                   Manage in Admin Dashboard
                 </Link>
@@ -156,14 +156,14 @@ export function ActivatePage({ code, authenticated, adminEmail }: ActivatePagePr
               <div className="flex flex-col gap-2.5 pt-1">
                 <a
                   href={`/q/${encodeURIComponent(info.code)}`}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] py-2.5 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors"
                 >
                   Continue to Destination
                 </a>
                 {authenticated && (
                   <Link
                     to="/admin"
-                    className="w-full inline-flex items-center justify-center px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
+                    className="w-full inline-flex items-center justify-center px-4 min-h-[44px] py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
                   >
                     Edit in Admin Dashboard
                   </Link>
@@ -195,7 +195,7 @@ export function ActivatePage({ code, authenticated, adminEmail }: ActivatePagePr
               <div className="pt-2">
                 <Link
                   to={`/login?next=${encodeURIComponent(`/activate/${info.code}`)}`}
-                  className="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors"
+                  className="w-full inline-flex items-center justify-center px-4 min-h-[44px] py-2.5 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors"
                 >
                   Admin login to activate
                 </Link>
@@ -232,7 +232,7 @@ export function ActivatePage({ code, authenticated, adminEmail }: ActivatePagePr
                   value={destinationUrl}
                   onChange={(e) => setDestinationUrl(e.target.value)}
                   placeholder="https://g.page/r/business/review"
-                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
                 />
                 {urlCheck && !urlCheck.valid && (
                   <p className="text-xs text-red-600 mt-1" role="alert">
@@ -255,7 +255,7 @@ export function ActivatePage({ code, authenticated, adminEmail }: ActivatePagePr
                   onChange={(e) => setLabel(e.target.value)}
                   placeholder="e.g. Reception Desk Stand"
                   maxLength={120}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
                 />
               </div>
 
@@ -271,7 +271,7 @@ export function ActivatePage({ code, authenticated, adminEmail }: ActivatePagePr
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full px-4 py-2.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer"
+                className="w-full px-4 min-h-[44px] py-2.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer"
               >
                 {submitting ? 'Activating…' : 'Activate QR code'}
               </button>

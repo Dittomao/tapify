@@ -21,7 +21,7 @@ export function PublicStatusPage({ code }: PublicStatusPageProps) {
   const isDisabled = info?.status === 'disabled';
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center px-4 py-12">
+    <div className="min-h-[100dvh] bg-slate-50 flex flex-col justify-center px-4 py-8 sm:py-12">
       <div className="w-full max-w-md mx-auto">
         <div className="flex items-center gap-2.5 mb-6">
           <span className="w-8 h-8 rounded-md bg-slate-900 text-white flex items-center justify-center">
@@ -35,7 +35,7 @@ export function PublicStatusPage({ code }: PublicStatusPageProps) {
           </span>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-6 sm:p-7 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-lg p-5 sm:p-7 space-y-3">
           {loading ? (
             <div className="h-5 w-44 bg-slate-200 rounded animate-pulse" />
           ) : isDisabled ? (

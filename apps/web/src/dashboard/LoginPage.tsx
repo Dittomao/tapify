@@ -53,7 +53,7 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center px-4 py-12">
+    <div className="min-h-[100dvh] bg-slate-50 flex flex-col justify-center px-4 py-8 sm:py-12">
       <div className="w-full max-w-md mx-auto">
         <div className="flex items-center gap-2.5 mb-6">
           <span className="w-9 h-9 rounded-md bg-slate-900 text-white flex items-center justify-center">
@@ -70,7 +70,7 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-6 sm:p-7">
+        <div className="bg-white border border-slate-200 rounded-lg p-5 sm:p-7">
           <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
             {configured ? 'Admin sign in' : 'Set up admin account'}
           </h1>
@@ -100,7 +100,7 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="owner@company.com"
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
               />
             </div>
 
@@ -117,7 +117,7 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={configured ? 'Enter password' : 'At least 8 characters'}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
               />
             </div>
 
@@ -138,7 +138,7 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter password"
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
                 />
               </div>
             )}
@@ -152,7 +152,7 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
             <button
               type="submit"
               disabled={submitting}
-              className="w-full px-4 py-2.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer"
+              className="w-full px-4 min-h-[44px] py-2.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer"
             >
               {submitting
                 ? configured

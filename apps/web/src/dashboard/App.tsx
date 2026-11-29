@@ -144,10 +144,11 @@ function TapifyRoutes() {
   const newQrButton = (
     <Link
       to="/admin/qr/new"
-      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0"
+      className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0"
     >
       <Plus className="w-3.5 h-3.5" />
-      New QR Code
+      <span className="sm:hidden">New</span>
+      <span className="hidden sm:inline">New QR Code</span>
     </Link>
   );
 

@@ -139,11 +139,11 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
   const { qr, analytics, changes, publicBaseUrl } = detail;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-500 mb-1">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-1">
             <span className="font-mono font-semibold text-slate-900 text-sm">{qr.code}</span>
             {qr.serial && (
               <>
@@ -156,14 +156,14 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
             <span aria-hidden="true">·</span>
             <span>Created {formatDateTime(qr.created_at)}</span>
           </div>
-          <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight break-words">
             {qr.label ?? `QR Card ${qr.code}`}
           </h1>
         </div>
 
         <Link
-          to="/admin"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap"
+          to="/admin/manage"
+          className="self-start inline-flex items-center gap-1.5 px-3 min-h-[40px] sm:min-h-[34px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           All QR Codes
@@ -184,12 +184,12 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
       )}
 
       {/* Main 2-column grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
         {/* Left column: Destination editor, lifecycle controls, analytics, audit history */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="lg:col-span-7 space-y-5 sm:space-y-6">
           <form
             onSubmit={handleSave}
-            className="bg-white border border-slate-200 rounded-lg p-6 space-y-4"
+            className="bg-white border border-slate-200 rounded-lg p-4 sm:p-6 space-y-4"
             noValidate
           >
             <div>
@@ -212,7 +212,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                 value={destinationUrl}
                 onChange={(e) => setDestinationUrl(e.target.value)}
                 placeholder="https://example.com"
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
               />
               {urlCheck && !urlCheck.valid && (
                 <p className="text-xs text-red-600 mt-1" role="alert">
@@ -236,7 +236,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                   onChange={(e) => setLabel(e.target.value)}
                   placeholder="Business or placement name"
                   maxLength={120}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
                 />
               </div>
 
@@ -254,16 +254,16 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                   onChange={(e) => setSerial(e.target.value)}
                   placeholder="TPF-0001"
                   maxLength={40}
-                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
                 />
               </div>
             </div>
 
-            <div className="pt-2 flex flex-wrap items-center gap-3">
+            <div className="pt-2 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full sm:w-auto px-4 min-h-[44px] sm:min-h-[38px] text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
               >
                 {saving
                   ? 'Saving…'
@@ -274,7 +274,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
               {qr.status === 'unassigned' && (
                 <Link
                   to={`/activate/${qr.code}`}
-                  className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap"
+                  className="w-full sm:w-auto inline-flex items-center justify-center px-3.5 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap"
                 >
                   Open First-Scan Page
                 </Link>
@@ -285,7 +285,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
           {/* Status Governance (Disable / Re-enable / Reset — Never Delete) */}
           <section
             aria-label="Card status controls"
-            className="bg-white border border-slate-200 rounded-lg p-6"
+            className="bg-white border border-slate-200 rounded-lg p-4 sm:p-6"
           >
             <h2 className="text-sm font-semibold text-slate-900">Card Status</h2>
             <p className="text-xs text-slate-500 mt-1">
@@ -299,7 +299,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                   type="button"
                   disabled={statusBusy}
                   onClick={() => handleStatusChange('disabled')}
-                  className="px-3.5 py-2 text-xs font-medium text-red-700 bg-white border border-red-300 rounded-md hover:bg-red-50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-3.5 min-h-[42px] sm:min-h-[36px] text-xs font-medium text-red-700 bg-white border border-red-300 rounded-md hover:bg-red-50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Disable QR
                 </button>
@@ -310,7 +310,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                   type="button"
                   disabled={statusBusy}
                   onClick={() => handleStatusChange('active')}
-                  className="px-3.5 py-2 text-xs font-medium text-white bg-emerald-700 rounded-md hover:bg-emerald-800 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-3.5 min-h-[42px] sm:min-h-[36px] text-xs font-medium text-white bg-emerald-700 rounded-md hover:bg-emerald-800 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Re-enable QR
                 </button>
@@ -321,29 +321,29 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                   type="button"
                   disabled={statusBusy}
                   onClick={() => setConfirmReset(true)}
-                  className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-3.5 min-h-[42px] sm:min-h-[36px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Reset to Unassigned
                 </button>
               )}
 
               {confirmReset && (
-                <div className="flex flex-wrap items-center gap-2 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
-                  <span className="text-xs text-amber-900">
+                <div className="w-full sm:w-auto flex flex-wrap items-center gap-2 bg-amber-50 border border-amber-200 rounded-md p-3 sm:px-3 sm:py-2">
+                  <span className="text-xs text-amber-900 w-full sm:w-auto">
                     Clear destination and return to first-scan setup?
                   </span>
                   <button
                     type="button"
                     disabled={statusBusy}
                     onClick={() => handleStatusChange('unassigned')}
-                    className="px-2.5 py-1 text-xs font-medium text-white bg-amber-700 rounded hover:bg-amber-800 cursor-pointer"
+                    className="px-3 min-h-[38px] sm:min-h-[30px] text-xs font-medium text-white bg-amber-700 rounded hover:bg-amber-800 cursor-pointer"
                   >
                     Confirm Reset
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmReset(false)}
-                    className="px-2.5 py-1 text-xs font-medium text-slate-700 hover:text-slate-900 cursor-pointer"
+                    className="px-3 min-h-[38px] sm:min-h-[30px] text-xs font-medium text-slate-700 hover:text-slate-900 cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -355,7 +355,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                   type="button"
                   disabled={statusBusy}
                   onClick={() => handleStatusChange('disabled')}
-                  className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-3.5 min-h-[42px] sm:min-h-[36px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Mark Disabled
                 </button>
