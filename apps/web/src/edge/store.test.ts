@@ -153,3 +153,84 @@ test('HTTP /health, /q/:code 302 no-store, and authenticated /api/admin/backup.j
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('Unauthenticated first-scan activation maps unassigned QR once, redirects immediately, and locks future edits to admin', async () => {
+  const store = new TapifyStore({ seed: true });
+  const auth = new AdminAuthManager({});
+  const app = createTapifyApp(store, auth);
+  const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const { port } = server.address() as AddressInfo;
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // 1. Reject non-HTTPS / dangerous URLs before activation
+    const badUrlRes = await fetch(`${base}/api/activate/7K2M9Q`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ destinationUrl: 'javascript:alert(1)' }),
+    });
+    assert.equal(badUrlRes.status, 400);
+
+    // 2. Unauthenticated first-scan activation succeeds on unassigned QR code (7K2M9Q)
+    const activateRes = await fetch(`${base}/api/activate/7K2M9Q`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        destinationUrl: 'https://example.com/customer-review',
+        label: '   ',
+      }),
+    });
+    assert.equal(activateRes.status, 200);
+    const activateJson = (await activateRes.json()) as {
+      qr: { code: string; status: string; destination_url: string; label: string | null };
+      redirectUrl: string;
+    };
+    assert.equal(activateJson.qr.code, '7K2M9Q');
+    assert.equal(activateJson.qr.status, 'active');
+    assert.equal(activateJson.qr.destination_url, 'https://example.com/customer-review');
+    // Blank optional label preserves the pre-printed batch label
+    assert.equal(activateJson.qr.label, 'Batch #1 — Unassigned Card 07');
+
+    // Audit trail records self-service first-scan attribution
+    const record = await store.getByCode('7K2M9Q');
+    assert.ok(record);
+    const detail = await store.getDetail(record.id);
+    assert.equal(detail?.changes[0]?.changed_by, 'first-scan');
+
+    // 3. Next scan immediately redirects with 302 + Cache-Control: no-store
+    const scanRes = await fetch(`${base}/q/7K2M9Q`, { redirect: 'manual' });
+    assert.equal(scanRes.status, 302);
+    assert.equal(scanRes.headers.get('location'), 'https://example.com/customer-review');
+    assert.equal(scanRes.headers.get('cache-control'), 'no-store, no-cache, must-revalidate');
+
+    // 4. Repeat public activation on active card is blocked (409 Conflict) and leaves destination intact
+    const repeatRes = await fetch(`${base}/api/activate/7K2M9Q`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ destinationUrl: 'https://evil.example.com' }),
+    });
+    assert.equal(repeatRes.status, 409);
+    assert.equal((await store.getByCode('7K2M9Q'))?.destination_url, 'https://example.com/customer-review');
+
+    // 5. Disabled card cannot be activated publicly (409 Conflict)
+    const disabledRes = await fetch(`${base}/api/activate/B4C7F8`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ destinationUrl: 'https://example.com/hijack' }),
+    });
+    assert.equal(disabledRes.status, 409);
+
+    // 6. Admin endpoints remain strictly protected behind authentication
+    const adminEditRes = await fetch(`${base}/api/admin/qr/${record.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ destinationUrl: 'https://example.com/unauthorized' }),
+    });
+    assert.equal(adminEditRes.status, 401);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

@@ -233,7 +233,7 @@ export function createWorkerHandler(
         return jsonResponse({ ok: true });
       }
 
-      // 4. Public QR Status
+      // 4. Public QR Status & First-Scan Activation (unassigned cards only)
       const publicQrMatch = pathname.match(/^\/api\/public\/qr\/([^/]+)\/?$/);
       if (method === 'GET' && publicQrMatch?.[1]) {
         const normalized = normalizeCode(decodeURIComponent(publicQrMatch[1]));
@@ -252,36 +252,62 @@ export function createWorkerHandler(
         });
       }
 
-      // 5. Protected routes (first-scan activation + /api/admin/*)
-      if (pathname.startsWith('/api/activate/') || pathname.startsWith('/api/admin/')) {
+      const activateMatch = pathname.match(/^\/api\/activate\/([^/]+)\/?$/);
+      if (method === 'POST' && activateMatch?.[1]) {
+        const rateKey = `activate:${getClientIp(request)}`;
+        const limit = auth.checkRateLimit(rateKey);
+        if (!limit.allowed) {
+          return jsonResponse(
+            { error: 'Too many activation attempts. Please wait before trying again.' },
+            429,
+            { 'Retry-After': String(limit.retryAfterSec ?? 60) }
+          );
+        }
+
+        const body = await readJsonBody(request);
+        const trimmedLabel = typeof body.label === 'string' ? body.label.trim() : '';
+        const label = trimmedLabel ? trimmedLabel : undefined;
+        const session = await auth.verifyToken(extractBearerToken(request));
+        const changedBy = session?.sub ?? 'first-scan';
+
+        try {
+          const activated = await repo.activateByCode(
+            decodeURIComponent(activateMatch[1]),
+            typeof body.destinationUrl === 'string' ? body.destinationUrl : '',
+            label,
+            changedBy
+          );
+          auth.clearRateLimit(rateKey);
+          return jsonResponse({
+            qr: session
+              ? activated
+              : {
+                  id: activated.id,
+                  code: activated.code,
+                  serial: activated.serial,
+                  label: activated.label,
+                  destination_url: activated.destination_url,
+                  status: activated.status,
+                },
+            redirectUrl: buildRedirectUrl(baseUrl, activated.code),
+          });
+        } catch (err) {
+          auth.recordFailedAttempt(rateKey);
+          const msg = err instanceof Error ? err.message : 'Activation failed.';
+          const status = msg.includes('not found')
+            ? 404
+            : msg.includes('already activated')
+              ? 409
+              : 400;
+          return jsonResponse({ error: msg }, status);
+        }
+      }
+
+      // 5. Protected routes (/api/admin/*)
+      if (pathname.startsWith('/api/admin/')) {
         const session = await auth.verifyToken(extractBearerToken(request));
         if (!session) {
           return jsonResponse({ error: 'Admin sign-in required.' }, 401);
-        }
-
-        const activateMatch = pathname.match(/^\/api\/activate\/([^/]+)\/?$/);
-        if (method === 'POST' && activateMatch?.[1]) {
-          const body = await readJsonBody(request);
-          try {
-            const activated = await repo.activateByCode(
-              decodeURIComponent(activateMatch[1]),
-              typeof body.destinationUrl === 'string' ? body.destinationUrl : '',
-              typeof body.label === 'string' ? body.label : undefined,
-              session.sub
-            );
-            return jsonResponse({
-              qr: activated,
-              redirectUrl: buildRedirectUrl(baseUrl, activated.code),
-            });
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : 'Activation failed.';
-            const status = msg.includes('not found')
-              ? 404
-              : msg.includes('already activated')
-                ? 409
-                : 400;
-            return jsonResponse({ error: msg }, status);
-          }
         }
 
         if (method === 'GET' && pathname === '/api/admin/overview') {

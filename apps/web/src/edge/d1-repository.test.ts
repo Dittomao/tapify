@@ -263,4 +263,65 @@ test('Cloudflare Worker auto-detects qr-test.*.workers.dev origin when PUBLIC_BA
   assert.equal(disableData.items.every((i) => i.status === 'disabled'), true);
 });
 
+test('Cloudflare Worker allows unauthenticated first-scan activation once, redirects next scan, and keeps /api/admin/* protected', async () => {
+  const store = new TapifyStore({ seed: true });
+  const hash = await hashPasswordPbkdf2('WorkerAdmin2026!');
+  const auth = new AdminAuthManager({
+    ADMIN_EMAIL: 'ops@tapify.test',
+    ADMIN_PASSWORD_HASH: hash,
+    AUTH_SECRET: 'worker-public-activate-test-secret-1234',
+  });
+  const worker = createWorkerHandler(() => store, auth);
+  const ctx = { waitUntil(_p: Promise<unknown>) {} };
+  const env = { DB: {} as D1DatabaseLike, PUBLIC_BASE_URL: 'https://go.tapify.app' } as WorkerEnv;
+
+  // 1. Unassigned card scan redirects to /activate/7K2M9Q
+  const firstScan = await worker.fetch(new Request('https://go.tapify.app/q/7K2M9Q'), env, ctx);
+  assert.equal(firstScan.status, 302);
+  assert.equal(firstScan.headers.get('location'), 'https://go.tapify.app/activate/7K2M9Q');
+
+  // 2. Public POST /api/activate/7K2M9Q works without Authorization header
+  const activateRes = await worker.fetch(
+    new Request('https://go.tapify.app/api/activate/7K2M9Q', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.5' },
+      body: JSON.stringify({
+        destinationUrl: 'https://example.com/worker-review',
+        label: 'Walk-in Client Card',
+      }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(activateRes.status, 200);
+  const activated = (await activateRes.json()) as {
+    qr: { code: string; status: string; destination_url: string; label: string };
+  };
+  assert.equal(activated.qr.status, 'active');
+  assert.equal(activated.qr.destination_url, 'https://example.com/worker-review');
+  assert.equal(activated.qr.label, 'Walk-in Client Card');
+
+  // 3. Subsequent scan redirects immediately with 302 + no-store
+  const secondScan = await worker.fetch(new Request('https://go.tapify.app/q/7K2M9Q'), env, ctx);
+  assert.equal(secondScan.status, 302);
+  assert.equal(secondScan.headers.get('location'), 'https://example.com/worker-review');
+  assert.equal(secondScan.headers.get('cache-control'), 'no-store, no-cache, must-revalidate');
+
+  // 4. Second public activation attempt is rejected with 409 Conflict
+  const repeatRes = await worker.fetch(
+    new Request('https://go.tapify.app/api/activate/7K2M9Q', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.5' },
+      body: JSON.stringify({ destinationUrl: 'https://evil.example.com' }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(repeatRes.status, 409);
+
+  // 5. /api/admin/* remains strictly protected (401 without token)
+  const adminRes = await worker.fetch(new Request('https://go.tapify.app/api/admin/qr'), env, ctx);
+  assert.equal(adminRes.status, 401);
+});
+
 

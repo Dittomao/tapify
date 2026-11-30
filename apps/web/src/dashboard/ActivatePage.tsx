@@ -128,12 +128,14 @@ export function ActivatePage({ code, authenticated, adminEmail }: ActivatePagePr
                   <ExternalLink className="w-4 h-4" />
                   Test Redirect (/q/{activatedResult.code})
                 </a>
-                <Link
-                  to={`/admin/qr/${activatedResult.id}`}
-                  className="w-full inline-flex items-center justify-center px-4 min-h-[44px] py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
-                >
-                  Manage in Admin Dashboard
-                </Link>
+                {authenticated && (
+                  <Link
+                    to={`/admin/qr/${activatedResult.id}`}
+                    className="w-full inline-flex items-center justify-center px-4 min-h-[44px] py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
+                  >
+                    Manage in Admin Dashboard
+                  </Link>
+                )}
               </div>
             </div>
           ) : !info || info.status === 'not_found' ? (
@@ -178,31 +180,8 @@ export function ActivatePage({ code, authenticated, adminEmail }: ActivatePagePr
                 by its administrator.
               </p>
             </div>
-          ) : !authenticated ? (
-            // Unassigned + unauthenticated: neutral "not active yet" page + Admin login link
-            <div className="space-y-4">
-              <p className="text-xs font-mono text-slate-500">
-                Code {info.code}
-                {info.serial ? ` · ${info.serial}` : ''}
-              </p>
-              <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
-                This card is not active yet
-              </h1>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                This physical QR card has not been linked to a destination. If you are the card
-                administrator, sign in to complete first-scan activation.
-              </p>
-              <div className="pt-2">
-                <Link
-                  to={`/login?next=${encodeURIComponent(`/activate/${info.code}`)}`}
-                  className="w-full inline-flex items-center justify-center px-4 min-h-[44px] py-2.5 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors"
-                >
-                  Admin login to activate
-                </Link>
-              </div>
-            </div>
           ) : (
-            // Unassigned + authenticated admin: first-scan destination setup form
+            // Unassigned card: direct first-scan destination setup (no login required)
             <form onSubmit={handleActivate} className="space-y-4" noValidate>
               <div>
                 <p className="text-xs font-mono text-slate-500">
@@ -212,9 +191,10 @@ export function ActivatePage({ code, authenticated, adminEmail }: ActivatePagePr
                 <h1 className="text-xl font-semibold text-slate-900 tracking-tight mt-1">
                   Activate QR Code
                 </h1>
-                <p className="text-xs text-slate-500 mt-1">
-                  Signed in as {adminEmail}. After activation, this route redirects immediately and
-                  future edits happen only in <code className="font-mono">/admin</code>.
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  {authenticated
+                    ? `Signed in as ${adminEmail}. After activation, every scan redirects immediately and future edits happen only in /admin.`
+                    : 'Enter the destination URL for this card. Once activated, every scan redirects immediately—future edits are managed in the admin dashboard.'}
                 </p>
               </div>
 

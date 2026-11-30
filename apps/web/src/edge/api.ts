@@ -247,25 +247,50 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
     });
   });
 
-  router.post('/api/activate/:code', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  router.post('/api/activate/:code', async (req: Request, res: Response) => {
     res.set(NO_STORE_HEADERS);
+    const rateKey = `activate:${getClientIp(req)}`;
+    const limit = auth.checkRateLimit(rateKey);
+    if (!limit.allowed) {
+      res.set('Retry-After', String(limit.retryAfterSec ?? 60));
+      res.status(429).json({
+        error: 'Too many activation attempts. Please wait before trying again.',
+      });
+      return;
+    }
+
     const rawCode = String(req.params.code ?? '');
     const destinationUrl =
       typeof req.body?.destinationUrl === 'string' ? req.body.destinationUrl : '';
-    const label = typeof req.body?.label === 'string' ? req.body.label : undefined;
+    const trimmedLabel = typeof req.body?.label === 'string' ? req.body.label.trim() : '';
+    const label = trimmedLabel ? trimmedLabel : undefined;
+
+    const session = await auth.verifyToken(extractBearerToken(req));
+    const changedBy = session?.sub ?? 'first-scan';
 
     try {
       const activated = await store.activateByCode(
         rawCode,
         destinationUrl,
         label,
-        req.adminSession?.sub ?? 'admin'
+        changedBy
       );
+      auth.clearRateLimit(rateKey);
       res.json({
-        qr: activated,
+        qr: session
+          ? activated
+          : {
+              id: activated.id,
+              code: activated.code,
+              serial: activated.serial,
+              label: activated.label,
+              destination_url: activated.destination_url,
+              status: activated.status,
+            },
         redirectUrl: buildRedirectUrl(resolvePublicBaseUrl(req), activated.code),
       });
     } catch (err) {
+      auth.recordFailedAttempt(rateKey);
       const message = err instanceof Error ? err.message : 'Activation failed.';
       const status = message.includes('not found')
         ? 404
