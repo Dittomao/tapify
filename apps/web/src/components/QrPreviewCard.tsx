@@ -36,7 +36,7 @@ export function QrPreviewCard({
 }: QrPreviewCardProps) {
   const [templateId, setTemplateId] = useState<CardTemplateId>(() => getSavedTemplateId());
   const [ecLevel, setEcLevel] = useState<QrErrorCorrection>('Q');
-  const [includeCaption, setIncludeCaption] = useState(false);
+  const [includeCaption, setIncludeCaption] = useState(true);
   const [previewUri, setPreviewUri] = useState<string>('');
   const [renderingPreview, setRenderingPreview] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -137,7 +137,7 @@ export function QrPreviewCard({
     setDownloading('svg');
     setDownloadError(null);
     try {
-      await api.downloadSvg(qrId, `${safeBaseName}.svg`, ecLevel, true);
+      await api.downloadSvg(qrId, `${safeBaseName}.svg`, ecLevel, includeCaption);
     } catch (err) {
       setDownloadError(err instanceof Error ? err.message : 'SVG download failed.');
     } finally {

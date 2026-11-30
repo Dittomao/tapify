@@ -24,7 +24,7 @@ export function BulkQrPage() {
   const [labelPrefix, setLabelPrefix] = useState('Print Batch');
   const [templateId, setTemplateId] = useState<CardTemplateId>(() => getSavedTemplateId());
   const [ecLevel, setEcLevel] = useState<'Q' | 'H'>('Q');
-  const [includeCaption, setIncludeCaption] = useState(false);
+  const [includeCaption, setIncludeCaption] = useState(true);
   const [includePng, setIncludePng] = useState(true);
 
   const [sampleCardUri, setSampleCardUri] = useState('');
@@ -156,7 +156,7 @@ export function BulkQrPage() {
       await api.downloadBulkZip({
         ids: createdItems.map((i) => i.id),
         errorCorrectionLevel: ecLevel,
-        includeCaption: true,
+        includeCaption,
         includePng,
       });
     } catch (err) {

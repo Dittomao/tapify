@@ -146,11 +146,12 @@ export async function buildBulkQrZipBuffer(
     const baseName = link.serial ? `${link.serial}_${link.code}` : link.code;
     const safeFileName = baseName.replace(/[^A-Za-z0-9_-]/g, '-');
 
+    const includeCaption = options.includeCaption !== false;
     const svg = await generateQrSvg(redirectUrl, {
       errorCorrectionLevel: options.errorCorrectionLevel ?? 'Q',
       margin: 4,
-      captionCode: options.includeCaption ? link.code : undefined,
-      captionSerial: options.includeCaption ? link.serial : undefined,
+      captionCode: includeCaption ? link.code : undefined,
+      captionSerial: includeCaption ? link.serial : undefined,
     });
     svgFolder?.file(`${safeFileName}.svg`, svg);
 

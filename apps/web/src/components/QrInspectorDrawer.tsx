@@ -55,6 +55,7 @@ export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawe
   const [togglingStatus, setTogglingStatus] = useState(false);
   const [copied, setCopied] = useState(false);
   const [templateId, setTemplateId] = useState<CardTemplateId>(() => getSavedTemplateId());
+  const [includeStamp, setIncludeStamp] = useState(true);
   const [downloadingSvg, setDownloadingSvg] = useState(false);
   const [downloadingCard, setDownloadingCard] = useState(false);
   const [previewUri, setPreviewUri] = useState('');
@@ -122,10 +123,16 @@ export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawe
     }
     let active = true;
     if (selectedTemplate) {
+      const stampText = includeStamp
+        ? detail.qr.serial
+          ? `${detail.qr.serial} · ${detail.qr.code}`
+          : detail.qr.code
+        : null;
       renderCardTemplateDataUrl({
         redirectUrl,
         template: selectedTemplate,
         errorCorrectionLevel: 'Q',
+        stampText,
         targetWidth: 560,
       })
         .then((url) => {
@@ -138,8 +145,8 @@ export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawe
       generateQrSvg(redirectUrl, {
         errorCorrectionLevel: 'Q',
         margin: 4,
-        captionCode: detail.qr.code,
-        captionSerial: detail.qr.serial,
+        captionCode: includeStamp ? detail.qr.code : undefined,
+        captionSerial: includeStamp ? detail.qr.serial : undefined,
       })
         .then((svg) => {
           if (active) setPreviewUri(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
@@ -151,7 +158,7 @@ export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawe
     return () => {
       active = false;
     };
-  }, [detail, redirectUrl, selectedTemplate]);
+  }, [detail, redirectUrl, selectedTemplate, includeStamp]);
 
   const urlCheck = useMemo(() => {
     if (!destinationUrl.trim()) return null;
@@ -231,6 +238,7 @@ export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawe
         baseUrl: detail.publicBaseUrl || window.location.origin,
         template: selectedTemplate,
         errorCorrectionLevel: 'Q',
+        includeStamp,
       });
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Print card export failed.');
@@ -247,7 +255,7 @@ export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawe
         /[^A-Za-z0-9._-]/g,
         '-'
       );
-      await api.downloadSvg(detail.qr.id, `${baseName}.svg`, 'Q', true);
+      await api.downloadSvg(detail.qr.id, `${baseName}.svg`, 'Q', includeStamp);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'SVG download failed.');
     } finally {
@@ -575,6 +583,16 @@ export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawe
                         {downloadingCard ? 'Rendering…' : 'Download Print Card'}
                       </button>
                     )}
+
+                    <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none py-1">
+                      <input
+                        type="checkbox"
+                        checked={includeStamp}
+                        onChange={(e) => setIncludeStamp(e.target.checked)}
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 w-4 h-4 shrink-0"
+                      />
+                      {selectedTemplate ? 'Stamp serial & code on card' : 'Print code caption'}
+                    </label>
 
                     <button
                       type="button"

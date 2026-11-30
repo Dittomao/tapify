@@ -88,7 +88,7 @@ export function ManageQrsPage() {
     const saved = getSavedTemplateId();
     return saved === 'none' ? DEFAULT_CARD_TEMPLATE_ID : saved;
   });
-  const [printStamp, setPrintStamp] = useState(false);
+  const [printStamp, setPrintStamp] = useState(true);
   const [printProgress, setPrintProgress] = useState<{ done: number; total: number } | null>(null);
 
   const loadLinks = useCallback(async () => {

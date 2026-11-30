@@ -191,7 +191,8 @@ export async function downloadSingleCardTemplate(params: {
   includeStamp?: boolean;
 }): Promise<void> {
   const redirectUrl = buildRedirectUrl(params.baseUrl, params.code);
-  const stampText = params.includeStamp
+  const includeStamp = params.includeStamp ?? true;
+  const stampText = includeStamp
     ? params.serial
       ? `${params.serial} · ${params.code}`
       : params.code
@@ -229,7 +230,7 @@ export async function buildBulkCardTemplateZipBlob(params: BulkCardZipParams): P
     baseUrl,
     template,
     errorCorrectionLevel = 'Q',
-    includeStamp = false,
+    includeStamp = true,
     includeRawSvg = true,
     onProgress,
   } = params;
