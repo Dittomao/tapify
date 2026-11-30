@@ -1,8 +1,20 @@
-import React, { useState } from 'react';
-import { Archive, Download } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Archive, Download, Printer } from 'lucide-react';
 import { buildRedirectUrl, isTemporaryTestOrigin, type QrLink } from '@tapify/core';
 import { api } from '../lib/api';
 import { Link } from '../lib/router';
+import {
+  getCardTemplateById,
+  getSavedTemplateId,
+  setSavedTemplateId,
+  type CardTemplateId,
+} from '../lib/cardTemplates';
+import {
+  downloadBulkCardTemplateZip,
+  downloadSingleCardTemplate,
+  renderCardTemplateDataUrl,
+} from '../lib/cardRenderer';
+import { CardTemplatePicker } from '../components/CardTemplatePicker';
 import { StatusText } from '../components/StatusText';
 
 export function BulkQrPage() {
@@ -10,17 +22,61 @@ export function BulkQrPage() {
   const [serialPrefix, setSerialPrefix] = useState('TPF');
   const [startSequence, setStartSequence] = useState('10');
   const [labelPrefix, setLabelPrefix] = useState('Print Batch');
+  const [templateId, setTemplateId] = useState<CardTemplateId>(() => getSavedTemplateId());
   const [ecLevel, setEcLevel] = useState<'Q' | 'H'>('Q');
-  const [includeCaption, setIncludeCaption] = useState(true);
+  const [includeCaption, setIncludeCaption] = useState(false);
   const [includePng, setIncludePng] = useState(true);
 
+  const [sampleCardUri, setSampleCardUri] = useState('');
   const [creating, setCreating] = useState(false);
+  const [downloadingCardsZip, setDownloadingCardsZip] = useState(false);
+  const [cardZipProgress, setCardZipProgress] = useState<{ done: number; total: number } | null>(
+    null
+  );
+  const [downloadingSingleId, setDownloadingSingleId] = useState<number | null>(null);
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [downloadingCsv, setDownloadingCsv] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdItems, setCreatedItems] = useState<QrLink[]>([]);
   const [publicBaseUrl, setPublicBaseUrl] = useState(window.location.origin);
+
   const isTestOrigin = isTemporaryTestOrigin(publicBaseUrl);
+  const selectedTemplate = getCardTemplateById(templateId);
+
+  const handleTemplateChange = (next: CardTemplateId) => {
+    setTemplateId(next);
+    setSavedTemplateId(next);
+  };
+
+  useEffect(() => {
+    if (!selectedTemplate) {
+      setSampleCardUri('');
+      return;
+    }
+    let active = true;
+    const sampleSerial = serialPrefix.trim()
+      ? `${serialPrefix.trim()}-${String(Number(startSequence) || 1).padStart(4, '0')}`
+      : null;
+    const sampleRedirect = buildRedirectUrl(publicBaseUrl, 'SAMPLE');
+
+    renderCardTemplateDataUrl({
+      redirectUrl: sampleRedirect,
+      template: selectedTemplate,
+      errorCorrectionLevel: ecLevel,
+      stampText: includeCaption ? (sampleSerial ? `${sampleSerial} · SAMPLE` : 'SAMPLE') : null,
+      targetWidth: 460,
+    })
+      .then((url) => {
+        if (active) setSampleCardUri(url);
+      })
+      .catch(() => {
+        if (active) setSampleCardUri('');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedTemplate, publicBaseUrl, ecLevel, includeCaption, serialPrefix, startSequence]);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,6 +105,49 @@ export function BulkQrPage() {
     }
   };
 
+  const handleDownloadCardsZip = async () => {
+    if (createdItems.length === 0 || !selectedTemplate) return;
+    setDownloadingCardsZip(true);
+    setCardZipProgress({ done: 0, total: createdItems.length });
+    setError(null);
+    try {
+      await downloadBulkCardTemplateZip({
+        links: createdItems,
+        baseUrl: publicBaseUrl,
+        template: selectedTemplate,
+        errorCorrectionLevel: ecLevel,
+        includeStamp: includeCaption,
+        includeRawSvg: true,
+        onProgress: (done, total) => setCardZipProgress({ done, total }),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Print cards ZIP export failed.');
+    } finally {
+      setDownloadingCardsZip(false);
+      setCardZipProgress(null);
+    }
+  };
+
+  const handleDownloadSingleCard = async (item: QrLink) => {
+    if (!selectedTemplate) return;
+    setDownloadingSingleId(item.id);
+    setError(null);
+    try {
+      await downloadSingleCardTemplate({
+        code: item.code,
+        serial: item.serial,
+        baseUrl: publicBaseUrl,
+        template: selectedTemplate,
+        errorCorrectionLevel: ecLevel,
+        includeStamp: includeCaption,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Card download failed.');
+    } finally {
+      setDownloadingSingleId(null);
+    }
+  };
+
   const handleDownloadZip = async () => {
     if (createdItems.length === 0) return;
     setDownloadingZip(true);
@@ -57,7 +156,7 @@ export function BulkQrPage() {
       await api.downloadBulkZip({
         ids: createdItems.map((i) => i.id),
         errorCorrectionLevel: ecLevel,
-        includeCaption,
+        includeCaption: true,
         includePng,
       });
     } catch (err) {
@@ -87,8 +186,8 @@ export function BulkQrPage() {
           Bulk QR Generation
         </h1>
         <p className="text-sm text-slate-600 mt-1">
-          Manufacture a batch of unassigned QR codes, then export a ZIP of print-ready SVGs, PNGs,
-          and a CSV manifest. Activate each card on first scan or later from the dashboard.
+          Manufacture a batch of unassigned QR codes pre-applied onto your physical card template,
+          ready to send straight to your printer as a ZIP along with a CSV manifest.
         </p>
       </div>
 
@@ -179,9 +278,57 @@ export function BulkQrPage() {
           </div>
         </div>
 
+        {/* Physical Card Template Selector + Live Miniature Preview */}
+        <div className="pt-4 border-t border-slate-100 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+          <div className={selectedTemplate ? 'lg:col-span-8 space-y-2' : 'lg:col-span-12 space-y-2'}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-slate-800">Physical card template</p>
+              <span className="text-xs text-slate-500">
+                {selectedTemplate
+                  ? `Each QR is pre-applied onto ${selectedTemplate.name}`
+                  : 'Export raw QR SVGs & PNGs without a card background'}
+              </span>
+            </div>
+            <CardTemplatePicker value={templateId} onChange={handleTemplateChange} />
+          </div>
+
+          {selectedTemplate && (
+            <div className="lg:col-span-4 flex items-center gap-3.5 bg-slate-50 border border-slate-200 rounded-md p-3">
+              <div className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-sm overflow-hidden bg-white border border-slate-200">
+                {sampleCardUri ? (
+                  <img
+                    src={sampleCardUri}
+                    alt={`Sample ${selectedTemplate.name}`}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-slate-100 animate-pulse" />
+                )}
+              </div>
+              <div className="min-w-0 space-y-1">
+                <p className="text-xs font-semibold text-slate-900 truncate">
+                  {selectedTemplate.name}
+                </p>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Print resolution:{' '}
+                  <span className="font-mono text-slate-700">
+                    {selectedTemplate.naturalWidth}×{selectedTemplate.naturalHeight}px
+                  </span>
+                  . Each file in the ZIP gets its own unique QR code automatically.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+
         <div className="pt-3 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 sm:gap-4">
-            <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 bg-slate-100 rounded-md" role="group" aria-label="QR error correction">
+            <div
+              className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 bg-slate-100 rounded-md"
+              role="group"
+              aria-label="QR error correction"
+            >
               <button
                 type="button"
                 onClick={() => setEcLevel('Q')}
@@ -213,18 +360,20 @@ export function BulkQrPage() {
                 onChange={(e) => setIncludeCaption(e.target.checked)}
                 className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
               />
-              Caption SVGs with code &amp; serial
+              {selectedTemplate ? 'Stamp serial & code on card' : 'Caption SVGs with code & serial'}
             </label>
 
-            <label className="inline-flex items-center gap-2 min-h-[36px] text-xs text-slate-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={includePng}
-                onChange={(e) => setIncludePng(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-              />
-              Include 1024px PNGs in ZIP
-            </label>
+            {!selectedTemplate && (
+              <label className="inline-flex items-center gap-2 min-h-[36px] text-xs text-slate-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={includePng}
+                  onChange={(e) => setIncludePng(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                />
+                Include 1024px PNGs in ZIP
+              </label>
+            )}
           </div>
 
           <button
@@ -248,24 +397,43 @@ export function BulkQrPage() {
           aria-label="Generated batch results"
           className="bg-white border border-slate-200 rounded-lg overflow-hidden"
         >
-          <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">
                 Generated {createdItems.length} Unassigned QR Codes
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Ready to download for physical card printing.
+                {selectedTemplate
+                  ? `Ready to download as ${selectedTemplate.name} print files (${selectedTemplate.naturalWidth}×${selectedTemplate.naturalHeight}px PNGs).`
+                  : 'Ready to download for physical card printing.'}
               </p>
             </div>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+              {selectedTemplate && (
+                <button
+                  type="button"
+                  onClick={handleDownloadCardsZip}
+                  disabled={downloadingCardsZip}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[44px] sm:min-h-[36px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  {downloadingCardsZip && cardZipProgress
+                    ? `Rendering ${cardZipProgress.done}/${cardZipProgress.total}…`
+                    : `Download Print Cards ZIP (${createdItems.length})`}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleDownloadZip}
                 disabled={downloadingZip}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[44px] sm:min-h-[36px] text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                className={`inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[44px] sm:min-h-[36px] text-xs font-medium rounded-md disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer ${
+                  selectedTemplate
+                    ? 'text-slate-700 bg-white border border-slate-300 hover:bg-slate-50'
+                    : 'text-white bg-slate-900 hover:bg-slate-800'
+                }`}
               >
                 <Archive className="w-3.5 h-3.5" />
-                {downloadingZip ? 'Packaging ZIP…' : 'Download ZIP (SVGs + PNGs + CSV)'}
+                {downloadingZip ? 'Packaging ZIP…' : 'QR-Only ZIP'}
               </button>
               <button
                 type="button"
@@ -274,7 +442,7 @@ export function BulkQrPage() {
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[44px] sm:min-h-[36px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                {downloadingCsv ? 'Exporting…' : 'Download CSV'}
+                {downloadingCsv ? 'Exporting…' : 'CSV'}
               </button>
             </div>
           </div>
@@ -282,7 +450,7 @@ export function BulkQrPage() {
           {/* Mobile Result Cards */}
           <ul className="md:hidden divide-y divide-slate-200">
             {createdItems.map((item) => (
-              <li key={item.id} className="p-3.5 space-y-1.5">
+              <li key={item.id} className="p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="font-mono font-semibold text-sm text-slate-900">
@@ -301,12 +469,25 @@ export function BulkQrPage() {
                   <code className="font-mono text-xs text-slate-500 truncate min-w-0">
                     {buildRedirectUrl(publicBaseUrl, item.code)}
                   </code>
-                  <Link
-                    to={`/admin/qr/${item.id}`}
-                    className="inline-flex items-center px-3 min-h-[36px] text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-md whitespace-nowrap shrink-0"
-                  >
-                    Inspect
-                  </Link>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {selectedTemplate && (
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadSingleCard(item)}
+                        disabled={downloadingSingleId === item.id}
+                        className="inline-flex items-center gap-1 px-2.5 min-h-[36px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        {downloadingSingleId === item.id ? '…' : 'Card'}
+                      </button>
+                    )}
+                    <Link
+                      to={`/admin/qr/${item.id}`}
+                      className="inline-flex items-center px-3 min-h-[36px] text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-md whitespace-nowrap shrink-0"
+                    >
+                      Inspect
+                    </Link>
+                  </div>
                 </div>
               </li>
             ))}
@@ -322,7 +503,7 @@ export function BulkQrPage() {
                   <th className="py-2.5 px-3">Label</th>
                   <th className="py-2.5 px-3">Encoded Redirect URL</th>
                   <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 pl-3 pr-4 text-right">Action</th>
+                  <th className="py-2.5 pl-3 pr-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -342,12 +523,25 @@ export function BulkQrPage() {
                       <StatusText status={item.status} />
                     </td>
                     <td className="py-2.5 pl-3 pr-4 text-right whitespace-nowrap">
-                      <Link
-                        to={`/admin/qr/${item.id}`}
-                        className="text-xs font-medium text-blue-700 hover:underline"
-                      >
-                        Inspect
-                      </Link>
+                      <div className="inline-flex items-center gap-3">
+                        {selectedTemplate && (
+                          <button
+                            type="button"
+                            onClick={() => void handleDownloadSingleCard(item)}
+                            disabled={downloadingSingleId === item.id}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-slate-900 cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            {downloadingSingleId === item.id ? 'Rendering…' : 'Card PNG'}
+                          </button>
+                        )}
+                        <Link
+                          to={`/admin/qr/${item.id}`}
+                          className="text-xs font-medium text-blue-700 hover:underline"
+                        >
+                          Inspect
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}

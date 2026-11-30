@@ -158,8 +158,8 @@ export function NewQrPage() {
             showDownloads={false}
           />
           <p className="text-xs text-slate-500 mt-2.5 px-1">
-            Preview uses a sample code. A unique random code is generated on save; SVG and PNG
-            downloads unlock immediately on the next screen.
+            Preview uses a sample code. Your chosen card template stays selected on save so you can
+            download the manufacturer-ready PNG card right away.
           </p>
         </div>
       </div>
