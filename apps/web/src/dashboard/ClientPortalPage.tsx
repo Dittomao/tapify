@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
+  Download,
   Inbox,
   LogOut,
   Menu,
@@ -23,6 +24,7 @@ import { formatDateTime, truncateUrl } from '../lib/format';
 import { StatusText } from '../components/StatusText';
 import { ScanChart } from '../components/ScanChart';
 import { QrInspectorDrawer } from '../components/QrInspectorDrawer';
+import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
 
 interface ClientPortalPageProps {
   clientName: string | null;
@@ -45,9 +47,12 @@ export function ClientPortalPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Filters & inspector
+  // Filters, selection & inspector
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<QrStatus | 'all'>('all');
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const [inspectingId, setInspectingId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
 
@@ -111,6 +116,35 @@ export function ClientPortalPage({
     () => requests.filter((r) => r.status === 'pending').length,
     [requests]
   );
+
+  const selectedLinks = useMemo(
+    () => links.filter((item) => selectedIds.has(item.id)),
+    [links, selectedIds]
+  );
+
+  const allFilteredSelected =
+    filteredLinks.length > 0 && filteredLinks.every((item) => selectedIds.has(item.id));
+
+  const toggleRowSelection = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllFiltered = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allFilteredSelected) {
+        for (const item of filteredLinks) next.delete(item.id);
+      } else {
+        for (const item of filteredLinks) next.add(item.id);
+      }
+      return next;
+    });
+  };
 
   const handleCopyRedirect = async (e: React.MouseEvent, item: QrLink) => {
     e.stopPropagation();
@@ -317,6 +351,23 @@ export function ClientPortalPage({
         </header>
 
         <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-5 pb-24 lg:py-8 space-y-5">
+          {downloadNotice && (
+            <div
+              role="status"
+              className="bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-emerald-900"
+            >
+              <span>{downloadNotice}</span>
+              <button
+                type="button"
+                onClick={() => setDownloadNotice(null)}
+                aria-label="Dismiss notice"
+                className="text-emerald-700 hover:text-emerald-950 p-1 cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {error && (
             <div role="alert" className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700">
               {error}
@@ -417,14 +468,68 @@ export function ClientPortalPage({
                 </div>
               </section>
 
+              {/* Contextual Selection Bar for Template Downloads */}
+              {selectedLinks.length > 0 && (
+                <div
+                  role="region"
+                  aria-label="Selected QR actions"
+                  className="bg-slate-900 text-white rounded-lg p-3.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="font-semibold font-mono tabular-nums">
+                      {selectedLinks.length} selected
+                    </span>
+                    {filteredLinks.length > selectedLinks.length && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedIds(new Set(filteredLinks.map((i) => i.id)))}
+                        className="text-blue-300 hover:text-white underline underline-offset-2 cursor-pointer whitespace-nowrap"
+                      >
+                        Select all {filteredLinks.length}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIds(new Set())}
+                      className="text-slate-300 hover:text-white cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDownloadModalOpen(true)}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[38px] sm:min-h-[34px] text-xs font-medium bg-blue-600 text-white rounded-md hover:bg-blue-500 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download Cards
+                  </button>
+                </div>
+              )}
+
               {/* Assigned QRs Table / Mobile Cards */}
               <section aria-label="Your assigned QR codes" className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-                <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
-                  <span className="font-mono tabular-nums">
-                    Showing {filteredLinks.length} of {links.length} assigned{' '}
-                    {links.length === 1 ? 'card' : 'cards'}
-                  </span>
-                  <span>Click any card to edit destination</span>
+                <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between gap-2 text-xs text-slate-500">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {filteredLinks.length > 0 && (
+                      <label className="md:hidden inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={allFilteredSelected}
+                          onChange={toggleAllFiltered}
+                          aria-label="Select all assigned QR codes"
+                          className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
+                        />
+                        Select all
+                      </label>
+                    )}
+                    <span className="font-mono tabular-nums truncate">
+                      Showing {filteredLinks.length} of {links.length} assigned{' '}
+                      {links.length === 1 ? 'card' : 'cards'}
+                    </span>
+                  </div>
+                  <span className="hidden sm:inline shrink-0">Select to download or click to edit</span>
+                  <span className="sm:hidden shrink-0">Tap to edit</span>
                 </div>
 
                 {loading ? (
@@ -462,55 +567,72 @@ export function ClientPortalPage({
                     <ul className="md:hidden divide-y divide-slate-200">
                       {filteredLinks.map((item) => {
                         const host = extractDestinationHost(item.destination_url);
+                        const isChecked = selectedIds.has(item.id);
                         return (
-                          <li key={item.id} className="p-4 space-y-2">
-                            <button
-                              type="button"
-                              onClick={() => setInspectingId(item.id)}
-                              className="w-full text-left space-y-1 cursor-pointer"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-mono font-semibold text-sm text-slate-900">
-                                  {item.code}{' '}
-                                  <span className="font-normal text-xs text-slate-500">
-                                    {item.serial ?? `#${item.id}`}
-                                  </span>
-                                </span>
-                                <StatusText status={item.status} />
-                              </div>
-                              <p className="text-sm font-medium text-slate-900 truncate">
-                                {item.label ?? 'Untitled card'}
-                              </p>
-                              <p className="text-xs font-mono text-slate-600 truncate">
-                                {item.destination_url
-                                  ? host ?? truncateUrl(item.destination_url, 40)
-                                  : 'Tap Edit to set destination link'}
-                              </p>
-                            </button>
-                            <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                              <span className="text-xs font-mono tabular-nums text-slate-500">
-                                {item.scan_count.toLocaleString()} scans
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={(e) => void handleCopyRedirect(e, item)}
-                                  aria-label={`Copy redirect URL for ${item.code}`}
-                                  className="min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-600 bg-white border border-slate-200 rounded-md cursor-pointer"
-                                >
-                                  {copiedId === item.id ? (
-                                    <Check className="w-4 h-4 text-emerald-600" />
-                                  ) : (
-                                    <Copy className="w-4 h-4" />
-                                  )}
-                                </button>
+                          <li
+                            key={item.id}
+                            className={`p-3.5 transition-colors ${isChecked ? 'bg-slate-50' : 'bg-white'}`}
+                          >
+                            <div className="flex items-start gap-2.5">
+                              <label className="min-h-[44px] min-w-[44px] -ml-2 -mt-2 flex items-center justify-center shrink-0 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => toggleRowSelection(item.id)}
+                                  aria-label={`Select QR ${item.code}`}
+                                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
+                                />
+                              </label>
+                              <div className="flex-1 min-w-0 space-y-2">
                                 <button
                                   type="button"
                                   onClick={() => setInspectingId(item.id)}
-                                  className="px-3 min-h-[38px] text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md cursor-pointer"
+                                  className="w-full text-left space-y-1 cursor-pointer"
                                 >
-                                  Edit
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-mono font-semibold text-sm text-slate-900">
+                                      {item.code}{' '}
+                                      <span className="font-normal text-xs text-slate-500">
+                                        {item.serial ?? `#${item.id}`}
+                                      </span>
+                                    </span>
+                                    <StatusText status={item.status} />
+                                  </div>
+                                  <p className="text-sm font-medium text-slate-900 truncate">
+                                    {item.label ?? 'Untitled card'}
+                                  </p>
+                                  <p className="text-xs font-mono text-slate-600 truncate">
+                                    {item.destination_url
+                                      ? host ?? truncateUrl(item.destination_url, 40)
+                                      : 'Tap Edit to set destination link'}
+                                  </p>
                                 </button>
+                                <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                                  <span className="text-xs font-mono tabular-nums text-slate-500">
+                                    {item.scan_count.toLocaleString()} scans
+                                  </span>
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => void handleCopyRedirect(e, item)}
+                                      aria-label={`Copy redirect URL for ${item.code}`}
+                                      className="min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-600 bg-white border border-slate-200 rounded-md cursor-pointer"
+                                    >
+                                      {copiedId === item.id ? (
+                                        <Check className="w-4 h-4 text-emerald-600" />
+                                      ) : (
+                                        <Copy className="w-4 h-4" />
+                                      )}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setInspectingId(item.id)}
+                                      className="px-3 min-h-[38px] text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md cursor-pointer"
+                                    >
+                                      Edit
+                                    </button>
+                                  </div>
+                                </div>
                               </div>
                             </div>
                           </li>
@@ -523,7 +645,16 @@ export function ClientPortalPage({
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                            <th className="py-2.5 pl-4 pr-3">Code / Serial</th>
+                            <th className="py-2.5 pl-4 pr-2 w-10">
+                              <input
+                                type="checkbox"
+                                checked={allFilteredSelected}
+                                onChange={toggleAllFiltered}
+                                aria-label="Select all assigned QR codes"
+                                className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
+                              />
+                            </th>
+                            <th className="py-2.5 px-3">Code / Serial</th>
                             <th className="py-2.5 px-3">Card Label</th>
                             <th className="py-2.5 px-3">Destination URL</th>
                             <th className="py-2.5 px-3">Status</th>
@@ -533,20 +664,36 @@ export function ClientPortalPage({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 text-sm">
-                          {filteredLinks.map((item) => (
-                            <tr
-                              key={item.id}
-                              onClick={() => setInspectingId(item.id)}
-                              className="hover:bg-slate-50/80 transition-colors cursor-pointer"
-                            >
-                              <td className="py-3 pl-4 pr-3 whitespace-nowrap">
-                                <div className="font-mono font-semibold text-xs text-slate-900">
-                                  {item.code}
-                                </div>
-                                <div className="font-mono text-[11px] text-slate-500 mt-0.5">
-                                  {item.serial ?? `#${item.id}`}
-                                </div>
-                              </td>
+                          {filteredLinks.map((item) => {
+                            const isChecked = selectedIds.has(item.id);
+                            return (
+                              <tr
+                                key={item.id}
+                                onClick={() => setInspectingId(item.id)}
+                                className={`transition-colors cursor-pointer ${
+                                  isChecked ? 'bg-slate-50' : 'hover:bg-slate-50/80'
+                                }`}
+                              >
+                                <td
+                                  className="py-3 pl-4 pr-2 align-middle"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => toggleRowSelection(item.id)}
+                                    aria-label={`Select QR ${item.code}`}
+                                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
+                                  />
+                                </td>
+                                <td className="py-3 px-3 whitespace-nowrap">
+                                  <div className="font-mono font-semibold text-xs text-slate-900">
+                                    {item.code}
+                                  </div>
+                                  <div className="font-mono text-[11px] text-slate-500 mt-0.5">
+                                    {item.serial ?? `#${item.id}`}
+                                  </div>
+                                </td>
                               <td className="py-3 px-3 max-w-[200px] truncate font-medium text-slate-900">
                                 {item.label ?? 'Untitled card'}
                               </td>
@@ -599,7 +746,8 @@ export function ClientPortalPage({
                                 </div>
                               </td>
                             </tr>
-                          ))}
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
@@ -772,6 +920,18 @@ export function ClientPortalPage({
         mode="client"
         onClose={() => setInspectingId(null)}
         onUpdated={handleQrUpdated}
+      />
+
+      {/* Template Download Modal for Selected Cards */}
+      <TemplateDownloadModal
+        open={downloadModalOpen}
+        links={selectedLinks}
+        baseUrl={publicBaseUrl}
+        onClose={() => setDownloadModalOpen(false)}
+        onSuccess={(msg) => {
+          setDownloadNotice(msg);
+          setSelectedIds(new Set());
+        }}
       />
     </div>
   );

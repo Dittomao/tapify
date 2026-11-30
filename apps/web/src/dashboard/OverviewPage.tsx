@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, Database, Download, ExternalLink, Plus, Search } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Check, Copy, Database, Download, ExternalLink, Plus, Search, X } from 'lucide-react';
 import { buildRedirectUrl, type QrLink, type QrStatus } from '@tapify/core';
 import { api, type OverviewWithOrigin } from '../lib/api';
 import { formatDateTime, truncateUrl } from '../lib/format';
 import { Link } from '../lib/router';
 import { ScanChart } from '../components/ScanChart';
 import { StatusText } from '../components/StatusText';
+import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
 
 type StatusFilter = 'all' | QrStatus;
 
@@ -20,6 +21,9 @@ export function OverviewPage() {
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [exportingCsv, setExportingCsv] = useState(false);
   const [exportingBackup, setExportingBackup] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
 
   const loadData = useCallback(async (q: string, status: StatusFilter) => {
     try {
@@ -77,6 +81,35 @@ export function OverviewPage() {
     }
   };
 
+  const selectedLinks = useMemo(
+    () => items.filter((item) => selectedIds.has(item.id)),
+    [items, selectedIds]
+  );
+
+  const allVisibleSelected =
+    items.length > 0 && items.every((item) => selectedIds.has(item.id));
+
+  const toggleRowSelection = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllVisible = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const item of items) next.delete(item.id);
+      } else {
+        for (const item of items) next.add(item.id);
+      }
+      return next;
+    });
+  };
+
   const filterTabs: Array<{ key: StatusFilter; label: string; count?: number }> = [
     { key: 'all', label: 'All', count: overview?.counts.total },
     { key: 'active', label: 'Active', count: overview?.counts.active },
@@ -124,6 +157,23 @@ export function OverviewPage() {
           </Link>
         </div>
       </div>
+
+      {downloadNotice && (
+        <div
+          role="status"
+          className="bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs rounded-md px-4 py-2.5 flex items-center justify-between gap-3"
+        >
+          <span>{downloadNotice}</span>
+          <button
+            type="button"
+            onClick={() => setDownloadNotice(null)}
+            aria-label="Dismiss notice"
+            className="text-emerald-700 hover:text-emerald-950 p-1 cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {error && (
         <div
@@ -235,6 +285,36 @@ export function OverviewPage() {
           </div>
         </div>
 
+        {/* Contextual Selection Bar */}
+        {selectedLinks.length > 0 && (
+          <div
+            role="region"
+            aria-label="Selected QR actions"
+            className="px-4 py-2.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2.5 text-xs"
+          >
+            <div className="flex items-center gap-3">
+              <span className="font-semibold font-mono tabular-nums">
+                {selectedLinks.length} selected
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="text-slate-300 hover:text-white cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDownloadModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] sm:min-h-[32px] text-xs font-medium bg-blue-600 text-white rounded-md hover:bg-blue-500 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download Cards
+            </button>
+          </div>
+        )}
+
         {loading ? (
           <div className="p-4 sm:p-6 space-y-3">
             {[1, 2, 3, 4].map((row) => (
@@ -274,24 +354,53 @@ export function OverviewPage() {
           </div>
         ) : (
           <>
+            {/* Mobile Select All Header */}
+            <div className="md:hidden px-3.5 py-2 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between text-xs text-slate-600">
+              <label className="inline-flex items-center gap-2 font-medium cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={toggleAllVisible}
+                  aria-label="Select all QR codes"
+                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
+                />
+                Select all ({items.length})
+              </label>
+              <span>Tap checkbox to download</span>
+            </div>
+
             {/* Mobile Card List */}
             <ul className="md:hidden divide-y divide-slate-200">
               {items.map((item) => (
-                <li key={item.id} className="p-3.5 space-y-2">
+                <li
+                  key={item.id}
+                  className={`p-3.5 space-y-2 transition-colors ${
+                    selectedIds.has(item.id) ? 'bg-slate-50' : 'bg-white'
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
-                    <Link
-                      to={`/admin/qr/${item.id}`}
-                      className="flex items-center gap-1.5 min-w-0"
-                    >
-                      <span className="font-mono font-semibold text-sm text-slate-900">
-                        {item.code}
-                      </span>
-                      {item.serial && (
-                        <span className="font-mono text-xs text-slate-500 truncate">
-                          {item.serial}
+                    <div className="flex items-center gap-2 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(item.id)}
+                        onChange={() => toggleRowSelection(item.id)}
+                        aria-label={`Select QR ${item.code}`}
+                        className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer shrink-0"
+                      />
+                      <Link
+                        to={`/admin/qr/${item.id}`}
+                        className="flex items-center gap-1.5 min-w-0"
+                      >
+                        <span className="font-mono font-semibold text-sm text-slate-900">
+                          {item.code}
                         </span>
-                      )}
-                    </Link>
+                        {item.serial && (
+                          <span className="font-mono text-xs text-slate-500 truncate">
+                            {item.serial}
+                          </span>
+                        )}
+                      </Link>
+                    </div>
                     <StatusText status={item.status} />
                   </div>
 
@@ -366,7 +475,16 @@ export function OverviewPage() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                    <th className="py-2.5 pl-4 pr-3 whitespace-nowrap">Code / Serial</th>
+                    <th className="py-2.5 pl-4 pr-2 w-10">
+                      <input
+                        type="checkbox"
+                        checked={allVisibleSelected}
+                        onChange={toggleAllVisible}
+                        aria-label="Select all QR codes"
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
+                      />
+                    </th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Code / Serial</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">Label</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">Destination</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">Status</th>
@@ -377,8 +495,22 @@ export function OverviewPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {items.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 pl-4 pr-3 whitespace-nowrap">
+                    <tr
+                      key={item.id}
+                      className={`transition-colors ${
+                        selectedIds.has(item.id) ? 'bg-slate-50' : 'hover:bg-slate-50/80'
+                      }`}
+                    >
+                      <td className="py-3 pl-4 pr-2 align-middle">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(item.id)}
+                          onChange={() => toggleRowSelection(item.id)}
+                          aria-label={`Select QR ${item.code}`}
+                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
+                        />
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
                         <Link
                           to={`/admin/qr/${item.id}`}
                           className="font-mono font-semibold text-slate-900 hover:text-blue-700"
@@ -471,6 +603,17 @@ export function OverviewPage() {
           </>
         )}
       </section>
+
+      <TemplateDownloadModal
+        open={downloadModalOpen}
+        links={selectedLinks}
+        baseUrl={publicBaseUrl}
+        onClose={() => setDownloadModalOpen(false)}
+        onSuccess={(msg) => {
+          setDownloadNotice(msg);
+          setSelectedIds(new Set());
+        }}
+      />
     </div>
   );
 }

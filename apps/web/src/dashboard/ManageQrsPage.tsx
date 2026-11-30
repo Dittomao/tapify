@@ -32,17 +32,9 @@ import {
 import { api } from '../lib/api';
 import { formatDateTime, truncateUrl } from '../lib/format';
 import { Link } from '../lib/router';
-import {
-  DEFAULT_CARD_TEMPLATE_ID,
-  getCardTemplateById,
-  getSavedTemplateId,
-  setSavedTemplateId,
-  type CardTemplateId,
-} from '../lib/cardTemplates';
-import { downloadBulkCardTemplateZip } from '../lib/cardRenderer';
-import { CardTemplatePicker } from '../components/CardTemplatePicker';
 import { StatusText } from '../components/StatusText';
 import { QrInspectorDrawer } from '../components/QrInspectorDrawer';
+import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
 
 const PAGE_SIZE = 25;
 
@@ -91,12 +83,6 @@ export function ManageQrsPage() {
   const [batchError, setBatchError] = useState<string | null>(null);
   const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
   const [exportingCsv, setExportingCsv] = useState(false);
-  const [printTemplateId, setPrintTemplateId] = useState<CardTemplateId>(() => {
-    const saved = getSavedTemplateId();
-    return saved === 'none' ? DEFAULT_CARD_TEMPLATE_ID : saved;
-  });
-  const [printStamp, setPrintStamp] = useState(true);
-  const [printProgress, setPrintProgress] = useState<{ done: number; total: number } | null>(null);
 
   const loadLinks = useCallback(async () => {
     setError(null);
@@ -324,35 +310,10 @@ export function ManageQrsPage() {
     });
   };
 
-  const handleBatchPrintExport = async () => {
-    const selectedLinks = links.filter((item) => selectedIds.has(item.id));
-    const template = getCardTemplateById(printTemplateId);
-    if (selectedLinks.length === 0 || !template) return;
-
-    setBatchSubmitting(true);
-    setBatchError(null);
-    setPrintProgress({ done: 0, total: selectedLinks.length });
-    try {
-      await downloadBulkCardTemplateZip({
-        links: selectedLinks,
-        baseUrl: publicBaseUrl,
-        template,
-        errorCorrectionLevel: 'Q',
-        includeStamp: printStamp,
-        includeRawSvg: true,
-        onProgress: (done, total) => setPrintProgress({ done, total }),
-      });
-      setBatchModal(null);
-      setFeedbackNotice(
-        `Exported ${selectedLinks.length} print-ready ${template.shortName} ${selectedLinks.length === 1 ? 'card' : 'cards'} as ZIP.`
-      );
-    } catch (err) {
-      setBatchError(err instanceof Error ? err.message : 'Print cards export failed.');
-    } finally {
-      setBatchSubmitting(false);
-      setPrintProgress(null);
-    }
-  };
+  const selectedLinks = useMemo(
+    () => links.filter((item) => selectedIds.has(item.id)),
+    [links, selectedIds]
+  );
 
   const handleSortHeader = (primary: QrSortKey, alternate?: QrSortKey) => {
     setSortBy((current) => {
@@ -660,10 +621,22 @@ export function ManageQrsPage() {
               type="button"
               onClick={() => {
                 setBatchError(null);
-                setBatchModal('assign');
+                setBatchModal('print');
               }}
               disabled={batchSubmitting}
               className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[32px] text-xs font-medium bg-blue-600 text-white rounded-md hover:bg-blue-500 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Download Cards
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setBatchError(null);
+                setBatchModal('assign');
+              }}
+              disabled={batchSubmitting}
+              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[32px] text-xs font-medium bg-slate-800 text-slate-100 border border-slate-700 rounded-md hover:bg-slate-700 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
             >
               <Tag className="w-3.5 h-3.5" />
               Assign Customer / Link
@@ -701,18 +674,6 @@ export function ManageQrsPage() {
             >
               <Power className="w-3.5 h-3.5" />
               Disable Selected
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setBatchError(null);
-                setBatchModal('print');
-              }}
-              disabled={batchSubmitting}
-              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[32px] text-xs font-medium bg-slate-800 text-slate-100 border border-slate-700 rounded-md hover:bg-slate-700 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              Print Cards ZIP
             </button>
             <button
               type="button"
@@ -1281,91 +1242,17 @@ export function ManageQrsPage() {
         </div>
       )}
 
-      {/* Batch Print Cards ZIP Modal */}
-      {batchModal === 'print' && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Export print-ready cards ZIP"
-        >
-          <div
-            className="fixed inset-0 bg-slate-900/40"
-            onClick={() => !batchSubmitting && setBatchModal(null)}
-            aria-hidden="true"
-          />
-          <div className="relative z-10 w-full sm:max-w-lg max-h-[90dvh] overflow-y-auto bg-white border-t sm:border border-slate-200 rounded-t-2xl sm:rounded-lg p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 space-y-4 shadow-xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Export Print Cards ({selectedCount} {selectedCount === 1 ? 'card' : 'cards'})
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Choose a physical card template. Each selected QR code is pre-applied onto its
-                  own high-resolution PNG card inside one ZIP with a CSV manifest.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => !batchSubmitting && setBatchModal(null)}
-                aria-label="Close modal"
-                className="min-h-[40px] min-w-[40px] -mr-2 -mt-1 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <CardTemplatePicker
-              value={printTemplateId}
-              onChange={(id) => {
-                if (id !== 'none') {
-                  setPrintTemplateId(id);
-                  setSavedTemplateId(id);
-                }
-              }}
-              includePlainOption={false}
-            />
-
-            <label className="inline-flex items-center gap-2.5 py-1 text-xs text-slate-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={printStamp}
-                onChange={(e) => setPrintStamp(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-              />
-              Stamp serial &amp; code in bottom margin for print sorting
-            </label>
-
-            {batchError && (
-              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2" role="alert">
-                {batchError}
-              </p>
-            )}
-
-            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setBatchModal(null)}
-                disabled={batchSubmitting}
-                className="w-full sm:w-auto px-3.5 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleBatchPrintExport()}
-                disabled={batchSubmitting}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 cursor-pointer whitespace-nowrap"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                {batchSubmitting && printProgress
-                  ? `Rendering ${printProgress.done}/${printProgress.total}…`
-                  : `Download ${selectedCount} Print Cards ZIP`}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Batch Template Download Modal */}
+      <TemplateDownloadModal
+        open={batchModal === 'print'}
+        links={selectedLinks}
+        baseUrl={publicBaseUrl}
+        onClose={() => setBatchModal(null)}
+        onSuccess={(msg) => {
+          setFeedbackNotice(msg);
+          setSelectedIds(new Set());
+        }}
+      />
 
       {/* Batch Assign to Client Account Modal */}
       {batchModal === 'assign_client' && (

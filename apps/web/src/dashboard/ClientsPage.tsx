@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   Eye,
   EyeOff,
   Inbox,
@@ -27,6 +28,7 @@ import type {
 import { api } from '../lib/api';
 import { formatDateTime, truncateUrl } from '../lib/format';
 import { StatusText } from '../components/StatusText';
+import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
 
 function generateStrongPassword(length = 12): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$';
@@ -51,6 +53,7 @@ export function ClientsPage() {
   const [clients, setClients] = useState<ClientAccountSummary[]>([]);
   const [requests, setRequests] = useState<QrRequestRecord[]>([]);
   const [allQrs, setAllQrs] = useState<QrLink[]>([]);
+  const [publicBaseUrl, setPublicBaseUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -84,6 +87,8 @@ export function ClientsPage() {
   const [savingClient, setSavingClient] = useState(false);
   const [drawerError, setDrawerError] = useState<string | null>(null);
   const [drawerNotice, setDrawerNotice] = useState<string | null>(null);
+  const [drawerSelectedQrIds, setDrawerSelectedQrIds] = useState<Set<number>>(new Set());
+  const [drawerDownloadOpen, setDrawerDownloadOpen] = useState(false);
 
   // Assign QRs panel inside client drawer
   const [assignMode, setAssignMode] = useState<'generate' | 'auto_inventory' | 'ids'>('generate');
@@ -114,6 +119,7 @@ export function ClientsPage() {
       setClients(clientsRes.clients);
       setRequests(reqRes.requests);
       setAllQrs(qrRes.items);
+      setPublicBaseUrl(qrRes.publicBaseUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load clients and requests.');
     } finally {
@@ -124,6 +130,11 @@ export function ClientsPage() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    setDrawerSelectedQrIds(new Set());
+    setDrawerDownloadOpen(false);
+  }, [selectedClientId]);
 
   const unownedQrs = useMemo(
     () => allQrs.filter((q) => q.owner_client_id === null || q.owner_client_id === undefined),
@@ -173,6 +184,31 @@ export function ClientsPage() {
         : allQrs.filter((q) => q.owner_client_id === selectedClientId),
     [allQrs, selectedClientId]
   );
+
+  const drawerSelectedLinks = useMemo(
+    () => selectedClientQrs.filter((q) => drawerSelectedQrIds.has(q.id)),
+    [selectedClientQrs, drawerSelectedQrIds]
+  );
+
+  const allDrawerQrsSelected =
+    selectedClientQrs.length > 0 && drawerSelectedLinks.length === selectedClientQrs.length;
+
+  const toggleDrawerQr = (id: number) => {
+    setDrawerSelectedQrIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllDrawerQrs = () => {
+    if (allDrawerQrsSelected) {
+      setDrawerSelectedQrIds(new Set());
+    } else {
+      setDrawerSelectedQrIds(new Set(selectedClientQrs.map((q) => q.id)));
+    }
+  };
 
   const filteredUnownedForPick = useMemo(() => {
     const term = assignPickSearch.trim().toLowerCase();
@@ -1368,10 +1404,31 @@ export function ClientsPage() {
 
               {/* Assigned QRs List */}
               <section className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    Assigned QR Codes ({selectedClientQrs.length})
-                  </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Assigned QR Codes ({selectedClientQrs.length})
+                    </h3>
+                    {selectedClientQrs.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={toggleAllDrawerQrs}
+                        className="text-[11px] font-medium text-blue-700 hover:underline cursor-pointer"
+                      >
+                        {allDrawerQrsSelected ? 'Clear selection' : 'Select all'}
+                      </button>
+                    )}
+                  </div>
+                  {drawerSelectedLinks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setDrawerDownloadOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3 min-h-[34px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download Cards ({drawerSelectedLinks.length})
+                    </button>
+                  )}
                 </div>
                 {selectedClientQrs.length === 0 ? (
                   <p className="text-xs text-slate-500 border border-slate-200 rounded-md p-3.5">
@@ -1379,31 +1436,45 @@ export function ClientsPage() {
                   </p>
                 ) : (
                   <ul className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-60 overflow-y-auto">
-                    {selectedClientQrs.map((q) => (
-                      <li
-                        key={q.id}
-                        className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono font-semibold text-slate-900">{q.code}</span>
-                            <span className="font-mono text-slate-500">{q.serial ?? `#${q.id}`}</span>
-                            <span className="text-slate-300">·</span>
-                            <StatusText status={q.status} />
-                          </div>
-                          <p className="text-slate-600 truncate mt-0.5">
-                            {q.destination_url ? truncateUrl(q.destination_url, 42) : q.label ?? 'Unassigned'}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => void handleReclaimQr(q)}
-                          className="px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-200 rounded hover:bg-slate-50 hover:text-slate-900 cursor-pointer shrink-0"
+                    {selectedClientQrs.map((q) => {
+                      const isChecked = drawerSelectedQrIds.has(q.id);
+                      return (
+                        <li
+                          key={q.id}
+                          className={`px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs transition-colors ${
+                            isChecked ? 'bg-blue-50/40' : ''
+                          }`}
                         >
-                          Reclaim
-                        </button>
-                      </li>
-                    ))}
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => toggleDrawerQr(q.id)}
+                              aria-label={`Select assigned QR ${q.code}`}
+                              className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono font-semibold text-slate-900">{q.code}</span>
+                                <span className="font-mono text-slate-500">{q.serial ?? `#${q.id}`}</span>
+                                <span className="text-slate-300">·</span>
+                                <StatusText status={q.status} />
+                              </div>
+                              <p className="text-slate-600 truncate mt-0.5">
+                                {q.destination_url ? truncateUrl(q.destination_url, 42) : q.label ?? 'Unassigned'}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleReclaimQr(q)}
+                            className="px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-200 rounded hover:bg-slate-50 hover:text-slate-900 cursor-pointer shrink-0"
+                          >
+                            Reclaim
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </section>
@@ -1696,6 +1767,17 @@ export function ClientsPage() {
           </form>
         </div>
       )}
+
+      <TemplateDownloadModal
+        open={drawerDownloadOpen}
+        links={drawerSelectedLinks}
+        baseUrl={publicBaseUrl || window.location.origin}
+        onClose={() => setDrawerDownloadOpen(false)}
+        onSuccess={(message) => {
+          setDrawerNotice(message);
+          setDrawerSelectedQrIds(new Set());
+        }}
+      />
     </div>
   );
 }
