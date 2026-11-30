@@ -324,4 +324,120 @@ test('Cloudflare Worker allows unauthenticated first-scan activation once, redir
   assert.equal(adminRes.status, 401);
 });
 
+test('Cloudflare Worker supports client login, strict portal isolation, and admin discretionary request fulfillment', async () => {
+  const store = new TapifyStore({ seed: true });
+  const hash = await hashPasswordPbkdf2('WorkerBoss2026!');
+  const auth = new AdminAuthManager({
+    ADMIN_EMAIL: 'boss@tapify.test',
+    ADMIN_PASSWORD_HASH: hash,
+    AUTH_SECRET: 'worker-client-portal-test-secret-5555',
+  });
+  const worker = createWorkerHandler(() => store, auth);
+  const ctx = { waitUntil(_p: Promise<unknown>) {} };
+  const env = { DB: {} as D1DatabaseLike, PUBLIC_BASE_URL: 'https://go.tapify.app' } as WorkerEnv;
+
+  // Admin signs in
+  const adminLogin = await worker.fetch(
+    new Request('https://go.tapify.app/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'boss@tapify.test', password: 'WorkerBoss2026!' }),
+    }),
+    env,
+    ctx
+  );
+  const { token: adminToken } = (await adminLogin.json()) as { token: string };
+
+  // Create client with 1 generated card
+  const createClient = await worker.fetch(
+    new Request('https://go.tapify.app/api/admin/clients', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        name: 'Apex Cafe',
+        email: 'apex@cafe.test',
+        password: 'ApexPassword2026!',
+        initialGenerateCount: 1,
+      }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(createClient.status, 201);
+
+  // Client logs in
+  const clientLogin = await worker.fetch(
+    new Request('https://go.tapify.app/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'apex@cafe.test', password: 'ApexPassword2026!' }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(clientLogin.status, 200);
+  const clientAuth = (await clientLogin.json()) as { token: string; role: string };
+  assert.equal(clientAuth.role, 'client');
+
+  // Client blocked from admin QR generation
+  const blocked = await worker.fetch(
+    new Request('https://go.tapify.app/api/admin/qr', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${clientAuth.token}`,
+      },
+      body: JSON.stringify({ label: 'Nope' }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(blocked.status, 403);
+
+  // Client requests 10 cards -> Admin approves 3 cards at discretion
+  const submitReq = await worker.fetch(
+    new Request('https://go.tapify.app/api/client/requests', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${clientAuth.token}`,
+      },
+      body: JSON.stringify({ requestedCount: 10, note: 'Patio tables' }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(submitReq.status, 201);
+  const { request } = (await submitReq.json()) as { request: { id: number } };
+
+  const reviewRes = await worker.fetch(
+    new Request(`https://go.tapify.app/api/admin/requests/${request.id}/review`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ action: 'approve', approvedCount: 3, fulfillMode: 'generate' }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(reviewRes.status, 200);
+
+  const clientQrs = await worker.fetch(
+    new Request('https://go.tapify.app/api/client/qr', {
+      headers: { Authorization: `Bearer ${clientAuth.token}` },
+    }),
+    env,
+    ctx
+  );
+  assert.equal(clientQrs.status, 200);
+  const list = (await clientQrs.json()) as { items: Array<{ id: number }> };
+  assert.equal(list.items.length, 4);
+});
+
+
 

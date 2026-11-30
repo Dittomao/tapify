@@ -5,19 +5,26 @@ import {
   isValidCode,
   normalizeCode,
   validateDestinationUrl,
+  type ClientAccountSummary,
   type DailySeriesPoint,
   type OverviewResponse,
   type QrChange,
   type QrDailyStat,
   type QrDetailResponse,
   type QrLink,
+  type QrRequestRecord,
+  type QrRequestStatus,
   type QrStatus,
 } from '@tapify/core';
 import type {
   BulkCreateQrInput,
+  ClientAccountInternal,
+  CreateClientInput,
   CreateQrInput,
   QrRepository,
+  ReviewQrRequestInput,
   TapifyBackupPayload,
+  UpdateClientInput,
   UpdateQrInput,
 } from './repository';
 
@@ -66,47 +73,127 @@ function cleanOptionalText(value: string | null | undefined, maxLen = 120): stri
 
 /**
  * Production Cloudflare D1 (SQLite) repository implementing QrRepository
- * strictly against migrations/0001_init.sql using parameterized queries only.
+ * strictly against migrations/0001_init.sql & migrations/0002_client_accounts.sql
+ * using parameterized queries only.
  */
 export class D1QrRepository implements QrRepository {
   readonly storageEngine = 'd1' as const;
+  private clientSchemaReady = false;
 
   constructor(private readonly db: D1DatabaseLike) {}
+
+  /**
+   * Idempotently ensures migrations/0002_client_accounts.sql tables & columns exist
+   * so deployments stay seamless even before manual `wrangler d1 migrations apply`.
+   * Not called on the /q/:code redirect hot path.
+   */
+  private async ensureClientSchema(): Promise<void> {
+    if (this.clientSchemaReady) return;
+    await this.db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS client_accounts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          email TEXT NOT NULL UNIQUE,
+          password_hash TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
+          notes TEXT,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )`
+      )
+      .run();
+    await this.db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS qr_requests (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          client_id INTEGER NOT NULL,
+          requested_count INTEGER NOT NULL CHECK (requested_count > 0 AND requested_count <= 500),
+          approved_count INTEGER,
+          status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+          client_note TEXT,
+          admin_note TEXT,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          reviewed_at TEXT,
+          reviewed_by TEXT,
+          FOREIGN KEY (client_id) REFERENCES client_accounts (id) ON DELETE CASCADE
+        )`
+      )
+      .run();
+
+    const { results: cols } = await this.db
+      .prepare('PRAGMA table_info(qr_links)')
+      .all<{ name: string }>();
+    const hasOwnerCol = cols.some((c) => c.name === 'owner_client_id');
+    if (!hasOwnerCol) {
+      try {
+        await this.db
+          .prepare('ALTER TABLE qr_links ADD COLUMN owner_client_id INTEGER')
+          .run();
+      } catch {
+        // Column may already have been added concurrently
+      }
+    }
+    await this.db
+      .prepare('CREATE INDEX IF NOT EXISTS idx_qr_links_owner ON qr_links (owner_client_id)')
+      .run();
+    this.clientSchemaReady = true;
+  }
 
   async ping(): Promise<boolean> {
     const row = await this.db.prepare('SELECT 1 AS ok').first<{ ok: number }>();
     return row?.ok === 1;
   }
 
-  async listLinks(filter?: { q?: string; status?: QrStatus | 'all' }): Promise<QrLink[]> {
+  async listLinks(filter?: {
+    q?: string;
+    status?: QrStatus | 'all';
+    ownerClientId?: number | 'unowned';
+  }): Promise<QrLink[]> {
+    await this.ensureClientSchema();
     const conditions: string[] = [];
     const bindings: unknown[] = [];
 
     if (filter?.status && filter.status !== 'all') {
-      conditions.push('status = ?');
+      conditions.push('q.status = ?');
       bindings.push(filter.status);
+    }
+
+    if (filter?.ownerClientId === 'unowned') {
+      conditions.push('q.owner_client_id IS NULL');
+    } else if (typeof filter?.ownerClientId === 'number') {
+      conditions.push('q.owner_client_id = ?');
+      bindings.push(filter.ownerClientId);
     }
 
     const query = filter?.q?.trim();
     if (query) {
       const pattern = `%${query}%`;
       conditions.push(
-        '(code LIKE ? COLLATE NOCASE OR serial LIKE ? COLLATE NOCASE OR label LIKE ? COLLATE NOCASE OR destination_url LIKE ? COLLATE NOCASE)'
+        '(q.code LIKE ? COLLATE NOCASE OR q.serial LIKE ? COLLATE NOCASE OR q.label LIKE ? COLLATE NOCASE OR q.destination_url LIKE ? COLLATE NOCASE OR c.name LIKE ? COLLATE NOCASE)'
       );
-      bindings.push(pattern, pattern, pattern, pattern);
+      bindings.push(pattern, pattern, pattern, pattern, pattern);
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-    const sql = `SELECT id, code, serial, label, destination_url, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at FROM qr_links ${whereClause} ORDER BY id DESC`;
+    const sql = `SELECT q.id, q.code, q.serial, q.label, q.destination_url, q.status, q.redirect_mode, q.scan_count, q.last_scan_at, q.created_at, q.activated_at, q.updated_at, q.owner_client_id, c.name AS owner_client_name
+      FROM qr_links q
+      LEFT JOIN client_accounts c ON c.id = q.owner_client_id
+      ${whereClause}
+      ORDER BY q.id DESC`;
     const stmt = bindings.length > 0 ? this.db.prepare(sql).bind(...bindings) : this.db.prepare(sql);
     const { results } = await stmt.all<QrLink>();
     return results;
   }
 
   async getById(id: number): Promise<QrLink | null> {
+    await this.ensureClientSchema();
     return this.db
       .prepare(
-        'SELECT id, code, serial, label, destination_url, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at FROM qr_links WHERE id = ?'
+        `SELECT q.id, q.code, q.serial, q.label, q.destination_url, q.status, q.redirect_mode, q.scan_count, q.last_scan_at, q.created_at, q.activated_at, q.updated_at, q.owner_client_id, c.name AS owner_client_name
+         FROM qr_links q
+         LEFT JOIN client_accounts c ON c.id = q.owner_client_id
+         WHERE q.id = ?`
       )
       .bind(id)
       .first<QrLink>();
@@ -160,12 +247,22 @@ export class D1QrRepository implements QrRepository {
   }
 
   async createQr(input: CreateQrInput, changedBy: string): Promise<QrLink> {
+    await this.ensureClientSchema();
     const code = await this.allocateUniqueCode(input.code);
     const label = cleanOptionalText(input.label, 120);
     const serial = cleanOptionalText(input.serial, 40);
 
     if (serial && (await this.isSerialTaken(serial))) {
       throw new Error(`Serial "${serial}" is already assigned to another QR code.`);
+    }
+
+    let ownerClientId: number | null = null;
+    if (input.ownerClientId !== undefined && input.ownerClientId !== null) {
+      const client = await this.getClientById(input.ownerClientId);
+      if (!client) {
+        throw new Error('Selected client account was not found.');
+      }
+      ownerClientId = client.id;
     }
 
     let normalizedDestination: string | null = null;
@@ -185,10 +282,10 @@ export class D1QrRepository implements QrRepository {
 
     const insertRes = await this.db
       .prepare(
-        `INSERT INTO qr_links (code, serial, label, destination_url, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 'direct', 0, NULL, ?, ?, ?)`
+        `INSERT INTO qr_links (code, serial, label, destination_url, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at, owner_client_id)
+         VALUES (?, ?, ?, ?, ?, 'direct', 0, NULL, ?, ?, ?, ?)`
       )
-      .bind(code, serial, label, normalizedDestination, status, now, activatedAt, now)
+      .bind(code, serial, label, normalizedDestination, status, now, activatedAt, now, ownerClientId)
       .run();
 
     const created =
@@ -213,9 +310,15 @@ export class D1QrRepository implements QrRepository {
   }
 
   async createBulk(input: BulkCreateQrInput): Promise<QrLink[]> {
+    await this.ensureClientSchema();
     const count = Math.floor(input.count);
     if (!Number.isFinite(count) || count < 1 || count > 100) {
       throw new Error('Bulk count must be between 1 and 100.');
+    }
+
+    const ownerClientId = input.ownerClientId ?? null;
+    if (ownerClientId !== null && !(await this.getClientById(ownerClientId))) {
+      throw new Error('Selected client account was not found.');
     }
 
     const serialPrefix = input.serialPrefix?.trim() ?? '';
@@ -233,7 +336,9 @@ export class D1QrRepository implements QrRepository {
         seq++;
       }
       const label = labelPrefix ? `${labelPrefix} #${String(i + 1).padStart(2, '0')}` : null;
-      created.push(await this.createQr({ serial, label, destinationUrl: null }, 'admin'));
+      created.push(
+        await this.createQr({ serial, label, destinationUrl: null, ownerClientId }, 'admin')
+      );
     }
 
     return created;
@@ -494,15 +599,28 @@ export class D1QrRepository implements QrRepository {
     };
   }
 
-  async getOverview(seriesDays = 14): Promise<OverviewResponse> {
+  async getOverview(seriesDays = 14, ownerClientId?: number): Promise<OverviewResponse> {
+    await this.ensureClientSchema();
     const now = new Date();
     const todayKey = toUtcDay(now);
     const cutoff7 = toUtcDay(daysAgo(6, now));
     const cutoff30 = toUtcDay(daysAgo(29, now));
 
-    const [summaryRow, { results: dayRows }, { results: changeRows }] = await Promise.all([
-      this.db
-        .prepare(
+    const scoped = ownerClientId !== undefined;
+
+    const summaryStmt = scoped
+      ? this.db
+          .prepare(
+            `SELECT
+               COUNT(*) AS total,
+               SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active,
+               SUM(CASE WHEN status = 'unassigned' THEN 1 ELSE 0 END) AS unassigned,
+               SUM(CASE WHEN status = 'disabled' THEN 1 ELSE 0 END) AS disabled,
+               COALESCE(SUM(scan_count), 0) AS total_scans
+             FROM qr_links WHERE owner_client_id = ?`
+          )
+          .bind(ownerClientId)
+      : this.db.prepare(
           `SELECT
              COUNT(*) AS total,
              SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active,
@@ -510,29 +628,53 @@ export class D1QrRepository implements QrRepository {
              SUM(CASE WHEN status = 'disabled' THEN 1 ELSE 0 END) AS disabled,
              COALESCE(SUM(scan_count), 0) AS total_scans
            FROM qr_links`
-        )
-        .first<{
-          total: number;
-          active: number | null;
-          unassigned: number | null;
-          disabled: number | null;
-          total_scans: number | null;
-        }>(),
-      this.db
-        .prepare(
-          'SELECT day, SUM(scans) AS scans FROM qr_daily_stats WHERE day >= ? GROUP BY day ORDER BY day ASC'
-        )
-        .bind(cutoff30)
-        .all<{ day: string; scans: number }>(),
-      this.db
-        .prepare(
+        );
+
+    const dayStmt = scoped
+      ? this.db
+          .prepare(
+            `SELECT s.day, SUM(s.scans) AS scans
+             FROM qr_daily_stats s
+             JOIN qr_links l ON l.id = s.qr_id
+             WHERE l.owner_client_id = ? AND s.day >= ?
+             GROUP BY s.day ORDER BY s.day ASC`
+          )
+          .bind(ownerClientId, cutoff30)
+      : this.db
+          .prepare(
+            'SELECT day, SUM(scans) AS scans FROM qr_daily_stats WHERE day >= ? GROUP BY day ORDER BY day ASC'
+          )
+          .bind(cutoff30);
+
+    const changeStmt = scoped
+      ? this.db
+          .prepare(
+            `SELECT c.id, c.qr_id, c.old_url, c.new_url, c.changed_by, c.changed_at, l.code, l.label
+             FROM qr_changes c
+             JOIN qr_links l ON l.id = c.qr_id
+             WHERE l.owner_client_id = ?
+             ORDER BY c.id DESC
+             LIMIT 8`
+          )
+          .bind(ownerClientId)
+      : this.db.prepare(
           `SELECT c.id, c.qr_id, c.old_url, c.new_url, c.changed_by, c.changed_at, l.code, l.label
            FROM qr_changes c
            JOIN qr_links l ON l.id = c.qr_id
            ORDER BY c.id DESC
            LIMIT 8`
-        )
-        .all<QrChange & { code: string; label: string | null }>(),
+        );
+
+    const [summaryRow, { results: dayRows }, { results: changeRows }] = await Promise.all([
+      summaryStmt.first<{
+        total: number;
+        active: number | null;
+        unassigned: number | null;
+        disabled: number | null;
+        total_scans: number | null;
+      }>(),
+      dayStmt.all<{ day: string; scans: number }>(),
+      changeStmt.all<QrChange & { code: string; label: string | null }>(),
     ]);
 
     const byDay = new Map<string, number>();
@@ -573,10 +715,11 @@ export class D1QrRepository implements QrRepository {
   }
 
   async exportBackup(): Promise<TapifyBackupPayload> {
+    await this.ensureClientSchema();
     const [{ results: qrLinks }, { results: dailyStats }, { results: changes }] = await Promise.all([
       this.db
         .prepare(
-          'SELECT id, code, serial, label, destination_url, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at FROM qr_links ORDER BY id ASC'
+          'SELECT id, code, serial, label, destination_url, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at, owner_client_id FROM qr_links ORDER BY id ASC'
         )
         .all<QrLink>(),
       this.db
@@ -599,5 +742,381 @@ export class D1QrRepository implements QrRepository {
         qr_changes: changes,
       },
     };
+  }
+
+  private normalizeClientSummary(row: Record<string, unknown>): ClientAccountSummary {
+    return {
+      id: Number(row.id),
+      name: String(row.name ?? ''),
+      email: String(row.email ?? ''),
+      status: row.status === 'disabled' ? 'disabled' : 'active',
+      notes: typeof row.notes === 'string' ? row.notes : null,
+      qr_count: Number(row.qr_count ?? 0),
+      active_qr_count: Number(row.active_qr_count ?? 0),
+      unassigned_qr_count: Number(row.unassigned_qr_count ?? 0),
+      total_scans: Number(row.total_scans ?? 0),
+      pending_requests: Number(row.pending_requests ?? 0),
+      created_at: String(row.created_at ?? ''),
+      updated_at: String(row.updated_at ?? ''),
+    };
+  }
+
+  async listClients(): Promise<ClientAccountSummary[]> {
+    await this.ensureClientSchema();
+    const { results } = await this.db
+      .prepare(
+        `SELECT
+           c.id, c.name, c.email, c.status, c.notes, c.created_at, c.updated_at,
+           (SELECT COUNT(*) FROM qr_links q WHERE q.owner_client_id = c.id) AS qr_count,
+           (SELECT COUNT(*) FROM qr_links q WHERE q.owner_client_id = c.id AND q.status = 'active') AS active_qr_count,
+           (SELECT COUNT(*) FROM qr_links q WHERE q.owner_client_id = c.id AND q.status = 'unassigned') AS unassigned_qr_count,
+           (SELECT COALESCE(SUM(q.scan_count), 0) FROM qr_links q WHERE q.owner_client_id = c.id) AS total_scans,
+           (SELECT COUNT(*) FROM qr_requests r WHERE r.client_id = c.id AND r.status = 'pending') AS pending_requests
+         FROM client_accounts c
+         ORDER BY c.id DESC`
+      )
+      .all<Record<string, unknown>>();
+    return results.map((r) => this.normalizeClientSummary(r));
+  }
+
+  async getClientById(id: number): Promise<ClientAccountSummary | null> {
+    await this.ensureClientSchema();
+    const row = await this.db
+      .prepare(
+        `SELECT
+           c.id, c.name, c.email, c.status, c.notes, c.created_at, c.updated_at,
+           (SELECT COUNT(*) FROM qr_links q WHERE q.owner_client_id = c.id) AS qr_count,
+           (SELECT COUNT(*) FROM qr_links q WHERE q.owner_client_id = c.id AND q.status = 'active') AS active_qr_count,
+           (SELECT COUNT(*) FROM qr_links q WHERE q.owner_client_id = c.id AND q.status = 'unassigned') AS unassigned_qr_count,
+           (SELECT COALESCE(SUM(q.scan_count), 0) FROM qr_links q WHERE q.owner_client_id = c.id) AS total_scans,
+           (SELECT COUNT(*) FROM qr_requests r WHERE r.client_id = c.id AND r.status = 'pending') AS pending_requests
+         FROM client_accounts c
+         WHERE c.id = ?`
+      )
+      .bind(id)
+      .first<Record<string, unknown>>();
+    return row ? this.normalizeClientSummary(row) : null;
+  }
+
+  async getClientAuthByEmail(email: string): Promise<ClientAccountInternal | null> {
+    await this.ensureClientSchema();
+    const normalized = email.trim().toLowerCase();
+    if (!normalized) return null;
+    return this.db
+      .prepare(
+        'SELECT id, name, email, password_hash, status, notes, created_at, updated_at FROM client_accounts WHERE lower(email) = lower(?) LIMIT 1'
+      )
+      .bind(normalized)
+      .first<ClientAccountInternal>();
+  }
+
+  async createClient(input: CreateClientInput): Promise<ClientAccountSummary> {
+    await this.ensureClientSchema();
+    const name = cleanOptionalText(input.name, 120);
+    if (!name) {
+      throw new Error('Enter a client or business name.');
+    }
+    const email = input.email.trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new Error('Enter a valid client email address.');
+    }
+    if (!input.passwordHash || !input.passwordHash.startsWith('pbkdf2$')) {
+      throw new Error('Valid password hash is required.');
+    }
+    const existing = await this.getClientAuthByEmail(email);
+    if (existing) {
+      throw new Error(`A client account with email "${email}" already exists.`);
+    }
+
+    const now = new Date().toISOString();
+    const notes = cleanOptionalText(input.notes, 400);
+    const res = await this.db
+      .prepare(
+        `INSERT INTO client_accounts (name, email, password_hash, status, notes, created_at, updated_at)
+         VALUES (?, ?, ?, 'active', ?, ?, ?)`
+      )
+      .bind(name, email, input.passwordHash, notes, now, now)
+      .run();
+
+    const createdId = res.meta?.last_row_id;
+    const summary =
+      createdId !== undefined
+        ? await this.getClientById(createdId)
+        : await this.getClientAuthByEmail(email).then((c) => (c ? this.getClientById(c.id) : null));
+
+    if (!summary) {
+      throw new Error('Failed to load newly created client account.');
+    }
+    return summary;
+  }
+
+  async updateClient(id: number, patch: UpdateClientInput): Promise<ClientAccountSummary> {
+    await this.ensureClientSchema();
+    const existing = await this.db
+      .prepare(
+        'SELECT id, name, email, password_hash, status, notes, created_at, updated_at FROM client_accounts WHERE id = ?'
+      )
+      .bind(id)
+      .first<ClientAccountInternal>();
+    if (!existing) {
+      throw new Error('Client account not found.');
+    }
+
+    let nextName = existing.name;
+    if (patch.name !== undefined) {
+      const cleaned = cleanOptionalText(patch.name, 120);
+      if (!cleaned) throw new Error('Client name cannot be empty.');
+      nextName = cleaned;
+    }
+
+    let nextEmail = existing.email;
+    if (patch.email !== undefined) {
+      const normalized = patch.email.trim().toLowerCase();
+      if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+        throw new Error('Enter a valid client email address.');
+      }
+      const conflict = await this.db
+        .prepare('SELECT id FROM client_accounts WHERE lower(email) = lower(?) AND id != ? LIMIT 1')
+        .bind(normalized, id)
+        .first<{ id: number }>();
+      if (conflict) {
+        throw new Error(`Another client already uses "${normalized}".`);
+      }
+      nextEmail = normalized;
+    }
+
+    const nextStatus = patch.status ?? existing.status;
+    if (nextStatus !== 'active' && nextStatus !== 'disabled') {
+      throw new Error('Client status must be active or disabled.');
+    }
+
+    const nextNotes =
+      patch.notes !== undefined ? cleanOptionalText(patch.notes, 400) : existing.notes;
+    const nextHash = patch.passwordHash ?? existing.password_hash;
+    const now = new Date().toISOString();
+
+    await this.db
+      .prepare(
+        `UPDATE client_accounts
+         SET name = ?, email = ?, password_hash = ?, status = ?, notes = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(nextName, nextEmail, nextHash, nextStatus, nextNotes, now, id)
+      .run();
+
+    const updated = await this.getClientById(id);
+    if (!updated) {
+      throw new Error('Client account not found after update.');
+    }
+    return updated;
+  }
+
+  async assignQrsToClient(clientId: number | null, qrIds: number[]): Promise<QrLink[]> {
+    await this.ensureClientSchema();
+    if (clientId !== null && !(await this.getClientById(clientId))) {
+      throw new Error('Client account not found.');
+    }
+    const uniqueIds = Array.from(new Set(qrIds.filter((n) => Number.isInteger(n) && n > 0)));
+    if (uniqueIds.length === 0) return [];
+
+    const now = new Date().toISOString();
+    const statements = uniqueIds.map((qrId) =>
+      this.db
+        .prepare('UPDATE qr_links SET owner_client_id = ?, updated_at = ? WHERE id = ?')
+        .bind(clientId, now, qrId)
+    );
+    await this.db.batch(statements);
+
+    const out: QrLink[] = [];
+    for (const qrId of uniqueIds) {
+      const found = await this.getById(qrId);
+      if (found) out.push(found);
+    }
+    return out;
+  }
+
+  async listQrRequests(filter?: {
+    clientId?: number;
+    status?: QrRequestStatus | 'all';
+  }): Promise<QrRequestRecord[]> {
+    await this.ensureClientSchema();
+    const conditions: string[] = [];
+    const bindings: unknown[] = [];
+
+    if (filter?.clientId !== undefined) {
+      conditions.push('r.client_id = ?');
+      bindings.push(filter.clientId);
+    }
+    if (filter?.status && filter.status !== 'all') {
+      conditions.push('r.status = ?');
+      bindings.push(filter.status);
+    }
+
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const sql = `SELECT
+        r.id, r.client_id, c.name AS client_name, c.email AS client_email,
+        r.requested_count, r.approved_count, r.status,
+        r.client_note, r.admin_note, r.created_at, r.reviewed_at, r.reviewed_by
+      FROM qr_requests r
+      JOIN client_accounts c ON c.id = r.client_id
+      ${where}
+      ORDER BY r.id DESC`;
+    const stmt = bindings.length > 0 ? this.db.prepare(sql).bind(...bindings) : this.db.prepare(sql);
+    const { results } = await stmt.all<QrRequestRecord>();
+    return results;
+  }
+
+  async createQrRequest(
+    clientId: number,
+    requestedCount: number,
+    clientNote?: string | null
+  ): Promise<QrRequestRecord> {
+    await this.ensureClientSchema();
+    const client = await this.getClientById(clientId);
+    if (!client) {
+      throw new Error('Client account not found.');
+    }
+    if (client.status !== 'active') {
+      throw new Error('Suspended accounts cannot submit new QR requests.');
+    }
+    const count = Math.floor(requestedCount);
+    if (!Number.isInteger(count) || count < 1 || count > 500) {
+      throw new Error('Requested QR count must be a whole number between 1 and 500.');
+    }
+
+    const now = new Date().toISOString();
+    const note = cleanOptionalText(clientNote, 500);
+    const res = await this.db
+      .prepare(
+        `INSERT INTO qr_requests (client_id, requested_count, approved_count, status, client_note, admin_note, created_at)
+         VALUES (?, ?, NULL, 'pending', ?, NULL, ?)`
+      )
+      .bind(clientId, count, note, now)
+      .run();
+
+    const id = res.meta?.last_row_id;
+    const rows = await this.listQrRequests({ clientId });
+    const created = id !== undefined ? rows.find((r) => r.id === id) : rows[0];
+    if (!created) {
+      throw new Error('Failed to load newly created QR request.');
+    }
+    return created;
+  }
+
+  async reviewQrRequest(
+    requestId: number,
+    decision: ReviewQrRequestInput,
+    reviewedBy: string
+  ): Promise<{ request: QrRequestRecord; assignedQrs: QrLink[] }> {
+    await this.ensureClientSchema();
+    const existing = await this.db
+      .prepare(
+        `SELECT r.id, r.client_id, c.name AS client_name, c.email AS client_email,
+                r.requested_count, r.approved_count, r.status,
+                r.client_note, r.admin_note, r.created_at, r.reviewed_at, r.reviewed_by
+         FROM qr_requests r
+         JOIN client_accounts c ON c.id = r.client_id
+         WHERE r.id = ?`
+      )
+      .bind(requestId)
+      .first<QrRequestRecord>();
+
+    if (!existing) {
+      throw new Error('QR request not found.');
+    }
+    if (existing.status !== 'pending') {
+      throw new Error('This QR request has already been reviewed.');
+    }
+
+    const now = new Date().toISOString();
+    const adminNote = cleanOptionalText(decision.adminNote, 500);
+
+    if (decision.action === 'reject') {
+      const updateRes = await this.db
+        .prepare(
+          `UPDATE qr_requests
+           SET status = 'rejected', approved_count = 0, admin_note = ?, reviewed_at = ?, reviewed_by = ?
+           WHERE id = ? AND status = 'pending'`
+        )
+        .bind(adminNote, now, reviewedBy, requestId)
+        .run();
+      if (updateRes.meta?.changes === 0) {
+        throw new Error('This QR request has already been reviewed.');
+      }
+      const updated = (await this.listQrRequests({ clientId: existing.client_id })).find(
+        (r) => r.id === requestId
+      );
+      if (!updated) throw new Error('Failed to reload reviewed request.');
+      return { request: updated, assignedQrs: [] };
+    }
+
+    const approvedCount = Math.floor(decision.approvedCount ?? existing.requested_count);
+    if (!Number.isInteger(approvedCount) || approvedCount < 1 || approvedCount > 500) {
+      throw new Error('Approved QR count must be a whole number between 1 and 500.');
+    }
+
+    const mode = decision.fulfillMode ?? 'generate';
+    let existingChosenIds: number[] = [];
+
+    if (mode === 'existing') {
+      const { results: available } = await this.db
+        .prepare(
+          `SELECT id FROM qr_links
+           WHERE owner_client_id IS NULL AND status = 'unassigned'
+           ORDER BY id ASC
+           LIMIT ?`
+        )
+        .bind(approvedCount)
+        .all<{ id: number }>();
+      if (available.length < approvedCount) {
+        throw new Error(
+          `Only ${available.length} unowned unassigned QR code${available.length === 1 ? '' : 's'} available in inventory. Switch to Generate New or lower the approved quantity.`
+        );
+      }
+      existingChosenIds = available.map((a) => a.id);
+    }
+
+    // Atomically lock request from 'pending' -> 'approved' before creating/assigning QRs
+    const lockRes = await this.db
+      .prepare(
+        `UPDATE qr_requests
+         SET status = 'approved', approved_count = ?, admin_note = ?, reviewed_at = ?, reviewed_by = ?
+         WHERE id = ? AND status = 'pending'`
+      )
+      .bind(approvedCount, adminNote, now, reviewedBy, requestId)
+      .run();
+
+    if (lockRes.meta?.changes === 0) {
+      throw new Error('This QR request has already been reviewed.');
+    }
+
+    let assignedQrs: QrLink[] = [];
+    if (mode === 'existing') {
+      assignedQrs = await this.assignQrsToClient(existing.client_id, existingChosenIds);
+    } else {
+      const labelPrefix = decision.labelPrefix?.trim() || existing.client_name;
+      const serialPrefix = decision.serialPrefix?.trim() || undefined;
+      let remaining = approvedCount;
+      let seqOffset = 1;
+      while (remaining > 0) {
+        const chunk = Math.min(100, remaining);
+        const batch = await this.createBulk({
+          count: chunk,
+          serialPrefix,
+          startSequence: seqOffset,
+          labelPrefix,
+          ownerClientId: existing.client_id,
+        });
+        assignedQrs.push(...batch);
+        remaining -= chunk;
+        seqOffset += chunk;
+      }
+    }
+
+    const updated = (await this.listQrRequests({ clientId: existing.client_id })).find(
+      (r) => r.id === requestId
+    );
+    if (!updated) throw new Error('Failed to reload approved request.');
+    return { request: updated, assignedQrs };
   }
 }

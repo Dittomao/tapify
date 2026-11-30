@@ -234,3 +234,236 @@ test('Unauthenticated first-scan activation maps unassigned QR once, redirects i
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('Client portal enforces strict tenant isolation, blocks QR creation, supports discretionary request approvals, and revokes suspended logins', async () => {
+  const store = new TapifyStore({ seed: true });
+  const hash = await hashPasswordPbkdf2('MainAdmin2026!');
+  const auth = new AdminAuthManager({
+    ADMIN_EMAIL: 'boss@tapify.test',
+    ADMIN_PASSWORD_HASH: hash,
+    AUTH_SECRET: 'client-portal-test-secret-key-9999',
+  });
+  const app = createTapifyApp(store, auth);
+  const server = app.listen(0);
+  const address = server.address() as AddressInfo;
+  const base = `http://127.0.0.1:${address.port}`;
+
+  try {
+    // 1. Main admin signs in
+    const adminLoginRes = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'boss@tapify.test', password: 'MainAdmin2026!' }),
+    });
+    assert.equal(adminLoginRes.status, 200);
+    const adminAuth = (await adminLoginRes.json()) as { token: string; role: string };
+    assert.equal(adminAuth.role, 'admin');
+
+    // 2. Admin creates Client A with 2 generated QR codes and Client B with 1 generated QR code
+    const createARes = await fetch(`${base}/api/admin/clients`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminAuth.token}`,
+      },
+      body: JSON.stringify({
+        name: 'Sharma Dental',
+        email: 'sharma@dental.test',
+        password: 'ClientPassA2026!',
+        initialGenerateCount: 2,
+        serialPrefix: 'SHARMA',
+      }),
+    });
+    assert.equal(createARes.status, 201);
+    const createdA = (await createARes.json()) as {
+      client: { id: number; name: string; qr_count: number };
+      assignedQrs: Array<{ id: number; code: string; owner_client_id: number }>;
+    };
+    assert.equal(createdA.client.qr_count, 2);
+    assert.equal(createdA.assignedQrs.length, 2);
+
+    const createBRes = await fetch(`${base}/api/admin/clients`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminAuth.token}`,
+      },
+      body: JSON.stringify({
+        name: 'Velvet Bakery',
+        email: 'velvet@bakery.test',
+        password: 'ClientPassB2026!',
+        initialGenerateCount: 1,
+        serialPrefix: 'VELV',
+      }),
+    });
+    assert.equal(createBRes.status, 201);
+    const createdB = (await createBRes.json()) as {
+      client: { id: number };
+      assignedQrs: Array<{ id: number }>;
+    };
+
+    // 3. Client A logs in on the unified /api/auth/login endpoint
+    const clientLoginRes = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'sharma@dental.test', password: 'ClientPassA2026!' }),
+    });
+    assert.equal(clientLoginRes.status, 200);
+    const clientAuth = (await clientLoginRes.json()) as {
+      token: string;
+      role: string;
+      clientId: number;
+      clientName: string;
+    };
+    assert.equal(clientAuth.role, 'client');
+    assert.equal(clientAuth.clientId, createdA.client.id);
+    assert.equal(clientAuth.clientName, 'Sharma Dental');
+
+    // 4. Client A cannot access ANY admin endpoint or generate QR codes (403 Forbidden)
+    const forbiddenCreate = await fetch(`${base}/api/admin/qr`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${clientAuth.token}`,
+      },
+      body: JSON.stringify({ label: 'Illegal QR' }),
+    });
+    assert.equal(forbiddenCreate.status, 403);
+
+    const forbiddenBulk = await fetch(`${base}/api/admin/qr/bulk`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${clientAuth.token}`,
+      },
+      body: JSON.stringify({ count: 5 }),
+    });
+    assert.equal(forbiddenBulk.status, 403);
+
+    // 5. Client A sees ONLY their 2 assigned QR codes (never seeded Admin QRs or Client B's QRs)
+    const listARes = await fetch(`${base}/api/client/qr`, {
+      headers: { Authorization: `Bearer ${clientAuth.token}` },
+    });
+    assert.equal(listARes.status, 200);
+    const listA = (await listARes.json()) as { items: Array<{ id: number; owner_client_id: number }> };
+    assert.equal(listA.items.length, 2);
+    assert.equal(
+      listA.items.every((q) => q.owner_client_id === createdA.client.id),
+      true
+    );
+
+    // 6. Client A can edit their own QR destination and gets 404 on Client B's QR
+    const ownQrId = createdA.assignedQrs[0]!.id;
+    const ownEditRes = await fetch(`${base}/api/client/qr/${ownQrId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${clientAuth.token}`,
+      },
+      body: JSON.stringify({
+        label: 'Front Desk Review Stand',
+        destinationUrl: 'https://g.page/r/sharma-dental/review',
+      }),
+    });
+    assert.equal(ownEditRes.status, 200);
+    const ownEdited = (await ownEditRes.json()) as {
+      qr: { status: string; destination_url: string; label: string };
+    };
+    assert.equal(ownEdited.qr.status, 'active');
+    assert.equal(ownEdited.qr.destination_url, 'https://g.page/r/sharma-dental/review');
+
+    const crossTenantEdit = await fetch(`${base}/api/client/qr/${createdB.assignedQrs[0]!.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${clientAuth.token}`,
+      },
+      body: JSON.stringify({ destinationUrl: 'https://evil.example.com' }),
+    });
+    assert.equal(crossTenantEdit.status, 404);
+
+    // 7. Client A requests 15 more QR codes -> Admin approves at discretion with 4 QR codes
+    const reqRes = await fetch(`${base}/api/client/requests`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${clientAuth.token}`,
+      },
+      body: JSON.stringify({ requestedCount: 15, note: 'Expanding to 3 new chairs' }),
+    });
+    assert.equal(reqRes.status, 201);
+    const createdReq = (await reqRes.json()) as {
+      request: { id: number; requested_count: number; status: string };
+    };
+    assert.equal(createdReq.request.requested_count, 15);
+    assert.equal(createdReq.request.status, 'pending');
+
+    const approveRes = await fetch(`${base}/api/admin/requests/${createdReq.request.id}/review`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminAuth.token}`,
+      },
+      body: JSON.stringify({
+        action: 'approve',
+        approvedCount: 4,
+        fulfillMode: 'generate',
+        adminNote: 'Granted 4 cards for now',
+      }),
+    });
+    assert.equal(approveRes.status, 200);
+    const approved = (await approveRes.json()) as {
+      request: { status: string; approved_count: number };
+      assignedQrs: Array<{ id: number }>;
+    };
+    assert.equal(approved.request.status, 'approved');
+    assert.equal(approved.request.approved_count, 4);
+    assert.equal(approved.assignedQrs.length, 4);
+
+    // Duplicate review returns 409 Conflict
+    const repeatReview = await fetch(`${base}/api/admin/requests/${createdReq.request.id}/review`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminAuth.token}`,
+      },
+      body: JSON.stringify({ action: 'approve', approvedCount: 2 }),
+    });
+    assert.equal(repeatReview.status, 409);
+
+    // Client A now sees 2 + 4 = 6 assigned QR codes
+    const listAAfter = (await (
+      await fetch(`${base}/api/client/qr`, {
+        headers: { Authorization: `Bearer ${clientAuth.token}` },
+      })
+    ).json()) as { items: Array<{ id: number }> };
+    assert.equal(listAAfter.items.length, 6);
+
+    // 8. Admin suspends Client A -> existing token is immediately revoked & re-login returns 403
+    const suspendRes = await fetch(`${base}/api/admin/clients/${createdA.client.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminAuth.token}`,
+      },
+      body: JSON.stringify({ status: 'disabled' }),
+    });
+    assert.equal(suspendRes.status, 200);
+
+    const revokedTokenRes = await fetch(`${base}/api/client/qr`, {
+      headers: { Authorization: `Bearer ${clientAuth.token}` },
+    });
+    assert.equal(revokedTokenRes.status, 403);
+
+    const suspendedLoginRes = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'sharma@dental.test', password: 'ClientPassA2026!' }),
+    });
+    assert.equal(suspendedLoginRes.status, 403);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+

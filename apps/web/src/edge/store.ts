@@ -5,6 +5,7 @@ import {
   isValidCode,
   normalizeCode,
   validateDestinationUrl,
+  type ClientAccountSummary,
   type DailySeriesPoint,
   type OverviewResponse,
   type QrAnalyticsSummary,
@@ -12,13 +13,19 @@ import {
   type QrDailyStat,
   type QrDetailResponse,
   type QrLink,
+  type QrRequestRecord,
+  type QrRequestStatus,
   type QrStatus,
 } from '@tapify/core';
 import type {
   BulkCreateQrInput,
+  ClientAccountInternal,
+  CreateClientInput,
   CreateQrInput,
   QrRepository,
+  ReviewQrRequestInput,
   TapifyBackupPayload,
+  UpdateClientInput,
   UpdateQrInput,
 } from './repository';
 
@@ -41,18 +48,36 @@ function cleanOptionalText(value: string | null | undefined, maxLen = 120): stri
   return trimmed.slice(0, maxLen);
 }
 
+interface StoredQrRequest {
+  id: number;
+  client_id: number;
+  requested_count: number;
+  approved_count: number | null;
+  status: QrRequestStatus;
+  client_note: string | null;
+  admin_note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+}
+
 /**
  * Local in-memory implementation of QrRepository mirroring migrations/0001_init.sql
- * (`qr_links`, `qr_daily_stats`, `qr_changes`) for preview and automated tests.
+ * and migrations/0002_client_accounts.sql for preview and automated tests.
  */
 export class TapifyStore implements QrRepository {
   readonly storageEngine = 'memory' as const;
   private nextQrId = 1;
   private nextChangeId = 1;
+  private nextClientId = 1;
+  private nextRequestId = 1;
   private links = new Map<number, QrLink>();
   private codeIndex = new Map<string, number>();
   private dailyStats = new Map<string, QrDailyStat>(); // key: `${qrId}:${day}`
   private changes: QrChange[] = [];
+  private clients = new Map<number, ClientAccountInternal>();
+  private clientEmailIndex = new Map<string, number>();
+  private requests = new Map<number, StoredQrRequest>();
 
   constructor(options: { seed?: boolean } = { seed: true }) {
     if (options.seed !== false) {
@@ -249,28 +274,49 @@ export class TapifyStore implements QrRepository {
     throw new Error('Could not generate a unique code. Try again.');
   }
 
-  async listLinks(filter?: { q?: string; status?: QrStatus | 'all' }): Promise<QrLink[]> {
+  private enrichLink(link: QrLink): QrLink {
+    const ownerId = link.owner_client_id ?? null;
+    const ownerName = ownerId !== null ? (this.clients.get(ownerId)?.name ?? null) : null;
+    return {
+      ...link,
+      owner_client_id: ownerId,
+      owner_client_name: ownerName,
+    };
+  }
+
+  async listLinks(filter?: {
+    q?: string;
+    status?: QrStatus | 'all';
+    ownerClientId?: number | 'unowned';
+  }): Promise<QrLink[]> {
     const query = filter?.q?.trim().toLowerCase() ?? '';
     const status = filter?.status ?? 'all';
+    const ownerFilter = filter?.ownerClientId;
 
     return Array.from(this.links.values())
       .filter((link) => {
         if (status !== 'all' && link.status !== status) return false;
+        if (ownerFilter === 'unowned' && link.owner_client_id != null) return false;
+        if (typeof ownerFilter === 'number' && link.owner_client_id !== ownerFilter) return false;
         if (!query) return true;
+        const ownerName = link.owner_client_id
+          ? (this.clients.get(link.owner_client_id)?.name?.toLowerCase() ?? '')
+          : '';
         return (
           link.code.toLowerCase().includes(query) ||
           (link.serial?.toLowerCase().includes(query) ?? false) ||
           (link.label?.toLowerCase().includes(query) ?? false) ||
-          (link.destination_url?.toLowerCase().includes(query) ?? false)
+          (link.destination_url?.toLowerCase().includes(query) ?? false) ||
+          ownerName.includes(query)
         );
       })
       .sort((a, b) => b.id - a.id)
-      .map((l) => ({ ...l }));
+      .map((l) => this.enrichLink(l));
   }
 
   async getById(id: number): Promise<QrLink | null> {
     const found = this.links.get(id);
-    return found ? { ...found } : null;
+    return found ? this.enrichLink(found) : null;
   }
 
   async getByCode(rawCode: string): Promise<QrLink | null> {
@@ -278,7 +324,7 @@ export class TapifyStore implements QrRepository {
     const id = this.codeIndex.get(code);
     if (id === undefined) return null;
     const found = this.links.get(id);
-    return found ? { ...found } : null;
+    return found ? this.enrichLink(found) : null;
   }
 
   async createQr(input: CreateQrInput, changedBy: string): Promise<QrLink> {
@@ -288,6 +334,14 @@ export class TapifyStore implements QrRepository {
 
     if (serial && this.isSerialTaken(serial)) {
       throw new Error(`Serial "${serial}" is already assigned to another QR code.`);
+    }
+
+    let ownerClientId: number | null = null;
+    if (input.ownerClientId !== undefined && input.ownerClientId !== null) {
+      if (!this.clients.has(input.ownerClientId)) {
+        throw new Error('Selected client account was not found.');
+      }
+      ownerClientId = input.ownerClientId;
     }
 
     let normalizedDestination: string | null = null;
@@ -317,6 +371,7 @@ export class TapifyStore implements QrRepository {
       created_at: now,
       activated_at: status === 'active' ? now : null,
       updated_at: now,
+      owner_client_id: ownerClientId,
     };
 
     this.links.set(id, record);
@@ -333,13 +388,18 @@ export class TapifyStore implements QrRepository {
       });
     }
 
-    return { ...record };
+    return this.enrichLink(record);
   }
 
   async createBulk(input: BulkCreateQrInput): Promise<QrLink[]> {
     const count = Math.floor(input.count);
     if (!Number.isFinite(count) || count < 1 || count > 100) {
       throw new Error('Bulk count must be between 1 and 100.');
+    }
+
+    const ownerClientId = input.ownerClientId ?? null;
+    if (ownerClientId !== null && !this.clients.has(ownerClientId)) {
+      throw new Error('Selected client account was not found.');
     }
 
     const serialPrefix = input.serialPrefix?.trim() ?? '';
@@ -369,6 +429,7 @@ export class TapifyStore implements QrRepository {
             serial,
             label,
             destinationUrl: null,
+            ownerClientId,
           },
           'admin'
         )
@@ -603,8 +664,12 @@ export class TapifyStore implements QrRepository {
     return { total, today, last7Days, last30Days, daily };
   }
 
-  async getOverview(seriesDays = 14): Promise<OverviewResponse> {
-    const all = Array.from(this.links.values());
+  async getOverview(seriesDays = 14, ownerClientId?: number): Promise<OverviewResponse> {
+    const all = Array.from(this.links.values()).filter((l) =>
+      ownerClientId === undefined ? true : l.owner_client_id === ownerClientId
+    );
+    const ownedIds = ownerClientId === undefined ? null : new Set(all.map((l) => l.id));
+
     const counts = {
       total: all.length,
       active: all.filter((l) => l.status === 'active').length,
@@ -624,6 +689,7 @@ export class TapifyStore implements QrRepository {
 
     const byDay = new Map<string, number>();
     for (const stat of this.dailyStats.values()) {
+      if (ownedIds && !ownedIds.has(stat.qr_id)) continue;
       byDay.set(stat.day, (byDay.get(stat.day) ?? 0) + stat.scans);
       if (stat.day === todayKey) today += stat.scans;
       if (stat.day >= cutoff7) last7Days += stat.scans;
@@ -637,6 +703,7 @@ export class TapifyStore implements QrRepository {
     }
 
     const recentChanges = [...this.changes]
+      .filter((ch) => (ownedIds ? ownedIds.has(ch.qr_id) : true))
       .sort((a, b) => b.id - a.id)
       .slice(0, 8)
       .map((ch) => {
@@ -678,5 +745,315 @@ export class TapifyStore implements QrRepository {
           .map((row) => ({ ...row })),
       },
     };
+  }
+
+  private summarizeClient(client: ClientAccountInternal): ClientAccountSummary {
+    let qrCount = 0;
+    let activeQrCount = 0;
+    let unassignedQrCount = 0;
+    let totalScans = 0;
+
+    for (const link of this.links.values()) {
+      if (link.owner_client_id === client.id) {
+        qrCount++;
+        if (link.status === 'active') activeQrCount++;
+        if (link.status === 'unassigned') unassignedQrCount++;
+        totalScans += link.scan_count;
+      }
+    }
+
+    let pendingRequests = 0;
+    for (const req of this.requests.values()) {
+      if (req.client_id === client.id && req.status === 'pending') {
+        pendingRequests++;
+      }
+    }
+
+    return {
+      id: client.id,
+      name: client.name,
+      email: client.email,
+      status: client.status,
+      notes: client.notes,
+      qr_count: qrCount,
+      active_qr_count: activeQrCount,
+      unassigned_qr_count: unassignedQrCount,
+      total_scans: totalScans,
+      pending_requests: pendingRequests,
+      created_at: client.created_at,
+      updated_at: client.updated_at,
+    };
+  }
+
+  private formatRequestRecord(req: StoredQrRequest): QrRequestRecord {
+    const client = this.clients.get(req.client_id);
+    return {
+      ...req,
+      client_name: client?.name ?? 'Unknown client',
+      client_email: client?.email ?? '',
+    };
+  }
+
+  async listClients(): Promise<ClientAccountSummary[]> {
+    return Array.from(this.clients.values())
+      .sort((a, b) => b.id - a.id)
+      .map((c) => this.summarizeClient(c));
+  }
+
+  async getClientById(id: number): Promise<ClientAccountSummary | null> {
+    const client = this.clients.get(id);
+    return client ? this.summarizeClient(client) : null;
+  }
+
+  async getClientAuthByEmail(email: string): Promise<ClientAccountInternal | null> {
+    const normalized = email.trim().toLowerCase();
+    const id = this.clientEmailIndex.get(normalized);
+    if (id === undefined) return null;
+    const client = this.clients.get(id);
+    return client ? { ...client } : null;
+  }
+
+  async createClient(input: CreateClientInput): Promise<ClientAccountSummary> {
+    const name = cleanOptionalText(input.name, 120);
+    if (!name) {
+      throw new Error('Enter a client or business name.');
+    }
+    const email = input.email.trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new Error('Enter a valid client email address.');
+    }
+    if (this.clientEmailIndex.has(email)) {
+      throw new Error(`A client account with email "${email}" already exists.`);
+    }
+    if (!input.passwordHash || !input.passwordHash.startsWith('pbkdf2$')) {
+      throw new Error('Valid password hash is required.');
+    }
+
+    const now = new Date().toISOString();
+    const id = this.nextClientId++;
+    const record: ClientAccountInternal = {
+      id,
+      name,
+      email,
+      password_hash: input.passwordHash,
+      status: 'active',
+      notes: cleanOptionalText(input.notes, 400),
+      created_at: now,
+      updated_at: now,
+    };
+    this.clients.set(id, record);
+    this.clientEmailIndex.set(email, id);
+    return this.summarizeClient(record);
+  }
+
+  async updateClient(id: number, patch: UpdateClientInput): Promise<ClientAccountSummary> {
+    const existing = this.clients.get(id);
+    if (!existing) {
+      throw new Error('Client account not found.');
+    }
+
+    let nextName = existing.name;
+    if (patch.name !== undefined) {
+      const cleaned = cleanOptionalText(patch.name, 120);
+      if (!cleaned) throw new Error('Client name cannot be empty.');
+      nextName = cleaned;
+    }
+
+    let nextEmail = existing.email;
+    if (patch.email !== undefined) {
+      const normalized = patch.email.trim().toLowerCase();
+      if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+        throw new Error('Enter a valid client email address.');
+      }
+      const takenBy = this.clientEmailIndex.get(normalized);
+      if (takenBy !== undefined && takenBy !== id) {
+        throw new Error(`Another client already uses "${normalized}".`);
+      }
+      nextEmail = normalized;
+    }
+
+    const nextStatus = patch.status ?? existing.status;
+    if (nextStatus !== 'active' && nextStatus !== 'disabled') {
+      throw new Error('Client status must be active or disabled.');
+    }
+
+    const nextNotes =
+      patch.notes !== undefined ? cleanOptionalText(patch.notes, 400) : existing.notes;
+    const nextHash = patch.passwordHash ?? existing.password_hash;
+
+    const updated: ClientAccountInternal = {
+      ...existing,
+      name: nextName,
+      email: nextEmail,
+      password_hash: nextHash,
+      status: nextStatus,
+      notes: nextNotes,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (nextEmail !== existing.email) {
+      this.clientEmailIndex.delete(existing.email);
+      this.clientEmailIndex.set(nextEmail, id);
+    }
+    this.clients.set(id, updated);
+    return this.summarizeClient(updated);
+  }
+
+  async assignQrsToClient(clientId: number | null, qrIds: number[]): Promise<QrLink[]> {
+    if (clientId !== null && !this.clients.has(clientId)) {
+      throw new Error('Client account not found.');
+    }
+    const uniqueIds = Array.from(new Set(qrIds.filter((n) => Number.isInteger(n) && n > 0)));
+    const now = new Date().toISOString();
+    const updated: QrLink[] = [];
+
+    for (const id of uniqueIds) {
+      const existing = this.links.get(id);
+      if (!existing) continue;
+      const next: QrLink = {
+        ...existing,
+        owner_client_id: clientId,
+        updated_at: now,
+      };
+      this.links.set(id, next);
+      updated.push(this.enrichLink(next));
+    }
+
+    return updated;
+  }
+
+  async listQrRequests(filter?: {
+    clientId?: number;
+    status?: QrRequestStatus | 'all';
+  }): Promise<QrRequestRecord[]> {
+    const status = filter?.status ?? 'all';
+    const clientId = filter?.clientId;
+    return Array.from(this.requests.values())
+      .filter((req) => {
+        if (clientId !== undefined && req.client_id !== clientId) return false;
+        if (status !== 'all' && req.status !== status) return false;
+        return true;
+      })
+      .sort((a, b) => b.id - a.id)
+      .map((req) => this.formatRequestRecord(req));
+  }
+
+  async createQrRequest(
+    clientId: number,
+    requestedCount: number,
+    clientNote?: string | null
+  ): Promise<QrRequestRecord> {
+    const client = this.clients.get(clientId);
+    if (!client) {
+      throw new Error('Client account not found.');
+    }
+    if (client.status !== 'active') {
+      throw new Error('Suspended accounts cannot submit new QR requests.');
+    }
+    const count = Math.floor(requestedCount);
+    if (!Number.isInteger(count) || count < 1 || count > 500) {
+      throw new Error('Requested QR count must be a whole number between 1 and 500.');
+    }
+
+    const id = this.nextRequestId++;
+    const record: StoredQrRequest = {
+      id,
+      client_id: clientId,
+      requested_count: count,
+      approved_count: null,
+      status: 'pending',
+      client_note: cleanOptionalText(clientNote, 500),
+      admin_note: null,
+      created_at: new Date().toISOString(),
+      reviewed_at: null,
+      reviewed_by: null,
+    };
+    this.requests.set(id, record);
+    return this.formatRequestRecord(record);
+  }
+
+  async reviewQrRequest(
+    requestId: number,
+    decision: ReviewQrRequestInput,
+    reviewedBy: string
+  ): Promise<{ request: QrRequestRecord; assignedQrs: QrLink[] }> {
+    const existing = this.requests.get(requestId);
+    if (!existing) {
+      throw new Error('QR request not found.');
+    }
+    if (existing.status !== 'pending') {
+      throw new Error('This QR request has already been reviewed.');
+    }
+
+    const client = this.clients.get(existing.client_id);
+    if (!client) {
+      throw new Error('Client account no longer exists.');
+    }
+
+    const now = new Date().toISOString();
+    const adminNote = cleanOptionalText(decision.adminNote, 500);
+
+    if (decision.action === 'reject') {
+      const updated: StoredQrRequest = {
+        ...existing,
+        status: 'rejected',
+        approved_count: 0,
+        admin_note: adminNote,
+        reviewed_at: now,
+        reviewed_by: reviewedBy,
+      };
+      this.requests.set(requestId, updated);
+      return { request: this.formatRequestRecord(updated), assignedQrs: [] };
+    }
+
+    const approvedCount = Math.floor(decision.approvedCount ?? existing.requested_count);
+    if (!Number.isInteger(approvedCount) || approvedCount < 1 || approvedCount > 500) {
+      throw new Error('Approved QR count must be a whole number between 1 and 500.');
+    }
+
+    const mode = decision.fulfillMode ?? 'generate';
+    let assignedQrs: QrLink[] = [];
+
+    if (mode === 'existing') {
+      const available = Array.from(this.links.values())
+        .filter((l) => l.owner_client_id == null && l.status === 'unassigned')
+        .sort((a, b) => a.id - b.id);
+      if (available.length < approvedCount) {
+        throw new Error(
+          `Only ${available.length} unowned unassigned QR code${available.length === 1 ? '' : 's'} available in inventory. Switch to Generate New or lower the approved quantity.`
+        );
+      }
+      const chosenIds = available.slice(0, approvedCount).map((l) => l.id);
+      assignedQrs = await this.assignQrsToClient(client.id, chosenIds);
+    } else {
+      const labelPrefix = decision.labelPrefix?.trim() || client.name;
+      const serialPrefix = decision.serialPrefix?.trim() || undefined;
+      let remaining = approvedCount;
+      let seqOffset = 1;
+      while (remaining > 0) {
+        const chunk = Math.min(100, remaining);
+        const batch = await this.createBulk({
+          count: chunk,
+          serialPrefix,
+          startSequence: seqOffset,
+          labelPrefix,
+          ownerClientId: client.id,
+        });
+        assignedQrs.push(...batch);
+        remaining -= chunk;
+        seqOffset += chunk;
+      }
+    }
+
+    const updated: StoredQrRequest = {
+      ...existing,
+      status: 'approved',
+      approved_count: approvedCount,
+      admin_note: adminNote,
+      reviewed_at: now,
+      reviewed_by: reviewedBy,
+    };
+    this.requests.set(requestId, updated);
+    return { request: this.formatRequestRecord(updated), assignedQrs };
   }
 }

@@ -18,9 +18,17 @@ import {
 import type { QrRepository } from './repository';
 import type { AdminAuthManager, SessionPayload } from './auth';
 import { executeBatchQrAction } from './batch';
+import {
+  assignClientQrsAction,
+  authenticateUnifiedLogin,
+  createClientAccountWithOptionalBatch,
+  reviewQrRequestAction,
+  updateClientAccount,
+} from './client-ops';
 
 interface AuthenticatedRequest extends Request {
   adminSession?: SessionPayload;
+  clientSession?: SessionPayload & { clientId: number };
   rawToken?: string;
 }
 
@@ -79,7 +87,36 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
       res.status(401).json({ error: 'Admin sign-in required.' });
       return;
     }
+    if (session.role !== 'admin') {
+      res.status(403).json({ error: 'Main administrator access required.' });
+      return;
+    }
     req.adminSession = session;
+    req.rawToken = token ?? undefined;
+    next();
+  };
+
+  const requireClient = async (
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    const token = extractBearerToken(req);
+    const session = await auth.verifyToken(token);
+    if (!session) {
+      res.status(401).json({ error: 'Sign-in required.' });
+      return;
+    }
+    if (session.role !== 'client' || typeof session.clientId !== 'number') {
+      res.status(403).json({ error: 'Client portal account required.' });
+      return;
+    }
+    const client = await store.getClientById(session.clientId);
+    if (!client || client.status !== 'active') {
+      res.status(403).json({ error: 'This client account is currently suspended.' });
+      return;
+    }
+    req.clientSession = { ...session, clientId: session.clientId };
     req.rawToken = token ?? undefined;
     next();
   };
@@ -138,10 +175,20 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
     res.set(NO_STORE_HEADERS);
     const token = extractBearerToken(req);
     const session = await auth.verifyToken(token);
+    let activeSession = session;
+    if (activeSession?.role === 'client' && typeof activeSession.clientId === 'number') {
+      const client = await store.getClientById(activeSession.clientId);
+      if (!client || client.status !== 'active') {
+        activeSession = null;
+      }
+    }
     res.json({
       configured: auth.isConfigured(),
-      authenticated: Boolean(session),
-      adminEmail: session?.sub ?? null,
+      authenticated: Boolean(activeSession),
+      role: activeSession?.role ?? null,
+      adminEmail: activeSession?.sub ?? null,
+      clientId: activeSession?.role === 'client' ? (activeSession.clientId ?? null) : null,
+      clientName: activeSession?.role === 'client' ? (activeSession.clientName ?? null) : null,
     });
   });
 
@@ -170,7 +217,10 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
       auth.clearRateLimit(clientIp);
       res.status(201).json({
         authenticated: true,
+        role: 'admin',
         adminEmail: result.email,
+        clientId: null,
+        clientName: null,
         token: result.token,
       });
     } catch (err) {
@@ -198,18 +248,39 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
 
     const email = typeof req.body?.email === 'string' ? req.body.email : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const result = await auth.verifyLogin(email, password);
+    const result = await authenticateUnifiedLogin(store, auth, email, password);
 
-    if (!result.ok || !result.token || !result.email) {
+    if (!result.ok) {
       auth.recordFailedAttempt(clientIp);
+      if (result.suspended) {
+        res.status(403).json({
+          error: 'This client account has been suspended. Contact your administrator.',
+        });
+        return;
+      }
       res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
 
     auth.clearRateLimit(clientIp);
+    if (result.role === 'client') {
+      res.json({
+        authenticated: true,
+        role: 'client',
+        adminEmail: result.email,
+        clientId: result.clientId,
+        clientName: result.clientName,
+        token: result.token,
+      });
+      return;
+    }
+
     res.json({
       authenticated: true,
+      role: 'admin',
       adminEmail: result.email,
+      clientId: null,
+      clientName: null,
       token: result.token,
     });
   });
@@ -631,6 +702,296 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
       res.send(png);
     }
   );
+
+  // =========================================================================
+  // 5. ADMIN CLIENT MANAGEMENT & QR ALLOCATION REQUESTS
+  // =========================================================================
+  router.get('/api/admin/clients', requireAdmin, async (_req: AuthenticatedRequest, res: Response) => {
+    res.set(NO_STORE_HEADERS);
+    const [clients, pendingRequests] = await Promise.all([
+      store.listClients(),
+      store.listQrRequests({ status: 'pending' }),
+    ]);
+    res.json({
+      clients,
+      pendingRequestCount: pendingRequests.length,
+    });
+  });
+
+  router.post('/api/admin/clients', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    res.set(NO_STORE_HEADERS);
+    try {
+      const result = await createClientAccountWithOptionalBatch(
+        store,
+        (req.body ?? {}) as Record<string, unknown>
+      );
+      res.status(201).json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Could not create client.' });
+    }
+  });
+
+  router.patch('/api/admin/clients/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    res.set(NO_STORE_HEADERS);
+    const id = parsePositiveId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid client ID.' });
+      return;
+    }
+    try {
+      const client = await updateClientAccount(
+        store,
+        id,
+        (req.body ?? {}) as Record<string, unknown>
+      );
+      res.json({ client });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not update client.';
+      res.status(msg.includes('not found') ? 404 : 400).json({ error: msg });
+    }
+  });
+
+  router.post(
+    '/api/admin/clients/:id/assign-qrs',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      res.set(NO_STORE_HEADERS);
+      const id = parsePositiveId(req.params.id);
+      if (!id) {
+        res.status(400).json({ error: 'Invalid client ID.' });
+        return;
+      }
+      try {
+        const result = await assignClientQrsAction(
+          store,
+          id,
+          (req.body ?? {}) as Record<string, unknown>
+        );
+        res.json({ ...result, publicBaseUrl: resolvePublicBaseUrl(req) });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Could not assign QR codes.';
+        res.status(msg.includes('not found') ? 404 : 400).json({ error: msg });
+      }
+    }
+  );
+
+  router.post(
+    '/api/admin/clients/:id/unassign-qrs',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      res.set(NO_STORE_HEADERS);
+      const id = parsePositiveId(req.params.id);
+      if (!id) {
+        res.status(400).json({ error: 'Invalid client ID.' });
+        return;
+      }
+      const rawIds = Array.isArray(req.body?.qrIds) ? req.body.qrIds : [];
+      const qrIds = rawIds.map((v: unknown) => Number(v)).filter((n: number) => Number.isInteger(n) && n > 0);
+      if (qrIds.length === 0) {
+        res.status(400).json({ error: 'Select at least one QR code to unassign.' });
+        return;
+      }
+      const owned = await store.listLinks({ ownerClientId: id });
+      const ownedSet = new Set(owned.map((q) => q.id));
+      const allowedIds = qrIds.filter((qId: number) => ownedSet.has(qId));
+      const updated = await store.assignQrsToClient(null, allowedIds);
+      const client = await store.getClientById(id);
+      res.json({ client, unassignedQrs: updated });
+    }
+  );
+
+  router.get('/api/admin/requests', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    res.set(NO_STORE_HEADERS);
+    const rawStatus = typeof req.query.status === 'string' ? req.query.status : 'all';
+    const status =
+      rawStatus === 'pending' || rawStatus === 'approved' || rawStatus === 'rejected'
+        ? rawStatus
+        : 'all';
+    const requests = await store.listQrRequests({ status });
+    res.json({ requests });
+  });
+
+  router.post(
+    '/api/admin/requests/:id/review',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      res.set(NO_STORE_HEADERS);
+      const id = parsePositiveId(req.params.id);
+      if (!id) {
+        res.status(400).json({ error: 'Invalid request ID.' });
+        return;
+      }
+      try {
+        const result = await reviewQrRequestAction(
+          store,
+          id,
+          (req.body ?? {}) as Record<string, unknown>,
+          req.adminSession?.sub ?? 'admin'
+        );
+        res.json({ ...result, publicBaseUrl: resolvePublicBaseUrl(req) });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Could not review request.';
+        const status = msg.includes('not found') ? 404 : msg.includes('already been reviewed') ? 409 : 400;
+        res.status(status).json({ error: msg });
+      }
+    }
+  );
+
+  // =========================================================================
+  // 6. CLIENT PORTAL API ROUTES (STRICTLY TENANT-ISOLATED TO session.clientId)
+  // =========================================================================
+  router.get('/api/client/overview', requireClient, async (req: AuthenticatedRequest, res: Response) => {
+    res.set(NO_STORE_HEADERS);
+    const clientId = req.clientSession!.clientId;
+    const [overview, client, requests] = await Promise.all([
+      store.getOverview(14, clientId),
+      store.getClientById(clientId),
+      store.listQrRequests({ clientId }),
+    ]);
+    res.json({
+      ...overview,
+      client,
+      pendingRequests: requests.filter((r) => r.status === 'pending').length,
+      publicBaseUrl: resolvePublicBaseUrl(req),
+    });
+  });
+
+  router.get('/api/client/qr', requireClient, async (req: AuthenticatedRequest, res: Response) => {
+    res.set(NO_STORE_HEADERS);
+    const clientId = req.clientSession!.clientId;
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    const rawStatus = typeof req.query.status === 'string' ? req.query.status : 'all';
+    const status = rawStatus === 'all' ? 'all' : (parseStatusParam(rawStatus) ?? 'all');
+    const items = await store.listLinks({ q, status, ownerClientId: clientId });
+    res.json({ items, publicBaseUrl: resolvePublicBaseUrl(req) });
+  });
+
+  router.get('/api/client/qr/:id', requireClient, async (req: AuthenticatedRequest, res: Response) => {
+    res.set(NO_STORE_HEADERS);
+    const id = parsePositiveId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid QR ID.' });
+      return;
+    }
+    const detail = await store.getDetail(id, 14);
+    if (!detail || detail.qr.owner_client_id !== req.clientSession!.clientId) {
+      res.status(404).json({ error: 'QR code not found.' });
+      return;
+    }
+    res.json({ ...detail, publicBaseUrl: resolvePublicBaseUrl(req) });
+  });
+
+  router.patch('/api/client/qr/:id', requireClient, async (req: AuthenticatedRequest, res: Response) => {
+    res.set(NO_STORE_HEADERS);
+    const id = parsePositiveId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid QR ID.' });
+      return;
+    }
+    const existing = await store.getById(id);
+    if (!existing || existing.owner_client_id !== req.clientSession!.clientId) {
+      res.status(404).json({ error: 'QR code not found.' });
+      return;
+    }
+    try {
+      // Clients can update label and destinationUrl ONLY (serial and ownership stay admin-controlled)
+      await store.updateQr(
+        id,
+        {
+          label: req.body?.label !== undefined ? String(req.body.label ?? '') : undefined,
+          destinationUrl:
+            req.body?.destinationUrl !== undefined ? String(req.body.destinationUrl ?? '') : undefined,
+        },
+        req.clientSession!.sub
+      );
+      const detail = await store.getDetail(id, 14);
+      res.json({ ...detail, publicBaseUrl: resolvePublicBaseUrl(req) });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Update failed.' });
+    }
+  });
+
+  router.post(
+    '/api/client/qr/:id/status',
+    requireClient,
+    async (req: AuthenticatedRequest, res: Response) => {
+      res.set(NO_STORE_HEADERS);
+      const id = parsePositiveId(req.params.id);
+      if (!id) {
+        res.status(400).json({ error: 'Invalid QR ID.' });
+        return;
+      }
+      const existing = await store.getById(id);
+      if (!existing || existing.owner_client_id !== req.clientSession!.clientId) {
+        res.status(404).json({ error: 'QR code not found.' });
+        return;
+      }
+      const target = parseStatusParam(req.body?.status);
+      if (target !== 'active' && target !== 'disabled') {
+        res.status(400).json({ error: 'Clients can set card status to active or disabled.' });
+        return;
+      }
+      try {
+        await store.updateStatus(id, target, req.clientSession!.sub);
+        const detail = await store.getDetail(id, 14);
+        res.json({ ...detail, publicBaseUrl: resolvePublicBaseUrl(req) });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Status update failed.' });
+      }
+    }
+  );
+
+  router.get('/api/client/qr/:id/svg', requireClient, async (req: AuthenticatedRequest, res: Response) => {
+    res.set(NO_STORE_HEADERS);
+    const id = parsePositiveId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid QR ID.' });
+      return;
+    }
+    const record = await store.getById(id);
+    if (!record || record.owner_client_id !== req.clientSession!.clientId) {
+      res.status(404).json({ error: 'QR code not found.' });
+      return;
+    }
+    const ecLevel: QrErrorCorrection = req.query.ec === 'H' ? 'H' : 'Q';
+    const caption = req.query.caption !== '0';
+    const redirectUrl = buildRedirectUrl(resolvePublicBaseUrl(req), record.code);
+    const svg = await generateQrSvg(redirectUrl, {
+      errorCorrectionLevel: ecLevel,
+      margin: 4,
+      captionCode: caption ? record.code : undefined,
+      captionSerial: caption ? record.serial : undefined,
+    });
+    const filename = `${record.serial ? `${record.serial}_` : ''}${record.code}.svg`.replace(
+      /[^A-Za-z0-9._-]/g,
+      '-'
+    );
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(svg);
+  });
+
+  router.get('/api/client/requests', requireClient, async (req: AuthenticatedRequest, res: Response) => {
+    res.set(NO_STORE_HEADERS);
+    const requests = await store.listQrRequests({ clientId: req.clientSession!.clientId });
+    res.json({ requests });
+  });
+
+  router.post('/api/client/requests', requireClient, async (req: AuthenticatedRequest, res: Response) => {
+    res.set(NO_STORE_HEADERS);
+    const requestedCount = Math.floor(Number(req.body?.requestedCount));
+    const clientNote = typeof req.body?.note === 'string' ? req.body.note : null;
+    try {
+      const request = await store.createQrRequest(
+        req.clientSession!.clientId,
+        requestedCount,
+        clientNote
+      );
+      res.status(201).json({ request });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Could not submit request.' });
+    }
+  });
 
   router.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API endpoint not found.' });

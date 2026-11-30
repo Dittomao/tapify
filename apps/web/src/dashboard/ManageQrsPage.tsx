@@ -14,6 +14,7 @@ import {
   Search,
   SlidersHorizontal,
   Tag,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -23,6 +24,7 @@ import {
   extractDestinationHost,
   filterAndSortQrs,
   validateDestinationUrl,
+  type ClientAccountSummary,
   type QrLink,
   type QrSortKey,
   type QrStatus,
@@ -57,6 +59,7 @@ const SORT_OPTIONS: Array<{ value: QrSortKey; label: string }> = [
 
 export function ManageQrsPage() {
   const [links, setLinks] = useState<QrLink[]>([]);
+  const [clientAccounts, setClientAccounts] = useState<ClientAccountSummary[]>([]);
   const [publicBaseUrl, setPublicBaseUrl] = useState(window.location.origin);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +68,7 @@ export function ManageQrsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<QrStatus | 'all'>('all');
   const [clientFilter, setClientFilter] = useState('all');
+  const [ownerFilter, setOwnerFilter] = useState('all');
   const [domainFilter, setDomainFilter] = useState('all');
   const [batchFilter, setBatchFilter] = useState('all');
   const [sortBy, setSortBy] = useState<QrSortKey>('created_desc');
@@ -76,7 +80,10 @@ export function ManageQrsPage() {
   const [inspectingId, setInspectingId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
 
-  const [batchModal, setBatchModal] = useState<'assign' | 'disable' | 'print' | null>(null);
+  const [batchModal, setBatchModal] = useState<
+    'assign' | 'assign_client' | 'disable' | 'print' | null
+  >(null);
+  const [batchClientId, setBatchClientId] = useState<string>('');
   const [batchLabel, setBatchLabel] = useState('');
   const [batchAppendSerial, setBatchAppendSerial] = useState(true);
   const [batchDestUrl, setBatchDestUrl] = useState('');
@@ -94,8 +101,9 @@ export function ManageQrsPage() {
   const loadLinks = useCallback(async () => {
     setError(null);
     try {
-      const res = await api.listQrs();
+      const [res, clientsRes] = await Promise.all([api.listQrs(), api.listClients()]);
       setLinks(res.items);
+      setClientAccounts(clientsRes.clients);
       setPublicBaseUrl(res.publicBaseUrl || window.location.origin);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load QR codes.');
@@ -122,23 +130,27 @@ export function ManageQrsPage() {
 
   const facets = useMemo(() => collectCatalogFacets(links), [links]);
 
-  const filteredLinks = useMemo(
-    () =>
-      filterAndSortQrs(links, {
-        q: search,
-        status: statusFilter,
-        client: clientFilter,
-        domain: domainFilter,
-        batch: batchFilter,
-        sortBy,
-      }),
-    [links, search, statusFilter, clientFilter, domainFilter, batchFilter, sortBy]
-  );
+  const filteredLinks = useMemo(() => {
+    const base = filterAndSortQrs(links, {
+      q: search,
+      status: statusFilter,
+      client: clientFilter,
+      domain: domainFilter,
+      batch: batchFilter,
+      sortBy,
+    });
+    if (ownerFilter === 'all') return base;
+    if (ownerFilter === 'unowned') {
+      return base.filter((item) => item.owner_client_id === null || item.owner_client_id === undefined);
+    }
+    const targetOwnerId = Number(ownerFilter);
+    return base.filter((item) => item.owner_client_id === targetOwnerId);
+  }, [links, search, statusFilter, clientFilter, ownerFilter, domainFilter, batchFilter, sortBy]);
 
   // Reset pagination whenever filter criteria change
   useEffect(() => {
     setPage(1);
-  }, [search, statusFilter, clientFilter, domainFilter, batchFilter, sortBy]);
+  }, [search, statusFilter, clientFilter, ownerFilter, domainFilter, batchFilter, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filteredLinks.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -151,6 +163,7 @@ export function ManageQrsPage() {
     search.trim() !== '' ||
     statusFilter !== 'all' ||
     clientFilter !== 'all' ||
+    ownerFilter !== 'all' ||
     domainFilter !== 'all' ||
     batchFilter !== 'all';
 
@@ -158,6 +171,7 @@ export function ManageQrsPage() {
     setSearch('');
     setStatusFilter('all');
     setClientFilter('all');
+    setOwnerFilter('all');
     setDomainFilter('all');
     setBatchFilter('all');
     setSortBy('created_desc');
@@ -225,8 +239,13 @@ export function ManageQrsPage() {
   };
 
   const runBatchAction = async (
-    action: 'disable' | 'enable' | 'assign',
-    payload?: { destinationUrl?: string; label?: string; appendSerialToLabel?: boolean }
+    action: 'disable' | 'enable' | 'assign' | 'assign_client',
+    payload?: {
+      destinationUrl?: string;
+      label?: string;
+      appendSerialToLabel?: boolean;
+      clientId?: number | null;
+    }
   ) => {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
@@ -257,6 +276,16 @@ export function ManageQrsPage() {
           res.skippedIds.length > 0
             ? `Re-enabled ${countText} (${res.skippedIds.length} unassigned ${res.skippedIds.length === 1 ? 'card' : 'cards'} skipped — assign a link first).`
             : `Re-enabled ${countText}.`
+        );
+      } else if (action === 'assign_client') {
+        const targetClient =
+          payload?.clientId !== null && payload?.clientId !== undefined
+            ? clientAccounts.find((c) => c.id === payload.clientId)
+            : null;
+        setFeedbackNotice(
+          targetClient
+            ? `Assigned ${countText} to client portal "${targetClient.name}".`
+            : `Reclaimed ${countText} back to Admin inventory.`
         );
       } else {
         setFeedbackNotice(`Updated ${countText}.`);
@@ -341,6 +370,7 @@ export function ManageQrsPage() {
   const selectedCount = selectedIds.size;
   const activeFacetCount =
     (clientFilter !== 'all' ? 1 : 0) +
+    (ownerFilter !== 'all' ? 1 : 0) +
     (domainFilter !== 'all' ? 1 : 0) +
     (batchFilter !== 'all' ? 1 : 0);
 
@@ -520,6 +550,23 @@ export function ManageQrsPage() {
               mobileFiltersOpen ? 'grid' : 'hidden'
             } md:grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:flex lg:flex-wrap items-center gap-2 w-full lg:w-auto`}
           >
+            {clientAccounts.length > 0 && (
+              <select
+                aria-label="Filter by client account"
+                value={ownerFilter}
+                onChange={(e) => setOwnerFilter(e.target.value)}
+                className="w-full lg:w-auto lg:max-w-[190px] px-2.5 min-h-[42px] sm:min-h-[34px] py-1.5 text-base sm:text-xs bg-white border border-slate-300 rounded-md text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 cursor-pointer"
+              >
+                <option value="all">All portal owners</option>
+                <option value="unowned">Admin only (unowned)</option>
+                {clientAccounts.map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.name} ({c.qr_count})
+                  </option>
+                ))}
+              </select>
+            )}
+
             <select
               aria-label="Filter by customer"
               value={clientFilter}
@@ -620,6 +667,19 @@ export function ManageQrsPage() {
             >
               <Tag className="w-3.5 h-3.5" />
               Assign Customer / Link
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setBatchError(null);
+                setBatchClientId(clientAccounts[0] ? String(clientAccounts[0].id) : '__unowned__');
+                setBatchModal('assign_client');
+              }}
+              disabled={batchSubmitting}
+              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[32px] text-xs font-medium bg-slate-800 text-slate-100 border border-slate-700 rounded-md hover:bg-slate-700 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Users className="w-3.5 h-3.5" />
+              Assign to Client
             </button>
             <button
               type="button"
@@ -781,8 +841,12 @@ export function ManageQrsPage() {
                           <p className="text-sm font-medium text-slate-900 truncate">
                             {item.label ?? 'Untitled card'}
                           </p>
-                          {clientName && clientName !== item.label && (
-                            <p className="text-xs text-slate-500 truncate">{clientName}</p>
+                          {(item.owner_client_name || (clientName && clientName !== item.label)) && (
+                            <p className="text-xs text-slate-500 truncate">
+                              {item.owner_client_name
+                                ? `Portal: ${item.owner_client_name}`
+                                : clientName}
+                            </p>
                           )}
 
                           {item.destination_url ? (
@@ -946,9 +1010,11 @@ export function ManageQrsPage() {
                           <div className="text-slate-900 font-medium truncate text-sm" title={item.label ?? ''}>
                             {item.label ?? 'Untitled card'}
                           </div>
-                          {clientName && (
+                          {(item.owner_client_name || clientName) && (
                             <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                              {clientName}
+                              {item.owner_client_name
+                                ? `Portal: ${item.owner_client_name}`
+                                : clientName}
                             </div>
                           )}
                         </td>
@@ -1296,6 +1362,104 @@ export function ManageQrsPage() {
                   ? `Rendering ${printProgress.done}/${printProgress.total}…`
                   : `Download ${selectedCount} Print Cards ZIP`}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Batch Assign to Client Account Modal */}
+      {batchModal === 'assign_client' && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Assign selected QR codes to a client portal"
+        >
+          <div
+            className="fixed inset-0 bg-slate-900/40"
+            onClick={() => !batchSubmitting && setBatchModal(null)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full sm:max-w-md max-h-[90dvh] overflow-y-auto bg-white border-t sm:border border-slate-200 rounded-t-2xl sm:rounded-lg p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 space-y-4 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Assign to Client Portal ({selectedCount} selected)
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Transfer these QR cards to a client account so the buyer can manage their destinations from their own dashboard.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBatchModal(null)}
+                aria-label="Close modal"
+                className="min-h-[40px] min-w-[40px] -mr-2 -mt-1 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {clientAccounts.length === 0 ? (
+              <div className="bg-slate-50 border border-slate-200 rounded-md p-4 text-xs text-slate-600 space-y-2">
+                <p>No client accounts exist yet.</p>
+                <Link
+                  to="/admin/clients"
+                  className="inline-flex items-center gap-1.5 text-blue-700 font-medium hover:underline"
+                >
+                  Create a client account in Clients &rarr;
+                </Link>
+              </div>
+            ) : (
+              <div>
+                <label htmlFor="batch-client-select" className="block text-xs font-medium text-slate-700 mb-1">
+                  Target client account
+                </label>
+                <select
+                  id="batch-client-select"
+                  value={batchClientId}
+                  onChange={(e) => setBatchClientId(e.target.value)}
+                  className="w-full px-3 min-h-[42px] sm:min-h-[38px] text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                >
+                  {clientAccounts.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.name} ({c.email})
+                    </option>
+                  ))}
+                  <option value="__unowned__">Unassign — Reclaim to Admin inventory</option>
+                </select>
+              </div>
+            )}
+
+            {batchError && (
+              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2" role="alert">
+                {batchError}
+              </p>
+            )}
+
+            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setBatchModal(null)}
+                disabled={batchSubmitting}
+                className="w-full sm:w-auto px-3.5 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              {clientAccounts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void runBatchAction('assign_client', {
+                      clientId: batchClientId === '__unowned__' ? null : Number(batchClientId),
+                    })
+                  }
+                  disabled={batchSubmitting}
+                  className="w-full sm:w-auto px-4 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                >
+                  {batchSubmitting ? 'Updating…' : `Apply to ${selectedCount} QR Codes`}
+                </button>
+              )}
             </div>
           </div>
         </div>

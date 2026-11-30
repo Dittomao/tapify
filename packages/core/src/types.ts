@@ -1,5 +1,8 @@
 export type QrStatus = 'unassigned' | 'active' | 'disabled';
 export type RedirectMode = 'direct' | 'landing';
+export type UserRole = 'admin' | 'client';
+export type ClientStatus = 'active' | 'disabled';
+export type QrRequestStatus = 'pending' | 'approved' | 'rejected';
 
 export interface QrLink {
   id: number;
@@ -14,6 +17,38 @@ export interface QrLink {
   created_at: string;
   activated_at: string | null;
   updated_at: string;
+  owner_client_id?: number | null;
+  owner_client_name?: string | null;
+}
+
+export interface ClientAccountSummary {
+  id: number;
+  name: string;
+  email: string;
+  status: ClientStatus;
+  notes: string | null;
+  qr_count: number;
+  active_qr_count: number;
+  unassigned_qr_count: number;
+  total_scans: number;
+  pending_requests: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QrRequestRecord {
+  id: number;
+  client_id: number;
+  client_name: string;
+  client_email: string;
+  requested_count: number;
+  approved_count: number | null;
+  status: QrRequestStatus;
+  client_note: string | null;
+  admin_note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
 }
 
 export interface QrDailyStat {

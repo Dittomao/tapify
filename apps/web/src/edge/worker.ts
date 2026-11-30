@@ -10,6 +10,13 @@ import {
 import { generateQrSvg, type QrErrorCorrection } from '@tapify/qr';
 import { AdminAuthManager, type AuthEnv } from './auth';
 import { executeBatchQrAction } from './batch';
+import {
+  assignClientQrsAction,
+  authenticateUnifiedLogin,
+  createClientAccountWithOptionalBatch,
+  reviewQrRequestAction,
+  updateClientAccount,
+} from './client-ops';
 import { D1QrRepository, type D1DatabaseLike } from './d1-repository';
 import type { QrRepository } from './repository';
 
@@ -167,11 +174,20 @@ export function createWorkerHandler(
 
       // 3. Auth API
       if (method === 'GET' && pathname === '/api/auth/status') {
-        const session = await auth.verifyToken(extractBearerToken(request));
+        let session = await auth.verifyToken(extractBearerToken(request));
+        if (session?.role === 'client' && typeof session.clientId === 'number') {
+          const client = await repo.getClientById(session.clientId);
+          if (!client || client.status !== 'active') {
+            session = null;
+          }
+        }
         return jsonResponse({
           configured: auth.isConfigured(),
           authenticated: Boolean(session),
+          role: session?.role ?? null,
           adminEmail: session?.sub ?? null,
+          clientId: session?.role === 'client' ? (session.clientId ?? null) : null,
+          clientName: session?.role === 'client' ? (session.clientName ?? null) : null,
         });
       }
 
@@ -195,7 +211,17 @@ export function createWorkerHandler(
             typeof body.password === 'string' ? body.password : ''
           );
           auth.clearRateLimit(clientIp);
-          return jsonResponse({ authenticated: true, adminEmail: res.email, token: res.token }, 201);
+          return jsonResponse(
+            {
+              authenticated: true,
+              role: 'admin',
+              adminEmail: res.email,
+              clientId: null,
+              clientName: null,
+              token: res.token,
+            },
+            201
+          );
         } catch (err) {
           auth.recordFailedAttempt(clientIp);
           return jsonResponse({ error: err instanceof Error ? err.message : 'Setup failed.' }, 400);
@@ -216,16 +242,41 @@ export function createWorkerHandler(
           return jsonResponse({ error: 'Admin account has not been set up yet.' }, 409);
         }
         const body = await readJsonBody(request);
-        const result = await auth.verifyLogin(
+        const result = await authenticateUnifiedLogin(
+          repo,
+          auth,
           typeof body.email === 'string' ? body.email : '',
           typeof body.password === 'string' ? body.password : ''
         );
-        if (!result.ok || !result.token || !result.email) {
+        if (!result.ok) {
           auth.recordFailedAttempt(clientIp);
+          if (result.suspended) {
+            return jsonResponse(
+              { error: 'This client account has been suspended. Contact your administrator.' },
+              403
+            );
+          }
           return jsonResponse({ error: 'Invalid email or password.' }, 401);
         }
         auth.clearRateLimit(clientIp);
-        return jsonResponse({ authenticated: true, adminEmail: result.email, token: result.token });
+        if (result.role === 'client') {
+          return jsonResponse({
+            authenticated: true,
+            role: 'client',
+            adminEmail: result.email,
+            clientId: result.clientId,
+            clientName: result.clientName,
+            token: result.token,
+          });
+        }
+        return jsonResponse({
+          authenticated: true,
+          role: 'admin',
+          adminEmail: result.email,
+          clientId: null,
+          clientName: null,
+          token: result.token,
+        });
       }
 
       if (method === 'POST' && pathname === '/api/auth/logout') {
@@ -303,11 +354,14 @@ export function createWorkerHandler(
         }
       }
 
-      // 5. Protected routes (/api/admin/*)
+      // 5. Protected routes (/api/admin/*) — main admin ONLY
       if (pathname.startsWith('/api/admin/')) {
         const session = await auth.verifyToken(extractBearerToken(request));
         if (!session) {
           return jsonResponse({ error: 'Admin sign-in required.' }, 401);
+        }
+        if (session.role !== 'admin') {
+          return jsonResponse({ error: 'Main administrator access required.' }, 403);
         }
 
         if (method === 'GET' && pathname === '/api/admin/overview') {
@@ -488,6 +542,257 @@ export function createWorkerHandler(
               ...NO_STORE_HEADERS,
             },
           });
+        }
+
+        // Admin Client Management & QR Allocation Requests
+        if (method === 'GET' && pathname === '/api/admin/clients') {
+          const [clients, pendingRequests] = await Promise.all([
+            repo.listClients(),
+            repo.listQrRequests({ status: 'pending' }),
+          ]);
+          return jsonResponse({ clients, pendingRequestCount: pendingRequests.length });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/clients') {
+          const body = await readJsonBody(request);
+          try {
+            const result = await createClientAccountWithOptionalBatch(repo, body);
+            return jsonResponse(result, 201);
+          } catch (err) {
+            return jsonResponse(
+              { error: err instanceof Error ? err.message : 'Could not create client.' },
+              400
+            );
+          }
+        }
+
+        const clientPatchMatch = pathname.match(/^\/api\/admin\/clients\/(\d+)\/?$/);
+        if (method === 'PATCH' && clientPatchMatch?.[1]) {
+          const id = parsePositiveId(clientPatchMatch[1]);
+          if (!id) return jsonResponse({ error: 'Invalid client ID.' }, 400);
+          const body = await readJsonBody(request);
+          try {
+            const client = await updateClientAccount(repo, id, body);
+            return jsonResponse({ client });
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Could not update client.';
+            return jsonResponse({ error: msg }, msg.includes('not found') ? 404 : 400);
+          }
+        }
+
+        const clientAssignMatch = pathname.match(/^\/api\/admin\/clients\/(\d+)\/assign-qrs\/?$/);
+        if (method === 'POST' && clientAssignMatch?.[1]) {
+          const id = parsePositiveId(clientAssignMatch[1]);
+          if (!id) return jsonResponse({ error: 'Invalid client ID.' }, 400);
+          const body = await readJsonBody(request);
+          try {
+            const result = await assignClientQrsAction(repo, id, body);
+            return jsonResponse({ ...result, publicBaseUrl: baseUrl });
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Could not assign QR codes.';
+            return jsonResponse({ error: msg }, msg.includes('not found') ? 404 : 400);
+          }
+        }
+
+        const clientUnassignMatch = pathname.match(/^\/api\/admin\/clients\/(\d+)\/unassign-qrs\/?$/);
+        if (method === 'POST' && clientUnassignMatch?.[1]) {
+          const id = parsePositiveId(clientUnassignMatch[1]);
+          if (!id) return jsonResponse({ error: 'Invalid client ID.' }, 400);
+          const body = await readJsonBody(request);
+          const rawIds = Array.isArray(body.qrIds) ? body.qrIds : [];
+          const qrIds = rawIds.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0);
+          if (qrIds.length === 0) {
+            return jsonResponse({ error: 'Select at least one QR code to unassign.' }, 400);
+          }
+          const owned = await repo.listLinks({ ownerClientId: id });
+          const ownedSet = new Set(owned.map((q) => q.id));
+          const allowedIds = qrIds.filter((qId) => ownedSet.has(qId));
+          const unassignedQrs = await repo.assignQrsToClient(null, allowedIds);
+          const client = await repo.getClientById(id);
+          return jsonResponse({ client, unassignedQrs });
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/requests') {
+          const rawStatus = searchParams.get('status') ?? 'all';
+          const status =
+            rawStatus === 'pending' || rawStatus === 'approved' || rawStatus === 'rejected'
+              ? rawStatus
+              : 'all';
+          const requests = await repo.listQrRequests({ status });
+          return jsonResponse({ requests });
+        }
+
+        const reviewMatch = pathname.match(/^\/api\/admin\/requests\/(\d+)\/review\/?$/);
+        if (method === 'POST' && reviewMatch?.[1]) {
+          const id = parsePositiveId(reviewMatch[1]);
+          if (!id) return jsonResponse({ error: 'Invalid request ID.' }, 400);
+          const body = await readJsonBody(request);
+          try {
+            const result = await reviewQrRequestAction(repo, id, body, session.sub);
+            return jsonResponse({ ...result, publicBaseUrl: baseUrl });
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Could not review request.';
+            const status = msg.includes('not found')
+              ? 404
+              : msg.includes('already been reviewed')
+                ? 409
+                : 400;
+            return jsonResponse({ error: msg }, status);
+          }
+        }
+
+        return jsonResponse({ error: 'API endpoint not found.' }, 404);
+      }
+
+      // 5b. Protected Client Portal Routes (/api/client/*) — strictly scoped to session.clientId
+      if (pathname.startsWith('/api/client/')) {
+        const session = await auth.verifyToken(extractBearerToken(request));
+        if (!session) {
+          return jsonResponse({ error: 'Sign-in required.' }, 401);
+        }
+        if (session.role !== 'client' || typeof session.clientId !== 'number') {
+          return jsonResponse({ error: 'Client portal account required.' }, 403);
+        }
+        const clientAccount = await repo.getClientById(session.clientId);
+        if (!clientAccount || clientAccount.status !== 'active') {
+          return jsonResponse({ error: 'This client account is currently suspended.' }, 403);
+        }
+        const clientId = session.clientId;
+
+        if (method === 'GET' && pathname === '/api/client/overview') {
+          const [overview, requests] = await Promise.all([
+            repo.getOverview(14, clientId),
+            repo.listQrRequests({ clientId }),
+          ]);
+          return jsonResponse({
+            ...overview,
+            client: clientAccount,
+            pendingRequests: requests.filter((r) => r.status === 'pending').length,
+            publicBaseUrl: baseUrl,
+          });
+        }
+
+        if (method === 'GET' && pathname === '/api/client/qr') {
+          const q = searchParams.get('q') ?? '';
+          const rawStatus = searchParams.get('status') ?? 'all';
+          const status = rawStatus === 'all' ? 'all' : (parseStatus(rawStatus) ?? 'all');
+          const items = await repo.listLinks({ q, status, ownerClientId: clientId });
+          return jsonResponse({ items, publicBaseUrl: baseUrl });
+        }
+
+        const clientQrMatch = pathname.match(/^\/api\/client\/qr\/(\d+)\/?$/);
+        if (clientQrMatch?.[1]) {
+          const id = parsePositiveId(clientQrMatch[1]);
+          if (!id) return jsonResponse({ error: 'Invalid QR ID.' }, 400);
+
+          if (method === 'GET') {
+            const detail = await repo.getDetail(id, 14);
+            if (!detail || detail.qr.owner_client_id !== clientId) {
+              return jsonResponse({ error: 'QR code not found.' }, 404);
+            }
+            return jsonResponse({ ...detail, publicBaseUrl: baseUrl });
+          }
+
+          if (method === 'PATCH') {
+            const existing = await repo.getById(id);
+            if (!existing || existing.owner_client_id !== clientId) {
+              return jsonResponse({ error: 'QR code not found.' }, 404);
+            }
+            const body = await readJsonBody(request);
+            try {
+              await repo.updateQr(
+                id,
+                {
+                  label: body.label !== undefined ? String(body.label ?? '') : undefined,
+                  destinationUrl:
+                    body.destinationUrl !== undefined ? String(body.destinationUrl ?? '') : undefined,
+                },
+                session.sub
+              );
+              const detail = await repo.getDetail(id, 14);
+              return jsonResponse({ ...detail, publicBaseUrl: baseUrl });
+            } catch (err) {
+              return jsonResponse(
+                { error: err instanceof Error ? err.message : 'Update failed.' },
+                400
+              );
+            }
+          }
+        }
+
+        const clientStatusMatch = pathname.match(/^\/api\/client\/qr\/(\d+)\/status\/?$/);
+        if (method === 'POST' && clientStatusMatch?.[1]) {
+          const id = parsePositiveId(clientStatusMatch[1]);
+          if (!id) return jsonResponse({ error: 'Invalid QR ID.' }, 400);
+          const existing = await repo.getById(id);
+          if (!existing || existing.owner_client_id !== clientId) {
+            return jsonResponse({ error: 'QR code not found.' }, 404);
+          }
+          const body = await readJsonBody(request);
+          const target = parseStatus(body.status);
+          if (target !== 'active' && target !== 'disabled') {
+            return jsonResponse({ error: 'Clients can set card status to active or disabled.' }, 400);
+          }
+          try {
+            await repo.updateStatus(id, target, session.sub);
+            const detail = await repo.getDetail(id, 14);
+            return jsonResponse({ ...detail, publicBaseUrl: baseUrl });
+          } catch (err) {
+            return jsonResponse(
+              { error: err instanceof Error ? err.message : 'Status update failed.' },
+              400
+            );
+          }
+        }
+
+        const clientSvgMatch = pathname.match(/^\/api\/client\/qr\/(\d+)\/svg\/?$/);
+        if (method === 'GET' && clientSvgMatch?.[1]) {
+          const id = parsePositiveId(clientSvgMatch[1]);
+          if (!id) return jsonResponse({ error: 'Invalid QR ID.' }, 400);
+          const record = await repo.getById(id);
+          if (!record || record.owner_client_id !== clientId) {
+            return jsonResponse({ error: 'QR code not found.' }, 404);
+          }
+          const ec: QrErrorCorrection = searchParams.get('ec') === 'H' ? 'H' : 'Q';
+          const caption = searchParams.get('caption') !== '0';
+          const svg = await generateQrSvg(buildRedirectUrl(baseUrl, record.code), {
+            errorCorrectionLevel: ec,
+            margin: 4,
+            captionCode: caption ? record.code : undefined,
+            captionSerial: caption ? record.serial : undefined,
+          });
+          const filename = `${record.serial ? `${record.serial}_` : ''}${record.code}.svg`.replace(
+            /[^A-Za-z0-9._-]/g,
+            '-'
+          );
+          return new Response(svg, {
+            status: 200,
+            headers: {
+              'Content-Type': 'image/svg+xml; charset=utf-8',
+              'Content-Disposition': `attachment; filename="${filename}"`,
+              ...NO_STORE_HEADERS,
+            },
+          });
+        }
+
+        if (method === 'GET' && pathname === '/api/client/requests') {
+          const requests = await repo.listQrRequests({ clientId });
+          return jsonResponse({ requests });
+        }
+
+        if (method === 'POST' && pathname === '/api/client/requests') {
+          const body = await readJsonBody(request);
+          const requestedCount = Math.floor(Number(body.requestedCount));
+          const clientNote = typeof body.note === 'string' ? body.note : null;
+          try {
+            const reqRecord = await repo.createQrRequest(clientId, requestedCount, clientNote);
+            return jsonResponse({ request: reqRecord }, 201);
+          } catch (err) {
+            return jsonResponse(
+              { error: err instanceof Error ? err.message : 'Could not submit request.' },
+              400
+            );
+          }
         }
 
         return jsonResponse({ error: 'API endpoint not found.' }, 404);

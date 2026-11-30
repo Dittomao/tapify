@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { QrCode } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, type AuthSessionResponse } from '../lib/api';
 
 interface LoginPageProps {
   configured: boolean;
-  onAuthenticated: (email: string, token: string) => void;
+  onAuthenticated: (session: AuthSessionResponse) => void;
   notice?: string | null;
 }
 
@@ -21,7 +21,7 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      setError('Enter your admin email address.');
+      setError('Enter your email address.');
       return;
     }
 
@@ -44,7 +44,7 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
       const res = configured
         ? await api.login(trimmedEmail, password)
         : await api.setupAdmin(trimmedEmail, password);
-      onAuthenticated(res.adminEmail, res.token);
+      onAuthenticated(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed.');
     } finally {
@@ -72,12 +72,12 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
 
         <div className="bg-white border border-slate-200 rounded-lg p-5 sm:p-7">
           <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
-            {configured ? 'Admin sign in' : 'Set up admin account'}
+            {configured ? 'Sign in to Tapify' : 'Set up admin account'}
           </h1>
           <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
             {configured
-              ? 'Sign in to manage QR redirect destinations, generate batches, and review scan analytics.'
-              : 'Create the single admin login for this Tapify workspace. Once claimed, this setup screen locks automatically.'}
+              ? 'Sign in with your administrator or client portal credentials to manage QR redirect destinations and analytics.'
+              : 'Create the main admin login for this Tapify workspace. Once claimed, this setup screen locks automatically.'}
           </p>
 
           {notice && (
@@ -89,7 +89,7 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
           <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
             <div>
               <label htmlFor="admin-email" className="block text-xs font-medium text-slate-700 mb-1.5">
-                Admin email
+                {configured ? 'Email address' : 'Admin email'}
               </label>
               <input
                 id="admin-email"
@@ -99,7 +99,7 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="owner@company.com"
+                placeholder="you@company.com"
                 className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
               />
             </div>

@@ -1,7 +1,7 @@
 import { validateDestinationUrl, type QrLink } from '@tapify/core';
 import type { QrRepository } from './repository';
 
-export type BatchQrAction = 'disable' | 'enable' | 'assign';
+export type BatchQrAction = 'disable' | 'enable' | 'assign' | 'assign_client';
 
 export interface BatchQrRequest {
   ids: number[];
@@ -9,6 +9,7 @@ export interface BatchQrRequest {
   destinationUrl?: string;
   label?: string;
   appendSerialToLabel?: boolean;
+  clientId?: number | null;
 }
 
 export interface BatchQrResult {
@@ -40,8 +41,32 @@ export async function executeBatchQrAction(
   }
 
   const action = rawBody.action;
-  if (action !== 'disable' && action !== 'enable' && action !== 'assign') {
-    throw new Error('Action must be disable, enable, or assign.');
+  if (
+    action !== 'disable' &&
+    action !== 'enable' &&
+    action !== 'assign' &&
+    action !== 'assign_client'
+  ) {
+    throw new Error('Action must be disable, enable, assign, or assign_client.');
+  }
+
+  if (action === 'assign_client') {
+    const rawClientId = rawBody.clientId;
+    const clientId =
+      rawClientId === null || rawClientId === '' || rawClientId === undefined
+        ? null
+        : Number(rawClientId);
+    if (clientId !== null && (!Number.isInteger(clientId) || clientId <= 0)) {
+      throw new Error('Select a valid client account.');
+    }
+    const items = await repo.assignQrsToClient(clientId, ids);
+    const updatedSet = new Set(items.map((i) => i.id));
+    return {
+      action,
+      updatedIds: items.map((i) => i.id),
+      skippedIds: ids.filter((id) => !updatedSet.has(id)),
+      items,
+    };
   }
 
   let validatedUrl: string | undefined;

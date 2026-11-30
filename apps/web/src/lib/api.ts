@@ -1,19 +1,30 @@
 import type {
+  ClientAccountSummary,
+  ClientStatus,
   OverviewResponse,
   QrDetailResponse,
   QrLink,
+  QrRequestRecord,
+  QrRequestStatus,
   QrStatus,
+  UserRole,
 } from '@tapify/core';
 
 export interface AuthStatusResponse {
   configured: boolean;
   authenticated: boolean;
+  role: UserRole | null;
   adminEmail: string | null;
+  clientId: number | null;
+  clientName: string | null;
 }
 
 export interface AuthSessionResponse {
   authenticated: boolean;
+  role: UserRole;
   adminEmail: string;
+  clientId: number | null;
+  clientName: string | null;
   token: string;
 }
 
@@ -28,6 +39,12 @@ export interface OverviewWithOrigin extends OverviewResponse {
   publicBaseUrl: string;
 }
 
+export interface ClientOverviewResponse extends OverviewResponse {
+  client: ClientAccountSummary | null;
+  pendingRequests: number;
+  publicBaseUrl: string;
+}
+
 export interface QrListResponse {
   items: QrLink[];
   publicBaseUrl: string;
@@ -35,6 +52,15 @@ export interface QrListResponse {
 
 export interface QrDetailWithOrigin extends QrDetailResponse {
   publicBaseUrl: string;
+}
+
+export interface ClientListResponse {
+  clients: ClientAccountSummary[];
+  pendingRequestCount: number;
+}
+
+export interface QrRequestListResponse {
+  requests: QrRequestRecord[];
 }
 
 // Session Bearer token held strictly in JS memory (never localStorage or sessionStorage).
@@ -193,13 +219,14 @@ export const api = {
 
   batchUpdateQrs: (input: {
     ids: number[];
-    action: 'disable' | 'enable' | 'assign';
+    action: 'disable' | 'enable' | 'assign' | 'assign_client';
     destinationUrl?: string;
     label?: string;
     appendSerialToLabel?: boolean;
+    clientId?: number | null;
   }) =>
     requestJson<{
-      action: 'disable' | 'enable' | 'assign';
+      action: 'disable' | 'enable' | 'assign' | 'assign_client';
       updatedIds: number[];
       skippedIds: number[];
       items: QrLink[];
@@ -245,4 +272,128 @@ export const api = {
     });
     triggerBrowserDownload(blob, 'tapify-qr-batch.zip');
   },
+
+  // --- Admin Client Management & QR Allocation Requests ---
+  listClients: () => requestJson<ClientListResponse>('/api/admin/clients'),
+
+  createClient: (input: {
+    name: string;
+    email: string;
+    password: string;
+    notes?: string;
+    initialQrIds?: number[];
+    initialGenerateCount?: number;
+    serialPrefix?: string;
+    labelPrefix?: string;
+  }) =>
+    requestJson<{ client: ClientAccountSummary; assignedQrs: QrLink[] }>('/api/admin/clients', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  updateClient: (
+    id: number,
+    patch: {
+      name?: string;
+      email?: string;
+      notes?: string | null;
+      status?: ClientStatus;
+      newPassword?: string;
+    }
+  ) =>
+    requestJson<{ client: ClientAccountSummary }>(`/api/admin/clients/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  assignClientQrs: (
+    id: number,
+    input: {
+      mode: 'generate' | 'auto_inventory' | 'ids';
+      count?: number;
+      qrIds?: number[];
+      serialPrefix?: string;
+      labelPrefix?: string;
+    }
+  ) =>
+    requestJson<{ client: ClientAccountSummary; assignedQrs: QrLink[]; publicBaseUrl: string }>(
+      `/api/admin/clients/${id}/assign-qrs`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    ),
+
+  unassignClientQrs: (id: number, qrIds: number[]) =>
+    requestJson<{ client: ClientAccountSummary | null; unassignedQrs: QrLink[] }>(
+      `/api/admin/clients/${id}/unassign-qrs`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ qrIds }),
+      }
+    ),
+
+  listAdminRequests: (status: QrRequestStatus | 'all' = 'all') => {
+    const qs = status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : '';
+    return requestJson<QrRequestListResponse>(`/api/admin/requests${qs}`);
+  },
+
+  reviewQrRequest: (
+    id: number,
+    input: {
+      action: 'approve' | 'reject';
+      approvedCount?: number;
+      fulfillMode?: 'generate' | 'existing';
+      serialPrefix?: string;
+      labelPrefix?: string;
+      adminNote?: string;
+    }
+  ) =>
+    requestJson<{ request: QrRequestRecord; assignedQrs: QrLink[]; publicBaseUrl: string }>(
+      `/api/admin/requests/${id}/review`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    ),
+
+  // --- Client Self-Service Portal API ---
+  getClientOverview: () => requestJson<ClientOverviewResponse>('/api/client/overview'),
+
+  listClientQrs: (params?: { q?: string; status?: QrStatus | 'all' }) => {
+    const search = new URLSearchParams();
+    if (params?.q) search.set('q', params.q);
+    if (params?.status && params.status !== 'all') search.set('status', params.status);
+    const qs = search.toString();
+    return requestJson<QrListResponse>(`/api/client/qr${qs ? `?${qs}` : ''}`);
+  },
+
+  getClientQrDetail: (id: number) => requestJson<QrDetailWithOrigin>(`/api/client/qr/${id}`),
+
+  updateClientQr: (id: number, patch: { label?: string; destinationUrl?: string }) =>
+    requestJson<QrDetailWithOrigin>(`/api/client/qr/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  updateClientQrStatus: (id: number, status: 'active' | 'disabled') =>
+    requestJson<QrDetailWithOrigin>(`/api/client/qr/${id}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    }),
+
+  downloadClientSvg: async (id: number, filename: string, ec: 'Q' | 'H', caption: boolean) => {
+    const blob = await requestBlob(
+      `/api/client/qr/${id}/svg?ec=${ec}&caption=${caption ? '1' : '0'}`
+    );
+    triggerBrowserDownload(blob, filename);
+  },
+
+  listClientRequests: () => requestJson<QrRequestListResponse>('/api/client/requests'),
+
+  createClientRequest: (input: { requestedCount: number; note?: string }) =>
+    requestJson<{ request: QrRequestRecord }>('/api/client/requests', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
 };

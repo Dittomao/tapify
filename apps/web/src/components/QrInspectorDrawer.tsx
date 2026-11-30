@@ -37,9 +37,15 @@ interface QrInspectorDrawerProps {
   qrId: number | null;
   onClose: () => void;
   onUpdated: (updated: QrLink) => void;
+  mode?: 'admin' | 'client';
 }
 
-export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawerProps) {
+export function QrInspectorDrawer({
+  qrId,
+  onClose,
+  onUpdated,
+  mode = 'admin',
+}: QrInspectorDrawerProps) {
   const [detail, setDetail] = useState<QrDetailWithOrigin | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -82,8 +88,8 @@ export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawe
     setSaveError(null);
     setConfirmDisable(false);
 
-    api
-      .getQrDetail(qrId)
+    const loader = mode === 'client' ? api.getClientQrDetail(qrId) : api.getQrDetail(qrId);
+    loader
       .then((res) => {
         if (cancelled) return;
         setDetail(res);
@@ -102,7 +108,7 @@ export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawe
     return () => {
       cancelled = true;
     };
-  }, [qrId]);
+  }, [qrId, mode]);
 
   const redirectUrl = useMemo(() => {
     if (!detail) return '';
@@ -180,11 +186,17 @@ export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawe
 
     setSaving(true);
     try {
-      const updated = await api.updateQr(detail.qr.id, {
-        label: label.trim(),
-        serial: serial.trim(),
-        destinationUrl: destinationUrl.trim(),
-      });
+      const updated =
+        mode === 'client'
+          ? await api.updateClientQr(detail.qr.id, {
+              label: label.trim(),
+              destinationUrl: destinationUrl.trim(),
+            })
+          : await api.updateQr(detail.qr.id, {
+              label: label.trim(),
+              serial: serial.trim(),
+              destinationUrl: destinationUrl.trim(),
+            });
       setDetail(updated);
       setLabel(updated.qr.label ?? '');
       setSerial(updated.qr.serial ?? '');
@@ -204,7 +216,10 @@ export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawe
     setSaveError(null);
     setSaveMessage(null);
     try {
-      const updated = await api.updateQrStatus(detail.qr.id, target);
+      const updated =
+        mode === 'client'
+          ? await api.updateClientQrStatus(detail.qr.id, target)
+          : await api.updateQrStatus(detail.qr.id, target);
       setDetail(updated);
       setConfirmDisable(false);
       setSaveMessage(target === 'disabled' ? 'QR card disabled.' : 'QR card re-enabled.');
@@ -255,7 +270,11 @@ export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawe
         /[^A-Za-z0-9._-]/g,
         '-'
       );
-      await api.downloadSvg(detail.qr.id, `${baseName}.svg`, 'Q', includeStamp);
+      if (mode === 'client') {
+        await api.downloadClientSvg(detail.qr.id, `${baseName}.svg`, 'Q', includeStamp);
+      } else {
+        await api.downloadSvg(detail.qr.id, `${baseName}.svg`, 'Q', includeStamp);
+      }
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'SVG download failed.');
     } finally {
@@ -405,61 +424,74 @@ export function QrInspectorDrawer({ qrId, onClose, onUpdated }: QrInspectorDrawe
               <form onSubmit={handleSave} className="pt-5 border-t border-slate-200 space-y-4" noValidate>
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold text-slate-900">Edit Card &amp; Destination</h3>
-                  <Link
-                    to={`/admin/qr/${detail.qr.id}`}
-                    onClick={onClose}
-                    className="inline-flex items-center gap-1 py-1 text-xs font-medium text-blue-700 hover:underline whitespace-nowrap"
-                  >
-                    Full detail page
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </Link>
+                  {mode === 'admin' && (
+                    <Link
+                      to={`/admin/qr/${detail.qr.id}`}
+                      onClick={onClose}
+                      className="inline-flex items-center gap-1 py-1 text-xs font-medium text-blue-700 hover:underline whitespace-nowrap"
+                    >
+                      Full detail page
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
                 </div>
 
                 <div>
                   <label htmlFor="inspector-label" className="block text-xs font-medium text-slate-700 mb-1">
-                    Customer / Card label
+                    {mode === 'client' ? 'Card label' : 'Customer / Card label'}
                   </label>
                   <input
                     id="inspector-label"
                     type="text"
                     value={label}
                     onChange={(e) => setLabel(e.target.value)}
-                    placeholder="e.g. Sharma Dental — Front Desk"
+                    placeholder="e.g. Front Desk Stand"
                     maxLength={120}
                     className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Tip: Use &ldquo;Customer Name — Location&rdquo; to automatically group cards by customer.
-                  </p>
+                  {mode === 'admin' && (
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Tip: Use &ldquo;Customer Name — Location&rdquo; to automatically group cards by customer.
+                    </p>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="inspector-serial" className="block text-xs font-medium text-slate-700 mb-1">
-                      Serial number
-                    </label>
-                    <input
-                      id="inspector-serial"
-                      type="text"
-                      value={serial}
-                      onChange={(e) => setSerial(e.target.value)}
-                      placeholder="e.g. TPF-0005"
-                      maxLength={40}
-                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                    />
+                {mode === 'admin' ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="inspector-serial" className="block text-xs font-medium text-slate-700 mb-1">
+                        Serial number
+                      </label>
+                      <input
+                        id="inspector-serial"
+                        type="text"
+                        value={serial}
+                        onChange={(e) => setSerial(e.target.value)}
+                        placeholder="e.g. TPF-0005"
+                        maxLength={40}
+                        className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                      />
+                    </div>
+                    <div className="flex items-end">
+                      <button
+                        type="button"
+                        onClick={handleDownloadSvg}
+                        disabled={downloadingSvg}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        {downloadingSvg ? 'Exporting…' : 'Download SVG'}
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-end">
-                    <button
-                      type="button"
-                      onClick={handleDownloadSvg}
-                      disabled={downloadingSvg}
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      {downloadingSvg ? 'Exporting…' : 'Download SVG'}
-                    </button>
+                ) : (
+                  <div className="flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-xs">
+                    <span className="text-slate-500">Serial number</span>
+                    <span className="font-mono font-medium text-slate-800">
+                      {detail.qr.serial ?? `#${detail.qr.id}`}
+                    </span>
                   </div>
-                </div>
+                )}
 
                 <div>
                   <label htmlFor="inspector-destination" className="block text-xs font-medium text-slate-700 mb-1">

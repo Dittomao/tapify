@@ -1,9 +1,13 @@
 import type {
+  ClientAccountSummary,
+  ClientStatus,
   OverviewResponse,
   QrChange,
   QrDailyStat,
   QrDetailResponse,
   QrLink,
+  QrRequestRecord,
+  QrRequestStatus,
   QrStatus,
 } from '@tapify/core';
 
@@ -12,6 +16,7 @@ export interface CreateQrInput {
   serial?: string | null;
   destinationUrl?: string | null;
   code?: string | null;
+  ownerClientId?: number | null;
 }
 
 export interface BulkCreateQrInput {
@@ -19,12 +24,48 @@ export interface BulkCreateQrInput {
   serialPrefix?: string;
   startSequence?: number;
   labelPrefix?: string;
+  ownerClientId?: number | null;
 }
 
 export interface UpdateQrInput {
   label?: string | null;
   serial?: string | null;
   destinationUrl?: string | null;
+}
+
+export interface ClientAccountInternal {
+  id: number;
+  name: string;
+  email: string;
+  password_hash: string;
+  status: ClientStatus;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateClientInput {
+  name: string;
+  email: string;
+  passwordHash: string;
+  notes?: string | null;
+}
+
+export interface UpdateClientInput {
+  name?: string;
+  email?: string;
+  passwordHash?: string;
+  status?: ClientStatus;
+  notes?: string | null;
+}
+
+export interface ReviewQrRequestInput {
+  action: 'approve' | 'reject';
+  approvedCount?: number;
+  fulfillMode?: 'generate' | 'existing';
+  serialPrefix?: string;
+  labelPrefix?: string;
+  adminNote?: string | null;
 }
 
 export interface TapifyBackupPayload {
@@ -39,13 +80,18 @@ export interface TapifyBackupPayload {
 }
 
 /**
- * Database-agnostic async repository contract matching migrations/0001_init.sql.
+ * Database-agnostic async repository contract matching migrations/0001_init.sql
+ * and migrations/0002_client_accounts.sql.
  * Implemented by D1QrRepository (Cloudflare Workers + D1) and TapifyStore (local preview & tests).
  */
 export interface QrRepository {
   readonly storageEngine: 'd1' | 'memory';
   ping(): Promise<boolean>;
-  listLinks(filter?: { q?: string; status?: QrStatus | 'all' }): Promise<QrLink[]>;
+  listLinks(filter?: {
+    q?: string;
+    status?: QrStatus | 'all';
+    ownerClientId?: number | 'unowned';
+  }): Promise<QrLink[]>;
   getById(id: number): Promise<QrLink | null>;
   getByCode(rawCode: string): Promise<QrLink | null>;
   createQr(input: CreateQrInput, changedBy: string): Promise<QrLink>;
@@ -60,6 +106,30 @@ export interface QrRepository {
   updateStatus(id: number, targetStatus: QrStatus, changedBy: string): Promise<QrLink>;
   recordScan(id: number, now?: Date): Promise<void>;
   getDetail(id: number, days?: number): Promise<QrDetailResponse | null>;
-  getOverview(seriesDays?: number): Promise<OverviewResponse>;
+  getOverview(seriesDays?: number, ownerClientId?: number): Promise<OverviewResponse>;
   exportBackup(): Promise<TapifyBackupPayload>;
+
+  // Client accounts & QR batch assignment
+  listClients(): Promise<ClientAccountSummary[]>;
+  getClientById(id: number): Promise<ClientAccountSummary | null>;
+  getClientAuthByEmail(email: string): Promise<ClientAccountInternal | null>;
+  createClient(input: CreateClientInput): Promise<ClientAccountSummary>;
+  updateClient(id: number, patch: UpdateClientInput): Promise<ClientAccountSummary>;
+  assignQrsToClient(clientId: number | null, qrIds: number[]): Promise<QrLink[]>;
+
+  // Client QR allocation requests & admin fulfillment
+  listQrRequests(filter?: {
+    clientId?: number;
+    status?: QrRequestStatus | 'all';
+  }): Promise<QrRequestRecord[]>;
+  createQrRequest(
+    clientId: number,
+    requestedCount: number,
+    clientNote?: string | null
+  ): Promise<QrRequestRecord>;
+  reviewQrRequest(
+    requestId: number,
+    decision: ReviewQrRequestInput,
+    reviewedBy: string
+  ): Promise<{ request: QrRequestRecord; assignedQrs: QrLink[] }>;
 }

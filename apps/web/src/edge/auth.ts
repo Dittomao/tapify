@@ -12,6 +12,9 @@ interface RateLimitEntry {
 
 export interface SessionPayload {
   sub: string;
+  role: 'admin' | 'client';
+  clientId?: number;
+  clientName?: string;
   iat: number;
   exp: number;
 }
@@ -129,6 +132,19 @@ function parsePbkdf2Hash(
     return null;
   }
   return { iterations, saltHex, hashHex };
+}
+
+/**
+ * Verifies a plaintext password against a stored PBKDF2 hash string in constant time.
+ */
+export async function verifyPasswordPbkdf2(
+  password: string,
+  storedHash: string
+): Promise<boolean> {
+  const parsed = parsePbkdf2Hash(storedHash);
+  if (!parsed) return false;
+  const derived = await derivePbkdf2Hex(password, parsed.saltHex, parsed.iterations);
+  return constantTimeEqualString(derived, parsed.hashHex);
 }
 
 /**
@@ -307,12 +323,7 @@ export class AdminAuthManager {
     };
   }
 
-  async issueToken(email: string, now = Date.now()): Promise<string> {
-    const payload: SessionPayload = {
-      sub: email,
-      iat: now,
-      exp: now + SESSION_TTL_MS,
-    };
+  private async signPayload(payload: SessionPayload): Promise<string> {
     const encodedPayload = bytesToBase64Url(textEncoder.encode(JSON.stringify(payload)));
     const key = await this.getHmacKey();
     const sigBuffer = await globalThis.crypto.subtle.sign(
@@ -322,6 +333,29 @@ export class AdminAuthManager {
     );
     const sig = bytesToBase64Url(new Uint8Array(sigBuffer));
     return `${encodedPayload}.${sig}`;
+  }
+
+  async issueToken(email: string, now = Date.now()): Promise<string> {
+    return this.signPayload({
+      sub: email,
+      role: 'admin',
+      iat: now,
+      exp: now + SESSION_TTL_MS,
+    });
+  }
+
+  async issueClientToken(
+    client: { id: number; email: string; name: string },
+    now = Date.now()
+  ): Promise<string> {
+    return this.signPayload({
+      sub: client.email,
+      role: 'client',
+      clientId: client.id,
+      clientName: client.name,
+      iat: now,
+      exp: now + SESSION_TTL_MS,
+    });
   }
 
   async verifyToken(token: string | null | undefined, now = Date.now()): Promise<SessionPayload | null> {
@@ -346,11 +380,23 @@ export class AdminAuthManager {
     try {
       const parsed = JSON.parse(
         textDecoder.decode(base64UrlToBytes(encodedPayload))
-      ) as SessionPayload;
+      ) as Partial<SessionPayload>;
       if (!parsed.sub || typeof parsed.exp !== 'number' || now >= parsed.exp) {
         return null;
       }
-      return parsed;
+      const role = parsed.role === 'client' ? 'client' : 'admin';
+      if (role === 'client' && (typeof parsed.clientId !== 'number' || !Number.isInteger(parsed.clientId))) {
+        return null;
+      }
+      return {
+        sub: parsed.sub,
+        role,
+        ...(role === 'client'
+          ? { clientId: parsed.clientId, clientName: parsed.clientName }
+          : {}),
+        iat: typeof parsed.iat === 'number' ? parsed.iat : now,
+        exp: parsed.exp,
+      };
     } catch {
       return null;
     }

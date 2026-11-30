@@ -7,6 +7,7 @@ import {
   Plus,
   QrCode,
   TableProperties,
+  Users,
   X,
 } from 'lucide-react';
 import { Link, useRouter } from '../lib/router';
@@ -40,6 +41,7 @@ export function AppShell({
   const navItems = [
     { label: 'Overview', shortLabel: 'Overview', to: '/admin', icon: LayoutGrid, active: pathname === '/admin' || pathname === '/' },
     { label: 'Manage QRs', shortLabel: 'Manage', to: '/admin/manage', icon: TableProperties, active: isManageRoute },
+    { label: 'Clients', shortLabel: 'Clients', to: '/admin/clients', icon: Users, active: pathname === '/admin/clients' },
     { label: 'New QR Code', shortLabel: 'New QR', to: '/admin/qr/new', icon: Plus, active: pathname === '/admin/qr/new' },
     { label: 'Bulk Generate', shortLabel: 'Bulk', to: '/admin/qr/bulk', icon: Layers, active: pathname === '/admin/qr/bulk' },
   ];
@@ -181,7 +183,7 @@ export function AppShell({
           aria-label="Mobile navigation"
           className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white border-t border-slate-200 pb-[env(safe-area-inset-bottom)]"
         >
-          <div className="grid grid-cols-4 h-14">
+          <div className="grid grid-cols-5 h-14">
             {navItems.map((item) => {
               const Icon = item.icon;
               return (
