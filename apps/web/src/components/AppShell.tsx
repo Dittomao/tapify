@@ -96,7 +96,7 @@ export function AppShell({
           aria-label="Tapify overview"
         >
           <BrandMark className="h-7 w-7 text-ink" />
-          <span className="truncate text-[15px] font-semibold tracking-[-0.02em]">Tapify</span>
+          <span className="truncate font-display text-[16px]">Tapify</span>
         </Link>
         <button
           type="button"

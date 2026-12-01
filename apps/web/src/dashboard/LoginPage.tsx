@@ -57,7 +57,7 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
     <PublicShell className="max-w-5xl self-start lg:self-center">
       <div className="grid items-center gap-6 lg:grid-cols-12 lg:gap-12 xl:gap-16">
         <aside className="mx-auto flex w-full max-w-md flex-col lg:col-span-5 lg:mx-0 lg:max-w-none">
-          <p className="text-[1.25rem] font-medium leading-[1.3] tracking-[-0.03em] text-ink sm:text-[1.375rem] lg:text-[1.5rem] lg:leading-[1.25]">
+          <p className="font-display text-[1.25rem] leading-[1.3] text-ink sm:text-[1.375rem] lg:text-[1.5rem] lg:leading-[1.25]">
             <span className="block">One printed code.</span>
             <span className="block">One destination you can change.</span>
           </p>
@@ -91,7 +91,7 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
         <div className="mx-auto w-full max-w-md lg:col-span-7 lg:mx-0 lg:max-w-none">
           <div className="panel overflow-hidden">
             <div className="px-6 pb-6 pt-7 sm:px-8 sm:pb-8 sm:pt-9">
-              <h1 className="text-[1.5rem] font-semibold leading-[1.2] tracking-[-0.025em] text-ink">
+              <h1 className="text-[1.75rem] leading-[1.1] text-ink">
                 {configured ? 'Sign in' : 'Set up admin account'}
               </h1>
               <p className="mt-2 text-[14px] leading-relaxed text-muted">

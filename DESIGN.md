@@ -13,6 +13,9 @@ and from the permanent route: `Card CODE → /q/CODE → destination`.
 React + TypeScript + Vite + Tailwind CSS v4. No new UI framework, no component library migration.
 All styling uses the tokens and component classes in `apps/web/src/styles/index.css`.
 
+Fonts are self-hosted from `public/fonts/`: Satoshi Variable (300–900) and Tanker Regular, both under
+the Fontshare Free Font License (see `public/fonts/LICENSE-FFL.txt`). Do not add a third webfont.
+
 ## Tokens
 
 Defined in `apps/web/src/styles/index.css`. Use the Tailwind utilities generated from them:
@@ -38,8 +41,12 @@ Defined in `apps/web/src/styles/index.css`. Use the Tailwind utilities generated
 - Accent is for **data** and at most **one control per screen**. It is not for every button, tab, or link.
 - Primary buttons are near-black (light) / near-white (dark). Secondary buttons are white with a line.
 - Radius: 8px cards, 6px controls, 16px sheet. No 12px default.
-- Type: IBM Plex Sans 400/500/600. IBM Plex Mono only for QR IDs, URLs, and figures in tables.
-- Sizes: page title 24/600; section 15–16/600; body 14; labels/meta 12; KPI 28/500. Nothing below 11.
+- Type: **Satoshi** 300–900 for body, controls, tables, IDs and URLs (with tabular figures).
+  **Tanker** Regular for every `h1`–`h4`, the brand wordmark and display statements. Tanker is an
+  all-caps display face; write headings in sentence case in the markup and let the face set the caps.
+  No third loaded face.
+- Sizes: page title 24–28 / 400 Tanker; section 16 / 400 Tanker; body 14 Satoshi; labels/meta 12;
+  KPI 28/500 Satoshi. Nothing below 11.
 - Numbers: `tabular-nums` on every KPI, table figure, counter, and chart label.
 - Line-height: 1.2 titles, 1.5 body. `text-wrap: balance` on headings; `pretty` on paragraphs.
 - No all-caps tracked labels. Sentence case, including table headers.

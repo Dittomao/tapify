@@ -22,7 +22,7 @@ export function PageHeader({
       )}
     >
       <div className="min-w-0">
-        <h1 className="break-words text-[1.375rem] font-semibold leading-[1.2] tracking-[-0.02em] text-ink sm:text-[1.5rem]">
+        <h1 className="break-words text-[1.5rem] leading-[1.1] text-ink sm:text-[1.75rem]">
           {title}
         </h1>
         {description && (

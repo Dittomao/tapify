@@ -16,7 +16,7 @@ export function PublicShell({
       <header className="flex items-center justify-between px-5 py-4 sm:px-8">
         <Link to="/" className="inline-flex min-h-11 items-center gap-2.5" aria-label="Tapify home">
           <BrandMark className="h-7 w-7 text-ink" />
-          <span className="text-[15px] font-semibold tracking-[-0.02em]">Tapify</span>
+          <span className="font-display text-[16px]">Tapify</span>
         </Link>
         <ThemeToggle className="h-11 w-11" />
       </header>

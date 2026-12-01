@@ -85,7 +85,7 @@ export function PublicStatusPage({ code }: PublicStatusPageProps) {
             id="public-status-title"
             className={
               copy
-                ? 'text-[1.5rem] font-semibold leading-[1.2] tracking-[-0.025em] text-ink'
+                ? 'text-[1.75rem] leading-[1.1] text-ink'
                 : 'sr-only'
             }
           >

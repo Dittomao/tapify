@@ -8,7 +8,7 @@ import { Badge } from '../components/ui/Badge';
 import { Button, buttonClass } from '../components/ui/Button';
 
 const ACTION_CLASS = 'min-h-[44px] w-full sm:min-h-10';
-const TITLE_CLASS = 'mt-6 text-2xl font-semibold leading-tight tracking-[-0.02em] text-ink';
+const TITLE_CLASS = 'mt-6 text-[1.75rem] leading-[1.1] text-ink';
 
 interface ActivatePageProps {
   code: string;
