@@ -21,6 +21,7 @@ bun.lock
 
 # Local research workspace and large media
 /analysis/
+.taste-skill/
 *.apks
 *.mp4
 *.wav

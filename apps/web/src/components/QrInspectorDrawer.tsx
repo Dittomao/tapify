@@ -32,6 +32,8 @@ import {
 import { CardTemplatePicker } from './CardTemplatePicker';
 import { StatusText } from './StatusText';
 import { ScanChart } from './ScanChart';
+import { RedirectRoute } from './RedirectRoute';
+import { Button } from './ui/Button';
 
 interface QrInspectorDrawerProps {
   qrId: number | null;
@@ -274,51 +276,49 @@ export function QrInspectorDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-stretch justify-end"
+      className="fixed inset-0 z-50 flex items-end justify-end sm:items-stretch"
       role="dialog"
       aria-modal="true"
-      aria-label={detail ? `Inspect QR ${detail.qr.code}` : 'Inspect QR Code'}
+      aria-label={detail ? `Inspect QR ${detail.qr.code}` : 'Inspect QR code'}
     >
-      <div
-        className="fixed inset-0 bg-slate-900/35 transition-opacity"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+      <div className="fixed inset-0 bg-black/40" onClick={onClose} aria-hidden="true" />
 
-      <aside className="relative z-10 w-full sm:max-w-xl bg-white border-t sm:border-t-0 sm:border-l border-slate-200 h-[92dvh] sm:h-full rounded-t-2xl sm:rounded-none flex flex-col shadow-xl">
-        {/* Mobile grab-handle affordance */}
-        <div className="sm:hidden flex justify-center pt-2.5 pb-0.5 shrink-0" aria-hidden="true">
-          <span className="w-10 h-1 rounded-full bg-slate-300" />
+      <aside className="relative z-10 flex h-[92dvh] w-full flex-col rounded-t-2xl border border-line bg-surface sm:h-full sm:max-w-xl sm:rounded-none sm:border-y-0 sm:border-r-0">
+        <div className="flex shrink-0 justify-center pb-0.5 pt-2.5 sm:hidden" aria-hidden="true">
+          <span className="h-1 w-10 rounded-full bg-line-strong" />
         </div>
 
-        {/* Drawer Header */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-6 sm:py-4">
           <div className="min-w-0">
             {detail ? (
               <>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-lg font-mono font-bold text-slate-900 tracking-tight">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-mono text-lg font-semibold tracking-tight text-ink">
                     {detail.qr.code}
                   </h2>
-                  {detail.qr.batch_name && (
-                    <>
-                      <span className="text-slate-300" aria-hidden="true">·</span>
-                      <span className="text-xs font-medium text-slate-700">{detail.qr.batch_name}</span>
-                      {detail.qr.batch_id && (
-                        <span className="text-[11px] font-mono text-slate-400">({detail.qr.batch_id})</span>
-                      )}
-                    </>
-                  )}
-                  <span className="text-slate-300" aria-hidden="true">·</span>
                   <StatusText status={detail.qr.status} />
+                  {detail.qr.batch_name && (
+                    <span className="text-[12px] text-muted">
+                      {detail.qr.batch_name}
+                      {detail.qr.batch_id ? (
+                        <span className="ml-1 font-mono text-[11px] text-faint">
+                          ({detail.qr.batch_id})
+                        </span>
+                      ) : null}
+                    </span>
+                  )}
                 </div>
-                <p className="text-xs text-slate-500 mt-1 truncate">
-                  {detail.qr.owner_client_name ? `Client: ${detail.qr.owner_client_name} · ` : clientName ? `${clientName} · ` : ''}
+                <p className="mt-1 truncate text-[12px] text-muted">
+                  {detail.qr.owner_client_name
+                    ? `Client: ${detail.qr.owner_client_name} · `
+                    : clientName
+                      ? `${clientName} · `
+                      : ''}
                   Created {formatDateTime(detail.qr.created_at)}
                 </p>
               </>
             ) : (
-              <h2 className="text-base font-semibold text-slate-900">Loading QR details…</h2>
+              <h2 className="text-base font-semibold text-ink">Loading QR details…</h2>
             )}
           </div>
 
@@ -326,125 +326,117 @@ export function QrInspectorDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close inspector"
-            className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] -mr-2 -mt-1 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer shrink-0"
+            className="btn btn-ghost btn-icon -mr-2 -mt-1 shrink-0"
           >
-            <X className="w-5 h-5 sm:w-4 sm:h-4" />
+            <X className="h-5 w-5 sm:h-4 sm:w-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Drawer Body */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-6">
+        <div className="flex-1 space-y-6 overflow-y-auto px-4 py-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-5">
           {loading ? (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
                 {[0, 1, 2, 3].map((i) => (
-                  <div key={i} className="h-20 bg-slate-100 rounded-md animate-pulse" />
+                  <div key={i} className="skeleton h-20" />
                 ))}
               </div>
-              <div className="h-44 bg-slate-100 rounded-md animate-pulse" />
-              <div className="h-52 bg-slate-100 rounded-md animate-pulse" />
+              <div className="skeleton h-44" />
+              <div className="skeleton h-52" />
             </div>
           ) : loadError || !detail ? (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-sm text-red-700">
+            <div className="rounded-card border border-negative/30 bg-negative-soft p-4 text-sm text-negative-ink">
               {loadError ?? 'QR code not found.'}
             </div>
           ) : (
             <>
-              {/* Quick Redirect Strip */}
-              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-md px-3 py-2.5 sm:py-2">
-                <code className="text-xs font-mono text-slate-800 truncate flex-1 min-w-0" title={redirectUrl}>
-                  {redirectUrl}
-                </code>
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  className="inline-flex items-center gap-1 px-1.5 py-1 text-xs font-medium text-slate-700 hover:text-blue-700 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copied ? 'Copied' : 'Copy'}
-                </button>
-                <span className="text-slate-300" aria-hidden="true">|</span>
-                <a
-                  href={`/q/${encodeURIComponent(detail.qr.code)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-1.5 py-1 text-xs font-medium text-blue-700 hover:underline whitespace-nowrap shrink-0"
-                >
-                  Test
-                  <ExternalLink className="w-3 h-3" />
-                </a>
+              <div className="space-y-2">
+                <RedirectRoute
+                  code={detail.qr.code}
+                  destination={detail.qr.destination_url}
+                  status={detail.qr.status}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopy}
+                    className="btn btn-secondary btn-sm"
+                  >
+                    {copied ? (
+                      <Check className="h-3.5 w-3.5 text-positive" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {copied ? 'Copied' : 'Copy redirect URL'}
+                  </button>
+                  <a
+                    href={`/q/${encodeURIComponent(detail.qr.code)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-ghost btn-sm text-accent hover:text-accent-ink"
+                  >
+                    Test redirect
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                </div>
               </div>
 
-              {/* Per-QR Analytics Summary */}
               <section aria-label="QR analytics" className="space-y-3">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <div className="border border-slate-200 rounded-lg p-3">
-                    <p className="text-[11px] text-slate-500">Today</p>
-                    <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums mt-0.5">
-                      {detail.analytics.today.toLocaleString()}
-                    </p>
-                  </div>
-                  <div className="border border-slate-200 rounded-lg p-3">
-                    <p className="text-[11px] text-slate-500">7 Days</p>
-                    <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums mt-0.5">
-                      {detail.analytics.last7Days.toLocaleString()}
-                    </p>
-                  </div>
-                  <div className="border border-slate-200 rounded-lg p-3">
-                    <p className="text-[11px] text-slate-500">30 Days</p>
-                    <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums mt-0.5">
-                      {detail.analytics.last30Days.toLocaleString()}
-                    </p>
-                  </div>
-                  <div className="border border-slate-200 rounded-lg p-3">
-                    <p className="text-[11px] text-slate-500">Lifetime</p>
-                    <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums mt-0.5">
-                      {detail.analytics.total.toLocaleString()}
-                    </p>
-                  </div>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {[
+                    { label: 'Today', value: detail.analytics.today },
+                    { label: 'Last 7 days', value: detail.analytics.last7Days },
+                    { label: 'Last 30 days', value: detail.analytics.last30Days },
+                    { label: 'Lifetime', value: detail.analytics.total },
+                  ].map((stat) => (
+                    <div key={stat.label} className="rounded-card border border-line px-3 py-2.5">
+                      <p className="text-[11px] text-muted">{stat.label}</p>
+                      <p className="mt-0.5 text-lg font-medium text-ink tabular-nums">
+                        {stat.value.toLocaleString()}
+                      </p>
+                    </div>
+                  ))}
                 </div>
 
                 <ScanChart
                   data={detail.analytics.daily}
-                  title="14-Day Scans"
+                  title="Scans, last 14 days"
                   subtitle={`Last scan: ${formatDateTime(detail.qr.last_scan_at)}`}
                 />
               </section>
 
-              {/* Inline Quick Edit */}
-              <form onSubmit={handleSave} className="pt-5 border-t border-slate-200 space-y-4" noValidate>
+              <form onSubmit={handleSave} className="space-y-4 border-t border-line pt-5" noValidate>
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-slate-900">Edit Card &amp; Destination</h3>
+                  <h3 className="text-sm font-semibold text-ink">Destination</h3>
                   {mode === 'admin' && (
                     <Link
                       to={`/admin/qr/${detail.qr.id}`}
                       onClick={onClose}
-                      className="inline-flex items-center gap-1 py-1 text-xs font-medium text-blue-700 hover:underline whitespace-nowrap"
+                      className="inline-flex items-center gap-1 py-1 text-xs font-medium text-accent hover:underline"
                     >
                       Full detail page
-                      <ArrowUpRight className="w-3.5 h-3.5" />
+                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                   )}
                 </div>
 
                 <div>
-                  <label htmlFor="inspector-label" className="block text-xs font-medium text-slate-700 mb-1">
-                    Card name (optional)
+                  <label htmlFor="inspector-label" className="label">
+                    Card name <span className="font-normal text-muted">(optional)</span>
                   </label>
                   <input
                     id="inspector-label"
                     type="text"
                     value={label}
                     onChange={(e) => setLabel(e.target.value)}
-                    placeholder="e.g. Front Desk Stand"
+                    placeholder="e.g. Front desk stand"
                     maxLength={120}
-                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                    className="input"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="inspector-destination" className="block text-xs font-medium text-slate-700 mb-1">
-                    Destination URL (HTTPS)
+                  <label htmlFor="inspector-destination" className="label">
+                    Destination URL
                   </label>
                   <input
                     id="inspector-destination"
@@ -452,151 +444,157 @@ export function QrInspectorDrawer({
                     value={destinationUrl}
                     onChange={(e) => setDestinationUrl(e.target.value)}
                     placeholder="https://g.page/r/your-business/review"
-                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                    className="input font-mono text-[13px]"
                   />
+                  <p className="hint">HTTPS only. The printed QR never changes.</p>
                   {urlCheck && !urlCheck.valid && (
-                    <p className="text-xs text-red-600 mt-1" role="alert">
+                    <p className="mt-1 text-[12px] text-negative" role="alert">
                       {urlCheck.error}
                     </p>
                   )}
                 </div>
 
                 {saveError && (
-                  <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2" role="alert">
+                  <p
+                    className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[12px] text-negative-ink"
+                    role="alert"
+                  >
                     {saveError}
                   </p>
                 )}
 
                 {saveMessage && (
-                  <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2" role="status">
+                  <p
+                    className="rounded-control border border-positive/30 bg-positive-soft px-3 py-2 text-[12px] text-positive-ink"
+                    role="status"
+                  >
                     {saveMessage}
                   </p>
                 )}
 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
-                  <button
+                <div className="flex flex-col justify-between gap-2.5 pt-1 sm:flex-row sm:items-center">
+                  <Button
                     type="submit"
+                    variant="primary"
                     disabled={saving}
-                    className="w-full sm:w-auto px-4 min-h-[44px] sm:min-h-[38px] text-sm sm:text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                    className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
                   >
-                    {saving ? 'Saving…' : 'Save Changes'}
-                  </button>
+                    {saving ? 'Saving…' : 'Save changes'}
+                  </Button>
 
                   {detail.qr.status === 'disabled' ? (
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
                       onClick={() => void handleToggleStatus('active')}
                       disabled={togglingStatus || !detail.qr.destination_url}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md hover:bg-emerald-100 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                      className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
                     >
-                      <Power className="w-3.5 h-3.5" />
-                      {togglingStatus ? 'Updating…' : 'Re-enable Card'}
-                    </button>
+                      <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                      {togglingStatus ? 'Updating…' : 'Re-enable card'}
+                    </Button>
                   ) : !confirmDisable ? (
-                    <button
-                      type="button"
+                    <Button
+                      variant="danger"
                       onClick={() => setConfirmDisable(true)}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-red-700 bg-white border border-red-200 rounded-md hover:bg-red-50 transition-colors whitespace-nowrap cursor-pointer"
+                      className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
                     >
-                      <Power className="w-3.5 h-3.5" />
-                      Disable Card
-                    </button>
+                      <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                      Disable card
+                    </Button>
                   ) : (
                     <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
+                      <Button
+                        variant="danger"
                         onClick={() => void handleToggleStatus('disabled')}
                         disabled={togglingStatus}
-                        className="flex-1 sm:flex-none px-3 min-h-[44px] sm:min-h-[36px] text-xs font-medium text-white bg-red-600 rounded-md hover:bg-red-700 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                        className="min-h-[44px] flex-1 sm:min-h-9 sm:flex-none"
                       >
                         {togglingStatus ? 'Disabling…' : 'Confirm disable'}
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
+                        variant="ghost"
                         onClick={() => setConfirmDisable(false)}
-                        className="px-3 min-h-[44px] sm:min-h-[36px] text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer whitespace-nowrap"
+                        className="min-h-[44px] sm:min-h-9"
                       >
                         Cancel
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </div>
               </form>
 
-              {/* Print-Ready Card Template Preview & Export */}
-              <section aria-label="Print card template" className="pt-5 border-t border-slate-200 space-y-3.5">
+              <section aria-label="Print card template" className="space-y-3.5 border-t border-line pt-5">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-slate-900">Print-Ready Card</h3>
-                  <span className="text-[11px] font-mono text-slate-500">
+                  <h3 className="text-sm font-semibold text-ink">Print-ready card</h3>
+                  <span className="font-mono text-[11px] text-muted">
                     {selectedTemplate ? selectedTemplate.shortName : 'Plain QR'}
                   </span>
                 </div>
 
-                <CardTemplatePicker
-                  value={templateId}
-                  onChange={handleTemplateChange}
-                  compact
-                />
+                <CardTemplatePicker value={templateId} onChange={handleTemplateChange} compact />
 
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
-                  <div className="sm:col-span-6 flex flex-col items-center bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-12">
+                  <div className="flex flex-col items-center rounded-card border border-line bg-raised p-3 sm:col-span-6">
                     {previewUri ? (
                       <img
                         src={previewUri}
                         alt={`Print card for ${detail.qr.code}`}
                         referrerPolicy="no-referrer"
-                        className="w-full max-w-[220px] h-auto bg-white rounded-sm border border-slate-200/80"
+                        className="h-auto w-full max-w-[220px] rounded-[4px] border border-line bg-white"
                       />
                     ) : (
-                      <div className="w-full max-w-[220px] aspect-square bg-slate-100 rounded-sm" />
+                      <div className="skeleton aspect-square w-full max-w-[220px]" />
                     )}
                   </div>
 
-                  <div className="sm:col-span-6 space-y-2.5">
+                  <div className="space-y-2.5 sm:col-span-6">
                     {selectedTemplate && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
                         onClick={handleDownloadCard}
                         disabled={downloadingCard}
-                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                        className="min-h-[44px] w-full sm:min-h-9"
                       >
-                        <Printer className="w-3.5 h-3.5" />
-                        {downloadingCard ? 'Rendering…' : 'Download Print Card'}
-                      </button>
+                        <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                        {downloadingCard ? 'Rendering…' : 'Download print card'}
+                      </Button>
                     )}
 
-                    <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none py-1">
+                    <label className="inline-flex cursor-pointer select-none items-center gap-2 py-1 text-[12px] text-muted">
                       <input
                         type="checkbox"
                         checked={includeStamp}
                         onChange={(e) => setIncludeStamp(e.target.checked)}
-                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 w-4 h-4 shrink-0"
+                        className="h-4 w-4 shrink-0 rounded-[3px] border-line-strong accent-[var(--accent)]"
                       />
                       {selectedTemplate ? 'Stamp QR ID on card' : 'Print QR ID caption'}
                     </label>
 
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
                       onClick={handleDownloadSvg}
                       disabled={downloadingSvg}
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                      className="min-h-[44px] w-full sm:min-h-9"
                     >
-                      <Download className="w-3.5 h-3.5" />
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
                       {downloadingSvg ? 'Exporting…' : 'Download QR SVG'}
-                    </button>
+                    </Button>
 
-                    <div className="pt-2 border-t border-slate-100 space-y-2">
-                      <h4 className="text-xs font-semibold text-slate-900">Recent Changes</h4>
+                    <div className="space-y-2 border-t border-line pt-3">
+                      <h4 className="text-xs font-semibold text-ink">Recent changes</h4>
                       {detail.changes.length === 0 ? (
-                        <p className="text-xs text-slate-500">No destination changes recorded yet.</p>
+                        <p className="text-[12px] text-muted">No destination changes recorded yet.</p>
                       ) : (
-                        <ul className="divide-y divide-slate-100 text-xs">
+                        <ul className="divide-y divide-line text-[12px]">
                           {detail.changes.slice(0, 3).map((ch) => (
                             <li key={ch.id} className="py-1.5 first:pt-0">
-                              <p className="font-mono text-slate-800 truncate" title={ch.new_url ?? 'Cleared'}>
+                              <p
+                                className="truncate font-mono text-ink"
+                                title={ch.new_url ?? 'Cleared'}
+                              >
                                 {ch.new_url ? truncateUrl(ch.new_url, 28) : 'Destination cleared'}
                               </p>
-                              <p className="text-[11px] text-slate-500 mt-0.5">
+                              <p className="mt-0.5 text-[11px] text-muted">
                                 {formatDateTime(ch.changed_at)} · {ch.changed_by ?? 'admin'}
                               </p>
                             </li>

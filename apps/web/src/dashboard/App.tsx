@@ -4,6 +4,7 @@ import type { UserRole } from '@tapify/core';
 import { api, setAuthToken, type AuthSessionResponse } from '../lib/api';
 import { Link, RouterProvider, useRouter } from '../lib/router';
 import { AppShell } from '../components/AppShell';
+import { buttonClass } from '../components/ui/Button';
 import { LoginPage } from './LoginPage';
 import { OverviewPage } from './OverviewPage';
 import { ManageQrsPage } from './ManageQrsPage';
@@ -106,7 +107,7 @@ function TapifyRoutes() {
   if (activateMatch?.[1]) {
     if (!authReady) {
       return (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
+        <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-muted">
           Loading…
         </div>
       );
@@ -122,7 +123,7 @@ function TapifyRoutes() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
+      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-muted">
         Loading Tapify…
       </div>
     );
@@ -180,11 +181,11 @@ function TapifyRoutes() {
   const newQrButton = (
     <Link
       to="/admin/qr/new"
-      className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0"
+      className={buttonClass({ variant: 'primary', size: 'sm', className: 'min-h-9 px-3 sm:px-3.5' })}
     >
-      <Plus className="w-3.5 h-3.5" />
+      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
       <span className="sm:hidden">New</span>
-      <span className="hidden sm:inline">New QR Code</span>
+      <span className="hidden sm:inline">New QR</span>
     </Link>
   );
 
@@ -194,7 +195,7 @@ function TapifyRoutes() {
       <AppShell
         breadcrumbs={[
           { label: 'Overview', to: '/admin' },
-          { label: 'Manage QRs' },
+          { label: 'Cards' },
         ]}
         primaryAction={newQrButton}
         adminEmail={adminEmail}
@@ -244,7 +245,7 @@ function TapifyRoutes() {
       <AppShell
         breadcrumbs={[
           { label: 'Overview', to: '/admin' },
-          { label: 'Bulk Generate' },
+          { label: 'Bulk generate' },
         ]}
         primaryAction={newQrButton}
         adminEmail={adminEmail}
@@ -262,7 +263,7 @@ function TapifyRoutes() {
     return (
       <AppShell
         breadcrumbs={[
-          { label: 'Manage QRs', to: '/admin/manage' },
+          { label: 'Cards', to: '/admin/manage' },
           { label: `QR #${id}` },
         ]}
         primaryAction={newQrButton}
