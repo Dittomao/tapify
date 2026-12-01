@@ -14,12 +14,14 @@ export function escapeCsvCell(value: string | number | null | undefined): string
 
 export function formatQrManifestCsv(links: readonly QrLink[], baseUrl: string): string {
   const headers = [
-    'code',
-    'serial',
-    'label',
+    'qr_id',
+    'batch_id',
+    'batch_name',
+    'name',
     'redirect_url',
     'destination_url',
     'status',
+    'assigned_client',
     'scan_count',
     'last_scan_at',
     'created_at',
@@ -29,11 +31,13 @@ export function formatQrManifestCsv(links: readonly QrLink[], baseUrl: string): 
   const rows = links.map((link) =>
     [
       link.code,
-      link.serial ?? '',
+      link.batch_id ?? '',
+      link.batch_name ?? '',
       link.label ?? '',
       buildRedirectUrl(baseUrl, link.code),
       link.destination_url ?? '',
       link.status,
+      link.owner_client_name ?? '',
       link.scan_count,
       link.last_scan_at ?? '',
       link.created_at,

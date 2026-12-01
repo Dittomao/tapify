@@ -71,7 +71,6 @@ export function ClientsPage() {
   const [newNotes, setNewNotes] = useState('');
   const [initialMode, setInitialMode] = useState<'none' | 'generate' | 'pick'>('generate');
   const [initialCount, setInitialCount] = useState('5');
-  const [initialSerialPrefix, setInitialSerialPrefix] = useState('');
   const [initialPickedIds, setInitialPickedIds] = useState<Set<number>>(new Set());
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -93,7 +92,6 @@ export function ClientsPage() {
   // Assign QRs panel inside client drawer
   const [assignMode, setAssignMode] = useState<'generate' | 'auto_inventory' | 'ids'>('generate');
   const [assignCount, setAssignCount] = useState('5');
-  const [assignSerialPrefix, setAssignSerialPrefix] = useState('');
   const [assignPickSearch, setAssignPickSearch] = useState('');
   const [assignPickedIds, setAssignPickedIds] = useState<Set<number>>(new Set());
   const [assignSubmitting, setAssignSubmitting] = useState(false);
@@ -103,7 +101,6 @@ export function ClientsPage() {
   const [reviewAction, setReviewAction] = useState<'approve' | 'reject'>('approve');
   const [approvedCountInput, setApprovedCountInput] = useState('');
   const [fulfillMode, setFulfillMode] = useState<'generate' | 'existing'>('generate');
-  const [reviewSerialPrefix, setReviewSerialPrefix] = useState('');
   const [reviewAdminNote, setReviewAdminNote] = useState('');
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
@@ -216,7 +213,8 @@ export function ClientsPage() {
     return unownedQrs.filter(
       (q) =>
         q.code.toLowerCase().includes(term) ||
-        (q.serial ?? '').toLowerCase().includes(term) ||
+        (q.batch_name ?? '').toLowerCase().includes(term) ||
+        (q.batch_id ?? '').toLowerCase().includes(term) ||
         (q.label ?? '').toLowerCase().includes(term)
     );
   }, [unownedQrs, assignPickSearch]);
@@ -242,7 +240,6 @@ export function ClientsPage() {
     setNewNotes('');
     setInitialMode('generate');
     setInitialCount('5');
-    setInitialSerialPrefix('');
     setInitialPickedIds(new Set());
     setCreateError(null);
     setCreatedCredentials(null);
@@ -284,9 +281,6 @@ export function ClientsPage() {
         return;
       }
       payload.initialGenerateCount = count;
-      if (initialSerialPrefix.trim()) {
-        payload.serialPrefix = initialSerialPrefix.trim();
-      }
       payload.labelPrefix = name;
     } else if (initialMode === 'pick') {
       const ids = Array.from(initialPickedIds);
@@ -401,7 +395,6 @@ export function ClientsPage() {
         res = await api.assignClientQrs(selectedClient.id, {
           mode: 'generate',
           count,
-          serialPrefix: assignSerialPrefix.trim() || undefined,
           labelPrefix: selectedClient.name,
         });
       } else if (assignMode === 'auto_inventory') {
@@ -425,7 +418,6 @@ export function ClientsPage() {
       }
 
       setAssignPickedIds(new Set());
-      setAssignSerialPrefix('');
       setDrawerNotice(
         `Assigned ${res.assignedQrs.length} QR ${res.assignedQrs.length === 1 ? 'code' : 'codes'} to ${selectedClient.name}.`
       );
@@ -455,7 +447,6 @@ export function ClientsPage() {
     setReviewAction(action);
     setApprovedCountInput(String(req.requested_count));
     setFulfillMode('generate');
-    setReviewSerialPrefix('');
     setReviewAdminNote('');
     setReviewError(null);
   };
@@ -481,7 +472,6 @@ export function ClientsPage() {
         action: reviewAction,
         approvedCount,
         fulfillMode: reviewAction === 'approve' ? fulfillMode : undefined,
-        serialPrefix: reviewSerialPrefix.trim() || undefined,
         labelPrefix: reviewingRequest.client_name,
         adminNote: reviewAdminNote.trim() || undefined,
       });
@@ -1106,35 +1096,19 @@ export function ClientsPage() {
                   </div>
 
                   {initialMode === 'generate' && (
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label htmlFor="init-qr-count" className="block text-xs font-medium text-slate-700 mb-1">
-                          Quantity (1–100)
-                        </label>
-                        <input
-                          id="init-qr-count"
-                          type="number"
-                          min={1}
-                          max={100}
-                          value={initialCount}
-                          onChange={(e) => setInitialCount(e.target.value)}
-                          className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="init-serial-prefix" className="block text-xs font-medium text-slate-700 mb-1">
-                          Serial prefix (optional)
-                        </label>
-                        <input
-                          id="init-serial-prefix"
-                          type="text"
-                          value={initialSerialPrefix}
-                          onChange={(e) => setInitialSerialPrefix(e.target.value)}
-                          placeholder="e.g. SHARMA"
-                          maxLength={20}
-                          className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900"
-                        />
-                      </div>
+                    <div>
+                      <label htmlFor="init-qr-count" className="block text-xs font-medium text-slate-700 mb-1">
+                        Quantity to generate (1–100)
+                      </label>
+                      <input
+                        id="init-qr-count"
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={initialCount}
+                        onChange={(e) => setInitialCount(e.target.value)}
+                        className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900"
+                      />
                     </div>
                   )}
 
@@ -1167,8 +1141,9 @@ export function ClientsPage() {
                                   className="rounded border-slate-300 text-blue-600"
                                 />
                                 <span className="font-mono font-semibold text-slate-900">{q.code}</span>
-                                <span className="font-mono text-slate-500">{q.serial ?? `#${q.id}`}</span>
-                                <span className="text-slate-600 truncate">{q.label ?? 'Unassigned'}</span>
+                                <span className="text-slate-600 truncate">
+                                  {q.label ?? q.batch_name ?? 'Unassigned'}
+                                </span>
                               </span>
                               <StatusText status={q.status} />
                             </label>
@@ -1300,34 +1275,19 @@ export function ClientsPage() {
                 </div>
 
                 {assignMode === 'generate' && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="drawer-gen-count" className="block text-xs font-medium text-slate-700 mb-1">
-                        New QRs to generate
-                      </label>
-                      <input
-                        id="drawer-gen-count"
-                        type="number"
-                        min={1}
-                        max={100}
-                        value={assignCount}
-                        onChange={(e) => setAssignCount(e.target.value)}
-                        className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="drawer-serial-prefix" className="block text-xs font-medium text-slate-700 mb-1">
-                        Serial prefix (optional)
-                      </label>
-                      <input
-                        id="drawer-serial-prefix"
-                        type="text"
-                        value={assignSerialPrefix}
-                        onChange={(e) => setAssignSerialPrefix(e.target.value)}
-                        placeholder="e.g. BATCH2"
-                        className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900"
-                      />
-                    </div>
+                  <div>
+                    <label htmlFor="drawer-gen-count" className="block text-xs font-medium text-slate-700 mb-1">
+                      New QRs to generate (1–100)
+                    </label>
+                    <input
+                      id="drawer-gen-count"
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={assignCount}
+                      onChange={(e) => setAssignCount(e.target.value)}
+                      className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900"
+                    />
                   </div>
                 )}
 
@@ -1354,7 +1314,7 @@ export function ClientsPage() {
                       type="search"
                       value={assignPickSearch}
                       onChange={(e) => setAssignPickSearch(e.target.value)}
-                      placeholder="Filter unowned QRs by code, serial, or label…"
+                      placeholder="Filter unowned QRs by QR ID, batch, or name…"
                       className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md text-slate-900"
                     />
                     <div className="max-h-40 overflow-y-auto bg-white border border-slate-200 rounded-md divide-y divide-slate-100">
@@ -1381,8 +1341,9 @@ export function ClientsPage() {
                                 className="rounded border-slate-300 text-blue-600"
                               />
                               <span className="font-mono font-semibold text-slate-900">{q.code}</span>
-                              <span className="font-mono text-slate-500">{q.serial ?? `#${q.id}`}</span>
-                              <span className="text-slate-600 truncate">{q.label ?? 'Untitled'}</span>
+                              <span className="text-slate-600 truncate">
+                                {q.label ?? q.batch_name ?? 'Untitled'}
+                              </span>
                             </span>
                             <StatusText status={q.status} />
                           </label>
@@ -1456,7 +1417,12 @@ export function ClientsPage() {
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <span className="font-mono font-semibold text-slate-900">{q.code}</span>
-                                <span className="font-mono text-slate-500">{q.serial ?? `#${q.id}`}</span>
+                                {q.batch_name && (
+                                  <>
+                                    <span className="text-slate-300">·</span>
+                                    <span className="text-slate-500 truncate">{q.batch_name}</span>
+                                  </>
+                                )}
                                 <span className="text-slate-300">·</span>
                                 <StatusText status={q.status} />
                               </div>
@@ -1688,22 +1654,6 @@ export function ClientsPage() {
                   </div>
                 </div>
 
-                {fulfillMode === 'generate' && (
-                  <div>
-                    <label htmlFor="review-serial-prefix" className="block text-xs font-medium text-slate-700 mb-1">
-                      Serial prefix (optional)
-                    </label>
-                    <input
-                      id="review-serial-prefix"
-                      type="text"
-                      value={reviewSerialPrefix}
-                      onChange={(e) => setReviewSerialPrefix(e.target.value)}
-                      placeholder="e.g. EXTRA"
-                      maxLength={20}
-                      className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900"
-                    />
-                  </div>
-                )}
               </>
             )}
 

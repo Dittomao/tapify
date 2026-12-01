@@ -17,6 +17,8 @@ export interface CreateQrInput {
   destinationUrl?: string | null;
   code?: string | null;
   ownerClientId?: number | null;
+  batchId?: string | null;
+  batchName?: string | null;
 }
 
 export interface BulkCreateQrInput {
@@ -24,6 +26,7 @@ export interface BulkCreateQrInput {
   serialPrefix?: string;
   startSequence?: number;
   labelPrefix?: string;
+  batchName?: string;
   ownerClientId?: number | null;
 }
 

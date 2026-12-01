@@ -51,7 +51,6 @@ export function QrInspectorDrawer({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [label, setLabel] = useState('');
-  const [serial, setSerial] = useState('');
   const [destinationUrl, setDestinationUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -94,7 +93,6 @@ export function QrInspectorDrawer({
         if (cancelled) return;
         setDetail(res);
         setLabel(res.qr.label ?? '');
-        setSerial(res.qr.serial ?? '');
         setDestinationUrl(res.qr.destination_url ?? '');
       })
       .catch((err) => {
@@ -129,11 +127,7 @@ export function QrInspectorDrawer({
     }
     let active = true;
     if (selectedTemplate) {
-      const stampText = includeStamp
-        ? detail.qr.serial
-          ? `${detail.qr.serial} · ${detail.qr.code}`
-          : detail.qr.code
-        : null;
+      const stampText = includeStamp ? detail.qr.code : null;
       renderCardTemplateDataUrl({
         redirectUrl,
         template: selectedTemplate,
@@ -152,7 +146,6 @@ export function QrInspectorDrawer({
         errorCorrectionLevel: 'Q',
         margin: 4,
         captionCode: includeStamp ? detail.qr.code : undefined,
-        captionSerial: includeStamp ? detail.qr.serial : undefined,
       })
         .then((svg) => {
           if (active) setPreviewUri(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
@@ -194,12 +187,10 @@ export function QrInspectorDrawer({
             })
           : await api.updateQr(detail.qr.id, {
               label: label.trim(),
-              serial: serial.trim(),
               destinationUrl: destinationUrl.trim(),
             });
       setDetail(updated);
       setLabel(updated.qr.label ?? '');
-      setSerial(updated.qr.serial ?? '');
       setDestinationUrl(updated.qr.destination_url ?? '');
       setSaveMessage('Changes saved live.');
       onUpdated(updated.qr);
@@ -249,7 +240,7 @@ export function QrInspectorDrawer({
     try {
       await downloadSingleCardTemplate({
         code: detail.qr.code,
-        serial: detail.qr.serial,
+        serial: null,
         baseUrl: detail.publicBaseUrl || window.location.origin,
         template: selectedTemplate,
         errorCorrectionLevel: 'Q',
@@ -266,10 +257,7 @@ export function QrInspectorDrawer({
     if (!detail) return;
     setDownloadingSvg(true);
     try {
-      const baseName = `${detail.qr.serial ? `${detail.qr.serial}_` : ''}${detail.qr.code}`.replace(
-        /[^A-Za-z0-9._-]/g,
-        '-'
-      );
+      const baseName = detail.qr.code.replace(/[^A-Za-z0-9._-]/g, '-');
       if (mode === 'client') {
         await api.downloadClientSvg(detail.qr.id, `${baseName}.svg`, 'Q', includeStamp);
       } else {
@@ -312,17 +300,20 @@ export function QrInspectorDrawer({
                   <h2 className="text-lg font-mono font-bold text-slate-900 tracking-tight">
                     {detail.qr.code}
                   </h2>
-                  {detail.qr.serial && (
+                  {detail.qr.batch_name && (
                     <>
                       <span className="text-slate-300" aria-hidden="true">·</span>
-                      <span className="text-xs font-mono text-slate-600">{detail.qr.serial}</span>
+                      <span className="text-xs font-medium text-slate-700">{detail.qr.batch_name}</span>
+                      {detail.qr.batch_id && (
+                        <span className="text-[11px] font-mono text-slate-400">({detail.qr.batch_id})</span>
+                      )}
                     </>
                   )}
                   <span className="text-slate-300" aria-hidden="true">·</span>
                   <StatusText status={detail.qr.status} />
                 </div>
                 <p className="text-xs text-slate-500 mt-1 truncate">
-                  {clientName ? `${clientName} · ` : ''}
+                  {detail.qr.owner_client_name ? `Client: ${detail.qr.owner_client_name} · ` : clientName ? `${clientName} · ` : ''}
                   Created {formatDateTime(detail.qr.created_at)}
                 </p>
               </>
@@ -438,7 +429,7 @@ export function QrInspectorDrawer({
 
                 <div>
                   <label htmlFor="inspector-label" className="block text-xs font-medium text-slate-700 mb-1">
-                    {mode === 'client' ? 'Card label' : 'Customer / Card label'}
+                    Card name (optional)
                   </label>
                   <input
                     id="inspector-label"
@@ -449,49 +440,7 @@ export function QrInspectorDrawer({
                     maxLength={120}
                     className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
                   />
-                  {mode === 'admin' && (
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Tip: Use &ldquo;Customer Name — Location&rdquo; to automatically group cards by customer.
-                    </p>
-                  )}
                 </div>
-
-                {mode === 'admin' ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="inspector-serial" className="block text-xs font-medium text-slate-700 mb-1">
-                        Serial number
-                      </label>
-                      <input
-                        id="inspector-serial"
-                        type="text"
-                        value={serial}
-                        onChange={(e) => setSerial(e.target.value)}
-                        placeholder="e.g. TPF-0005"
-                        maxLength={40}
-                        className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                      />
-                    </div>
-                    <div className="flex items-end">
-                      <button
-                        type="button"
-                        onClick={handleDownloadSvg}
-                        disabled={downloadingSvg}
-                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        {downloadingSvg ? 'Exporting…' : 'Download SVG'}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-xs">
-                    <span className="text-slate-500">Serial number</span>
-                    <span className="font-mono font-medium text-slate-800">
-                      {detail.qr.serial ?? `#${detail.qr.id}`}
-                    </span>
-                  </div>
-                )}
 
                 <div>
                   <label htmlFor="inspector-destination" className="block text-xs font-medium text-slate-700 mb-1">
@@ -623,7 +572,7 @@ export function QrInspectorDrawer({
                         onChange={(e) => setIncludeStamp(e.target.checked)}
                         className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 w-4 h-4 shrink-0"
                       />
-                      {selectedTemplate ? 'Stamp serial & code on card' : 'Print code caption'}
+                      {selectedTemplate ? 'Stamp QR ID on card' : 'Print QR ID caption'}
                     </label>
 
                     <button

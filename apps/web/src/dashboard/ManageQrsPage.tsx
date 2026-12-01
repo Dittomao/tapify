@@ -4,11 +4,15 @@ import {
   ArrowUp,
   ArrowUpDown,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
   Download,
+  GripVertical,
   Layers,
+  List,
+  Package,
   Power,
   Printer,
   Search,
@@ -23,6 +27,7 @@ import {
   extractClientGroup,
   extractDestinationHost,
   filterAndSortQrs,
+  groupQrsByBatch,
   validateDestinationUrl,
   type ClientAccountSummary,
   type QrLink,
@@ -35,6 +40,11 @@ import { Link } from '../lib/router';
 import { StatusText } from '../components/StatusText';
 import { QrInspectorDrawer } from '../components/QrInspectorDrawer';
 import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
+import {
+  ClientDropDock,
+  serializeQrDrag,
+  type QrDragPayload,
+} from '../components/ClientDropDock';
 
 const PAGE_SIZE = 25;
 
@@ -42,9 +52,9 @@ const SORT_OPTIONS: Array<{ value: QrSortKey; label: string }> = [
   { value: 'created_desc', label: 'Newest first' },
   { value: 'scans_desc', label: 'Most scanned' },
   { value: 'last_scan_desc', label: 'Recently scanned' },
-  { value: 'client_asc', label: 'Customer / Label (A–Z)' },
+  { value: 'code_asc', label: 'QR ID (A–Z)' },
+  { value: 'client_asc', label: 'Card Name (A–Z)' },
   { value: 'destination_asc', label: 'Destination link (A–Z)' },
-  { value: 'serial_asc', label: 'Serial number (A–Z)' },
   { value: 'scans_asc', label: 'Least scanned' },
   { value: 'created_asc', label: 'Oldest first' },
 ];
@@ -67,6 +77,14 @@ export function ManageQrsPage() {
   const [page, setPage] = useState(1);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
+  // View mode & drag-and-drop state
+  const [viewMode, setViewMode] = useState<'list' | 'batches'>('list');
+  const [expandedBatches, setExpandedBatches] = useState<Set<string>>(new Set());
+  const [activeDrag, setActiveDrag] = useState<QrDragPayload | null>(null);
+  const [assigningClientId, setAssigningClientId] = useState<number | null>(null);
+  const [recentlyAssignedClientId, setRecentlyAssignedClientId] = useState<number | null>(null);
+  const [batchDownloadLinks, setBatchDownloadLinks] = useState<QrLink[] | null>(null);
+
   // Selection, inspector drawer, and batch modal state
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [inspectingId, setInspectingId] = useState<number | null>(null);
@@ -77,7 +95,6 @@ export function ManageQrsPage() {
   >(null);
   const [batchClientId, setBatchClientId] = useState<string>('');
   const [batchLabel, setBatchLabel] = useState('');
-  const [batchAppendSerial, setBatchAppendSerial] = useState(true);
   const [batchDestUrl, setBatchDestUrl] = useState('');
   const [batchSubmitting, setBatchSubmitting] = useState(false);
   const [batchError, setBatchError] = useState<string | null>(null);
@@ -132,6 +149,8 @@ export function ManageQrsPage() {
     const targetOwnerId = Number(ownerFilter);
     return base.filter((item) => item.owner_client_id === targetOwnerId);
   }, [links, search, statusFilter, clientFilter, ownerFilter, domainFilter, batchFilter, sortBy]);
+
+  const batchGroups = useMemo(() => groupQrsByBatch(filteredLinks), [filteredLinks]);
 
   // Reset pagination whenever filter criteria change
   useEffect(() => {
@@ -306,8 +325,66 @@ export function ManageQrsPage() {
     void runBatchAction('assign', {
       destinationUrl: trimmedUrl || undefined,
       label: trimmedLabel || undefined,
-      appendSerialToLabel: batchAppendSerial,
+      appendSerialToLabel: false,
     });
+  };
+
+  const toggleBatchExpanded = (batchKey: string) => {
+    setExpandedBatches((prev) => {
+      const next = new Set(prev);
+      if (next.has(batchKey)) next.delete(batchKey);
+      else next.add(batchKey);
+      return next;
+    });
+  };
+
+  const selectBatchItems = (batchItems: QrLink[]) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      const allSelected = batchItems.every((i) => next.has(i.id));
+      for (const item of batchItems) {
+        if (allSelected) next.delete(item.id);
+        else next.add(item.id);
+      }
+      return next;
+    });
+  };
+
+  const handleDropAssignToClient = async (
+    client: ClientAccountSummary,
+    payload: QrDragPayload
+  ) => {
+    setAssigningClientId(client.id);
+    setError(null);
+    setFeedbackNotice(null);
+    try {
+      await api.assignClientQrs(client.id, {
+        mode: 'ids',
+        qrIds: payload.qrIds,
+      });
+      const assignedSet = new Set(payload.qrIds);
+      setLinks((prev) =>
+        prev.map((item) =>
+          assignedSet.has(item.id)
+            ? { ...item, owner_client_id: client.id, owner_client_name: client.name }
+            : item
+        )
+      );
+      const clientsRes = await api.listClients();
+      setClientAccounts(clientsRes.clients);
+      setRecentlyAssignedClientId(client.id);
+      setFeedbackNotice(
+        `Assigned ${payload.qrIds.length} ${payload.qrIds.length === 1 ? 'QR code' : 'QR codes'} (${payload.label}) to ${client.name}.`
+      );
+      window.setTimeout(() => {
+        setRecentlyAssignedClientId((cur) => (cur === client.id ? null : cur));
+      }, 2400);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not assign QR codes to client.');
+    } finally {
+      setAssigningClientId(null);
+      setActiveDrag(null);
+    }
   };
 
   const selectedLinks = useMemo(
@@ -351,6 +428,43 @@ export function ManageQrsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="tablist"
+            aria-label="Catalog view mode"
+            className="inline-flex items-center p-1 bg-slate-200/70 rounded-md"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'list'}
+              onClick={() => setViewMode('list')}
+              className={`inline-flex items-center gap-1.5 px-2.5 min-h-[34px] sm:min-h-[28px] text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                viewMode === 'list'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              List
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'batches'}
+              onClick={() => setViewMode('batches')}
+              className={`inline-flex items-center gap-1.5 px-2.5 min-h-[34px] sm:min-h-[28px] text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                viewMode === 'batches'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Package className="w-3.5 h-3.5" />
+              Batches
+              <span className="font-mono tabular-nums text-[11px] text-slate-400">
+                {batchGroups.length}
+              </span>
+            </button>
+          </div>
           <button
             type="button"
             onClick={() =>
@@ -417,7 +531,7 @@ export function ManageQrsPage() {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search code, serial, customer, link, domain…"
+              placeholder="Search QR ID, card name, batch, client, or link…"
               aria-label="Search QR codes by any parameter"
               className="w-full pl-9 pr-10 min-h-[44px] sm:min-h-[38px] py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
             />
@@ -560,15 +674,15 @@ export function ManageQrsPage() {
 
             {facets.batches.length > 0 && (
               <select
-                aria-label="Filter by serial batch"
+                aria-label="Filter by batch"
                 value={batchFilter}
                 onChange={(e) => setBatchFilter(e.target.value)}
-                className="w-full lg:w-auto px-2.5 min-h-[42px] sm:min-h-[34px] py-1.5 text-base sm:text-xs bg-white border border-slate-300 rounded-md text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 cursor-pointer"
+                className="w-full lg:w-auto lg:max-w-[210px] px-2.5 min-h-[42px] sm:min-h-[34px] py-1.5 text-base sm:text-xs bg-white border border-slate-300 rounded-md text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 cursor-pointer"
               >
                 <option value="all">All batches</option>
                 {facets.batches.map((b) => (
                   <option key={b.value} value={b.value}>
-                    {b.value} ({b.count})
+                    {b.label ?? b.value} ({b.count})
                   </option>
                 ))}
               </select>
@@ -688,11 +802,204 @@ export function ManageQrsPage() {
         </div>
       )}
 
-      {/* Main QR Catalog (Mobile Cards + Desktop Table) */}
-      <section
-        aria-label="QR code catalog"
-        className="bg-white border border-slate-200 rounded-lg overflow-hidden"
-      >
+      {/* Batches View with Drag-and-Drop Client Credential Dock */}
+      {viewMode === 'batches' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <section aria-label="QR code batches" className="lg:col-span-8 space-y-3">
+            {loading ? (
+              <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="h-20 bg-slate-100 rounded-md animate-pulse" />
+                ))}
+              </div>
+            ) : batchGroups.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-lg p-8 sm:p-12 text-center">
+                <p className="text-sm font-medium text-slate-900">No batches match your filters</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  Generate a bulk batch or clear your active search filters.
+                </p>
+              </div>
+            ) : (
+              batchGroups.map((group) => {
+                const groupKey = group.batchId ?? '__single__';
+                const expanded = expandedBatches.has(groupKey);
+                const allBatchChecked =
+                  group.items.length > 0 && group.items.every((item) => selectedIds.has(item.id));
+                const ownerSummary = group.mixedOwners
+                  ? 'Multiple owners'
+                  : group.ownerClientName ?? 'Admin inventory';
+
+                return (
+                  <article
+                    key={groupKey}
+                    data-testid={`batch-group-${groupKey}`}
+                    draggable
+                    onDragStart={(e) => {
+                      const payload: QrDragPayload = {
+                        qrIds: group.items.map((i) => i.id),
+                        label: group.batchName,
+                      };
+                      serializeQrDrag(e, payload);
+                      setActiveDrag(payload);
+                    }}
+                    onDragEnd={() => setActiveDrag(null)}
+                    className="bg-white border border-slate-200 rounded-lg overflow-hidden hover:border-slate-300 transition-colors"
+                  >
+                    <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span
+                          className="mt-0.5 text-slate-400 cursor-grab active:cursor-grabbing shrink-0"
+                          title="Drag this batch onto a client credential"
+                          aria-hidden="true"
+                        >
+                          <GripVertical className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <h2 className="text-sm font-semibold text-slate-900 truncate">
+                              {group.batchName}
+                            </h2>
+                            {group.batchId && (
+                              <span className="text-xs font-mono text-slate-500">
+                                {group.batchId}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-500 font-mono tabular-nums mt-1">
+                            {group.totalCount} {group.totalCount === 1 ? 'QR' : 'QRs'} ·{' '}
+                            {group.activeCount} active · {group.unassignedCount} unassigned ·{' '}
+                            <span className="font-sans text-slate-700 font-medium">
+                              {ownerSummary}
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-6 sm:pl-0">
+                        <button
+                          type="button"
+                          onClick={() => selectBatchItems(group.items)}
+                          className={`px-2.5 min-h-[34px] text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                            allBatchChecked
+                              ? 'bg-slate-900 text-white border-slate-900'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          {allBatchChecked ? 'Selected' : 'Select'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBatchDownloadLinks(group.items);
+                            setBatchModal('print');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 min-h-[34px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          Download
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleBatchExpanded(groupKey)}
+                          aria-expanded={expanded}
+                          className="inline-flex items-center gap-1 px-2.5 min-h-[34px] text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          {expanded ? 'Hide QRs' : 'Show QRs'}
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 transition-transform ${
+                              expanded ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+
+                    {expanded && (
+                      <div className="border-t border-slate-200 divide-y divide-slate-100 bg-slate-50/40">
+                        {group.items.map((item) => (
+                          <div
+                            key={item.id}
+                            draggable
+                            onDragStart={(e) => {
+                              e.stopPropagation();
+                              const payload: QrDragPayload = {
+                                qrIds: [item.id],
+                                label: item.code,
+                              };
+                              serializeQrDrag(e, payload);
+                              setActiveDrag(payload);
+                            }}
+                            onDragEnd={() => setActiveDrag(null)}
+                            className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-white transition-colors"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <GripVertical
+                                className="w-3.5 h-3.5 text-slate-300 cursor-grab shrink-0"
+                                aria-hidden="true"
+                              />
+                              <input
+                                type="checkbox"
+                                checked={selectedIds.has(item.id)}
+                                onChange={() => toggleRowSelection(item.id)}
+                                aria-label={`Select QR ${item.code}`}
+                                className="rounded border-slate-300 text-blue-600 cursor-pointer shrink-0"
+                              />
+                              <span className="font-mono font-semibold text-slate-900 shrink-0">
+                                {item.code}
+                              </span>
+                              <span className="text-slate-600 truncate">
+                                {item.label ?? item.destination_url ?? 'Not assigned yet'}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-3 shrink-0">
+                              <span className="hidden sm:inline text-slate-500">
+                                {item.owner_client_name ?? 'Admin'}
+                              </span>
+                              <StatusText status={item.status} />
+                              <button
+                                type="button"
+                                onClick={() => setInspectingId(item.id)}
+                                className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-50 cursor-pointer"
+                              >
+                                Inspect
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                );
+              })
+            )}
+          </section>
+
+          <div className="lg:col-span-4 lg:sticky lg:top-20">
+            <ClientDropDock
+              clients={clientAccounts}
+              activeDrag={activeDrag}
+              quickAssignPayload={
+                selectedLinks.length > 0
+                  ? {
+                      qrIds: selectedLinks.map((l) => l.id),
+                      label: `${selectedLinks.length} selected ${selectedLinks.length === 1 ? 'QR' : 'QRs'}`,
+                    }
+                  : null
+              }
+              assigningClientId={assigningClientId}
+              recentlyAssignedClientId={recentlyAssignedClientId}
+              onAssignToClient={handleDropAssignToClient}
+              title="Drop Batch onto Client"
+              subtitle="Drag any batch card on the left and drop it onto a client credential to assign ownership instantly."
+            />
+          </div>
+        </div>
+      ) : (
+        /* Main QR Catalog (Mobile Cards + Desktop Table) */
+        <section
+          aria-label="QR code catalog"
+          className="bg-white border border-slate-200 rounded-lg overflow-hidden"
+        >
         <div className="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/50 text-xs text-slate-500">
           <div className="flex items-center gap-3 min-w-0">
             {pageItems.length > 0 && (
@@ -792,9 +1099,11 @@ export function ManageQrsPage() {
                               <span className="font-mono font-semibold text-sm text-slate-900">
                                 {item.code}
                               </span>
-                              <span className="font-mono text-xs text-slate-500 truncate">
-                                {item.serial ?? `#${item.id}`}
-                              </span>
+                              {item.batch_name && (
+                                <span className="text-xs text-slate-500 truncate">
+                                  {item.batch_name}
+                                </span>
+                              )}
                             </div>
                             <StatusText status={item.status} />
                           </div>
@@ -875,11 +1184,11 @@ export function ManageQrsPage() {
                     <th className="py-2.5 px-3">
                       <button
                         type="button"
-                        onClick={() => handleSortHeader('serial_asc', 'created_desc')}
+                        onClick={() => handleSortHeader('code_asc', 'created_desc')}
                         className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer whitespace-nowrap"
                       >
-                        Code / Serial
-                        {renderSortIcon('serial_asc')}
+                        QR ID
+                        {renderSortIcon('code_asc')}
                       </button>
                     </th>
                     <th className="py-2.5 px-3">
@@ -888,7 +1197,7 @@ export function ManageQrsPage() {
                         onClick={() => handleSortHeader('client_asc', 'created_desc')}
                         className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer whitespace-nowrap"
                       >
-                        Customer / Label
+                        Card Name &amp; Owner
                         {renderSortIcon('client_asc')}
                       </button>
                     </th>
@@ -962,9 +1271,14 @@ export function ManageQrsPage() {
                           <div className="font-mono font-semibold text-slate-900 text-xs">
                             {item.code}
                           </div>
-                          <div className="font-mono text-[11px] text-slate-500 mt-0.5">
-                            {item.serial ?? `#${item.id}`}
-                          </div>
+                          {item.batch_name && (
+                            <div
+                              className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[160px]"
+                              title={item.batch_id ? `${item.batch_name} (${item.batch_id})` : item.batch_name}
+                            >
+                              {item.batch_name}
+                            </div>
+                          )}
                         </td>
 
                         <td className="py-3 px-3 max-w-[230px]">
@@ -1077,6 +1391,7 @@ export function ManageQrsPage() {
           </div>
         )}
       </section>
+      )}
 
       {/* Slide-Over / Bottom-Sheet QR Inspector Drawer */}
       <QrInspectorDrawer
@@ -1125,7 +1440,7 @@ export function ManageQrsPage() {
 
             <div>
               <label htmlFor="batch-customer-label" className="block text-xs font-medium text-slate-700 mb-1">
-                Customer / Card label (optional)
+                Card name (optional)
               </label>
               <input
                 id="batch-customer-label"
@@ -1136,15 +1451,6 @@ export function ManageQrsPage() {
                 maxLength={100}
                 className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
               />
-              <label className="mt-2.5 inline-flex items-start gap-2 text-xs text-slate-600 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={batchAppendSerial}
-                  onChange={(e) => setBatchAppendSerial(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-                />
-                <span>Append each card&apos;s serial number (e.g. &ldquo;Sharma Dental — TPF-0006&rdquo;)</span>
-              </label>
             </div>
 
             <div>
@@ -1245,12 +1551,16 @@ export function ManageQrsPage() {
       {/* Batch Template Download Modal */}
       <TemplateDownloadModal
         open={batchModal === 'print'}
-        links={selectedLinks}
+        links={batchDownloadLinks ?? selectedLinks}
         baseUrl={publicBaseUrl}
-        onClose={() => setBatchModal(null)}
+        onClose={() => {
+          setBatchModal(null);
+          setBatchDownloadLinks(null);
+        }}
         onSuccess={(msg) => {
           setFeedbackNotice(msg);
           setSelectedIds(new Set());
+          setBatchDownloadLinks(null);
         }}
       />
 

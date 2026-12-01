@@ -105,6 +105,8 @@ export function ClientPortalPage({
       if (!term) return true;
       return (
         item.code.toLowerCase().includes(term) ||
+        (item.batch_name ?? '').toLowerCase().includes(term) ||
+        (item.batch_id ?? '').toLowerCase().includes(term) ||
         (item.serial ?? '').toLowerCase().includes(term) ||
         (item.label ?? '').toLowerCase().includes(term) ||
         (item.destination_url ?? '').toLowerCase().includes(term)
@@ -429,7 +431,7 @@ export function ClientPortalPage({
                     type="search"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search your QR codes by code, serial, label, or link…"
+                    placeholder="Search your QR codes by QR ID, name, batch, or link…"
                     aria-label="Search your QR codes"
                     className="w-full pl-9 pr-3 min-h-[42px] sm:min-h-[38px] text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
                   />
@@ -590,12 +592,16 @@ export function ClientPortalPage({
                                   className="w-full text-left space-y-1 cursor-pointer"
                                 >
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="font-mono font-semibold text-sm text-slate-900">
-                                      {item.code}{' '}
-                                      <span className="font-normal text-xs text-slate-500">
-                                        {item.serial ?? `#${item.id}`}
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span className="font-mono font-semibold text-sm text-slate-900">
+                                        {item.code}
                                       </span>
-                                    </span>
+                                      {item.batch_name && (
+                                        <span className="text-xs text-slate-500 truncate">
+                                          {item.batch_name}
+                                        </span>
+                                      )}
+                                    </div>
                                     <StatusText status={item.status} />
                                   </div>
                                   <p className="text-sm font-medium text-slate-900 truncate">
@@ -654,8 +660,8 @@ export function ClientPortalPage({
                                 className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
                               />
                             </th>
-                            <th className="py-2.5 px-3">Code / Serial</th>
-                            <th className="py-2.5 px-3">Card Label</th>
+                            <th className="py-2.5 px-3">QR ID</th>
+                            <th className="py-2.5 px-3">Card Name</th>
                             <th className="py-2.5 px-3">Destination URL</th>
                             <th className="py-2.5 px-3">Status</th>
                             <th className="py-2.5 px-3 text-right">Scans</th>
@@ -690,9 +696,11 @@ export function ClientPortalPage({
                                   <div className="font-mono font-semibold text-xs text-slate-900">
                                     {item.code}
                                   </div>
-                                  <div className="font-mono text-[11px] text-slate-500 mt-0.5">
-                                    {item.serial ?? `#${item.id}`}
-                                  </div>
+                                  {item.batch_name && (
+                                    <div className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[160px]" title={item.batch_name}>
+                                      {item.batch_name}
+                                    </div>
+                                  )}
                                 </td>
                               <td className="py-3 px-3 max-w-[200px] truncate font-medium text-slate-900">
                                 {item.label ?? 'Untitled card'}

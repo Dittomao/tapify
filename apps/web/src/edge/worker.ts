@@ -397,6 +397,11 @@ export function createWorkerHandler(
         if (method === 'POST' && pathname === '/api/admin/qr/bulk') {
           const body = await readJsonBody(request);
           try {
+            const rawOwner = body.ownerClientId;
+            const ownerClientId =
+              typeof rawOwner === 'number' && Number.isInteger(rawOwner) && rawOwner > 0
+                ? rawOwner
+                : null;
             const items = await repo.createBulk({
               count: Number(body.count),
               serialPrefix: typeof body.serialPrefix === 'string' ? body.serialPrefix : '',
@@ -405,8 +410,20 @@ export function createWorkerHandler(
                   ? Number(body.startSequence)
                   : 1,
               labelPrefix: typeof body.labelPrefix === 'string' ? body.labelPrefix : '',
+              batchName: typeof body.batchName === 'string' ? body.batchName : undefined,
+              ownerClientId,
             });
-            return jsonResponse({ items, publicBaseUrl: baseUrl }, 201);
+            return jsonResponse(
+              {
+                items,
+                batch: {
+                  id: items[0]?.batch_id ?? null,
+                  name: items[0]?.batch_name ?? null,
+                },
+                publicBaseUrl: baseUrl,
+              },
+              201
+            );
           } catch (err) {
             return jsonResponse({ error: err instanceof Error ? err.message : 'Bulk failed.' }, 400);
           }

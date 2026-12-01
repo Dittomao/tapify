@@ -1,6 +1,7 @@
 import {
   canTransitionStatus,
   formatSerial,
+  generateBatchId,
   generateCode,
   isValidCode,
   normalizeCode,
@@ -124,8 +125,8 @@ export class D1QrRepository implements QrRepository {
     const { results: cols } = await this.db
       .prepare('PRAGMA table_info(qr_links)')
       .all<{ name: string }>();
-    const hasOwnerCol = cols.some((c) => c.name === 'owner_client_id');
-    if (!hasOwnerCol) {
+    const existingCols = new Set(cols.map((c) => c.name));
+    if (!existingCols.has('owner_client_id')) {
       try {
         await this.db
           .prepare('ALTER TABLE qr_links ADD COLUMN owner_client_id INTEGER')
@@ -134,8 +135,25 @@ export class D1QrRepository implements QrRepository {
         // Column may already have been added concurrently
       }
     }
+    if (!existingCols.has('batch_id')) {
+      try {
+        await this.db.prepare('ALTER TABLE qr_links ADD COLUMN batch_id TEXT').run();
+      } catch {
+        // Column may already have been added concurrently
+      }
+    }
+    if (!existingCols.has('batch_name')) {
+      try {
+        await this.db.prepare('ALTER TABLE qr_links ADD COLUMN batch_name TEXT').run();
+      } catch {
+        // Column may already have been added concurrently
+      }
+    }
     await this.db
       .prepare('CREATE INDEX IF NOT EXISTS idx_qr_links_owner ON qr_links (owner_client_id)')
+      .run();
+    await this.db
+      .prepare('CREATE INDEX IF NOT EXISTS idx_qr_links_batch ON qr_links (batch_id)')
       .run();
     this.clientSchemaReady = true;
   }
@@ -170,13 +188,13 @@ export class D1QrRepository implements QrRepository {
     if (query) {
       const pattern = `%${query}%`;
       conditions.push(
-        '(q.code LIKE ? COLLATE NOCASE OR q.serial LIKE ? COLLATE NOCASE OR q.label LIKE ? COLLATE NOCASE OR q.destination_url LIKE ? COLLATE NOCASE OR c.name LIKE ? COLLATE NOCASE)'
+        '(q.code LIKE ? COLLATE NOCASE OR q.serial LIKE ? COLLATE NOCASE OR q.batch_id LIKE ? COLLATE NOCASE OR q.batch_name LIKE ? COLLATE NOCASE OR q.label LIKE ? COLLATE NOCASE OR q.destination_url LIKE ? COLLATE NOCASE OR c.name LIKE ? COLLATE NOCASE)'
       );
-      bindings.push(pattern, pattern, pattern, pattern, pattern);
+      bindings.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern);
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-    const sql = `SELECT q.id, q.code, q.serial, q.label, q.destination_url, q.status, q.redirect_mode, q.scan_count, q.last_scan_at, q.created_at, q.activated_at, q.updated_at, q.owner_client_id, c.name AS owner_client_name
+    const sql = `SELECT q.id, q.code, q.serial, q.label, q.batch_id, q.batch_name, q.destination_url, q.status, q.redirect_mode, q.scan_count, q.last_scan_at, q.created_at, q.activated_at, q.updated_at, q.owner_client_id, c.name AS owner_client_name
       FROM qr_links q
       LEFT JOIN client_accounts c ON c.id = q.owner_client_id
       ${whereClause}
@@ -190,7 +208,7 @@ export class D1QrRepository implements QrRepository {
     await this.ensureClientSchema();
     return this.db
       .prepare(
-        `SELECT q.id, q.code, q.serial, q.label, q.destination_url, q.status, q.redirect_mode, q.scan_count, q.last_scan_at, q.created_at, q.activated_at, q.updated_at, q.owner_client_id, c.name AS owner_client_name
+        `SELECT q.id, q.code, q.serial, q.label, q.batch_id, q.batch_name, q.destination_url, q.status, q.redirect_mode, q.scan_count, q.last_scan_at, q.created_at, q.activated_at, q.updated_at, q.owner_client_id, c.name AS owner_client_name
          FROM qr_links q
          LEFT JOIN client_accounts c ON c.id = q.owner_client_id
          WHERE q.id = ?`
@@ -251,6 +269,8 @@ export class D1QrRepository implements QrRepository {
     const code = await this.allocateUniqueCode(input.code);
     const label = cleanOptionalText(input.label, 120);
     const serial = cleanOptionalText(input.serial, 40);
+    const batchId = cleanOptionalText(input.batchId, 32);
+    const batchName = cleanOptionalText(input.batchName, 80);
 
     if (serial && (await this.isSerialTaken(serial))) {
       throw new Error(`Serial "${serial}" is already assigned to another QR code.`);
@@ -282,10 +302,22 @@ export class D1QrRepository implements QrRepository {
 
     const insertRes = await this.db
       .prepare(
-        `INSERT INTO qr_links (code, serial, label, destination_url, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at, owner_client_id)
-         VALUES (?, ?, ?, ?, ?, 'direct', 0, NULL, ?, ?, ?, ?)`
+        `INSERT INTO qr_links (code, serial, label, batch_id, batch_name, destination_url, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at, owner_client_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'direct', 0, NULL, ?, ?, ?, ?)`
       )
-      .bind(code, serial, label, normalizedDestination, status, now, activatedAt, now, ownerClientId)
+      .bind(
+        code,
+        serial,
+        label,
+        batchId,
+        batchName,
+        normalizedDestination,
+        status,
+        now,
+        activatedAt,
+        now,
+        ownerClientId
+      )
       .run();
 
     const created =
@@ -323,6 +355,11 @@ export class D1QrRepository implements QrRepository {
 
     const serialPrefix = input.serialPrefix?.trim() ?? '';
     const labelPrefix = input.labelPrefix?.trim() ?? '';
+    const batchId = generateBatchId();
+    const batchName =
+      cleanOptionalText(input.batchName, 80) ??
+      cleanOptionalText(labelPrefix, 80) ??
+      `Batch ${batchId}`;
     let seq = Math.max(1, Math.floor(input.startSequence ?? 1));
 
     const created: QrLink[] = [];
@@ -335,9 +372,15 @@ export class D1QrRepository implements QrRepository {
         serial = formatSerial(serialPrefix, seq);
         seq++;
       }
-      const label = labelPrefix ? `${labelPrefix} #${String(i + 1).padStart(2, '0')}` : null;
+      const label =
+        labelPrefix && !input.batchName
+          ? `${labelPrefix} #${String(i + 1).padStart(2, '0')}`
+          : null;
       created.push(
-        await this.createQr({ serial, label, destinationUrl: null, ownerClientId }, 'admin')
+        await this.createQr(
+          { serial, label, batchId, batchName, destinationUrl: null, ownerClientId },
+          'admin'
+        )
       );
     }
 
@@ -719,7 +762,7 @@ export class D1QrRepository implements QrRepository {
     const [{ results: qrLinks }, { results: dailyStats }, { results: changes }] = await Promise.all([
       this.db
         .prepare(
-          'SELECT id, code, serial, label, destination_url, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at, owner_client_id FROM qr_links ORDER BY id ASC'
+          'SELECT id, code, serial, label, batch_id, batch_name, destination_url, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at, owner_client_id FROM qr_links ORDER BY id ASC'
         )
         .all<QrLink>(),
       this.db

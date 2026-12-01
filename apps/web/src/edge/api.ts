@@ -427,14 +427,25 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
         req.body?.startSequence !== undefined && req.body?.startSequence !== ''
           ? Number(req.body.startSequence)
           : 1;
+      const rawOwner = req.body?.ownerClientId;
+      const ownerClientId =
+        typeof rawOwner === 'number' && Number.isInteger(rawOwner) && rawOwner > 0
+          ? rawOwner
+          : null;
       const items = await store.createBulk({
         count,
         serialPrefix: typeof req.body?.serialPrefix === 'string' ? req.body.serialPrefix : '',
         startSequence,
         labelPrefix: typeof req.body?.labelPrefix === 'string' ? req.body.labelPrefix : '',
+        batchName: typeof req.body?.batchName === 'string' ? req.body.batchName : undefined,
+        ownerClientId,
       });
       res.status(201).json({
         items,
+        batch: {
+          id: items[0]?.batch_id ?? null,
+          name: items[0]?.batch_name ?? null,
+        },
         publicBaseUrl: resolvePublicBaseUrl(req),
       });
     } catch (err) {

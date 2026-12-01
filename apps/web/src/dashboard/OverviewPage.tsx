@@ -268,7 +268,7 @@ export function OverviewPage() {
 
           <div className="relative w-full md:w-72">
             <label htmlFor="qr-search" className="sr-only">
-              Search by code, serial, label, or destination
+              Search by QR ID, card name, batch, or destination
             </label>
             <Search
               className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -279,7 +279,7 @@ export function OverviewPage() {
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search code, serial, label…"
+              placeholder="Search QR ID, card name, batch…"
               className="w-full pl-9 pr-3 min-h-[44px] sm:min-h-[36px] py-1.5 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
             />
           </div>
@@ -394,9 +394,9 @@ export function OverviewPage() {
                         <span className="font-mono font-semibold text-sm text-slate-900">
                           {item.code}
                         </span>
-                        {item.serial && (
-                          <span className="font-mono text-xs text-slate-500 truncate">
-                            {item.serial}
+                        {item.batch_name && (
+                          <span className="text-xs text-slate-500 truncate">
+                            {item.batch_name}
                           </span>
                         )}
                       </Link>
@@ -484,8 +484,8 @@ export function OverviewPage() {
                         className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
                       />
                     </th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Code / Serial</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Label</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">QR ID</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Card Name</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">Destination</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">Status</th>
                     <th className="py-2.5 px-3 text-right whitespace-nowrap">Scans</th>
@@ -517,9 +517,9 @@ export function OverviewPage() {
                         >
                           {item.code}
                         </Link>
-                        {item.serial && (
-                          <span className="block text-xs font-mono text-slate-500">
-                            {item.serial}
+                        {item.batch_name && (
+                          <span className="block text-[11px] text-slate-500 truncate max-w-[160px]" title={item.batch_name}>
+                            {item.batch_name}
                           </span>
                         )}
                       </td>

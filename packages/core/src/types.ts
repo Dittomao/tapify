@@ -19,6 +19,23 @@ export interface QrLink {
   updated_at: string;
   owner_client_id?: number | null;
   owner_client_name?: string | null;
+  batch_id?: string | null;
+  batch_name?: string | null;
+}
+
+export interface QrBatchGroup {
+  batchId: string | null;
+  batchName: string;
+  items: QrLink[];
+  totalCount: number;
+  activeCount: number;
+  unassignedCount: number;
+  disabledCount: number;
+  totalScans: number;
+  createdAt: string;
+  ownerClientId: number | null;
+  ownerClientName: string | null;
+  mixedOwners: boolean;
 }
 
 export interface ClientAccountSummary {

@@ -65,11 +65,7 @@ export function TemplateDownloadModal({
     }
     let active = true;
     const redirectUrl = buildRedirectUrl(baseUrl || window.location.origin, sampleLink.code);
-    const stampText = includeStamp
-      ? sampleLink.serial
-        ? `${sampleLink.serial} · ${sampleLink.code}`
-        : sampleLink.code
-      : null;
+    const stampText = includeStamp ? sampleLink.code : null;
 
     renderCardTemplateDataUrl({
       redirectUrl,
@@ -105,7 +101,7 @@ export function TemplateDownloadModal({
       if (isSingle && sampleLink) {
         await downloadSingleCardTemplate({
           code: sampleLink.code,
-          serial: sampleLink.serial,
+          serial: null,
           baseUrl: origin,
           template: selectedTemplate,
           errorCorrectionLevel: 'Q',
@@ -114,7 +110,7 @@ export function TemplateDownloadModal({
         onSuccess?.(`Downloaded print-ready ${selectedTemplate.shortName} card for ${sampleLink.code}.`);
       } else {
         await downloadBulkCardTemplateZip({
-          links,
+          links: links.map((l) => ({ ...l, serial: null })),
           baseUrl: origin,
           template: selectedTemplate,
           errorCorrectionLevel: 'Q',
@@ -203,17 +199,17 @@ export function TemplateDownloadModal({
               </p>
               <p className="text-[11px] font-mono text-slate-500 mt-0.5">
                 {isSingle
-                  ? `1 PNG · ${sampleLink?.serial ? `${sampleLink.serial} · ` : ''}${sampleLink?.code ?? ''}`
+                  ? `1 PNG · QR ID ${sampleLink?.code ?? ''}`
                   : `${links.length} PNG cards + SVGs + manifest.csv`}
               </p>
             </div>
 
             <div className="text-[11px] text-slate-600 font-mono bg-white border border-slate-200 rounded px-2.5 py-2 max-h-20 overflow-y-auto">
               {links
-                .slice(0, 6)
-                .map((item) => (item.serial ? `${item.serial} (${item.code})` : item.code))
+                .slice(0, 8)
+                .map((item) => item.code)
                 .join(', ')}
-              {links.length > 6 ? ` +${links.length - 6} more` : ''}
+              {links.length > 8 ? ` +${links.length - 8} more` : ''}
             </div>
 
             <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
@@ -223,7 +219,7 @@ export function TemplateDownloadModal({
                 onChange={(e) => setIncludeStamp(e.target.checked)}
                 className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 shrink-0"
               />
-              Stamp serial &amp; code on card
+              Stamp QR ID on card
             </label>
           </div>
         </div>

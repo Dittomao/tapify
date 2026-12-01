@@ -34,3 +34,7 @@ export function formatSerial(prefix: string, sequence: number, padWidth = 4): st
   if (!cleanPrefix) return num;
   return cleanPrefix.endsWith('-') ? `${cleanPrefix}${num}` : `${cleanPrefix}-${num}`;
 }
+
+export function generateBatchId(): string {
+  return `BCH-${generateCode(4)}`;
+}

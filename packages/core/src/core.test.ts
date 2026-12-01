@@ -14,6 +14,7 @@ import {
   formatQrManifestCsv,
   formatSerial,
   generateCode,
+  groupQrsByBatch,
   isTemporaryTestOrigin,
   isValidCode,
   NO_STORE_HEADERS,
@@ -179,4 +180,78 @@ test('catalog helpers extract client/domain/batch facets and filter/sort across 
     filterAndSortQrs(links, { sortBy: 'client_asc' }).map((l) => l.code),
     ['CCC333', 'BBB222', 'AAA111']
   );
+});
+
+test('batch grouping correlates bulk QR codes by batch_id, tracks owners, and supports batch search', () => {
+  const links: QrLink[] = [
+    makeLink({
+      id: 10,
+      code: 'B1CODE',
+      serial: null,
+      batch_id: 'BCH-4K9M',
+      batch_name: 'Downtown Promo',
+      label: null,
+      status: 'unassigned',
+      destination_url: null,
+      scan_count: 0,
+      owner_client_id: 2,
+      owner_client_name: 'Maya Salon',
+      created_at: '2026-11-30T10:00:00.000Z',
+    }),
+    makeLink({
+      id: 11,
+      code: 'B2CODE',
+      serial: null,
+      batch_id: 'BCH-4K9M',
+      batch_name: 'Downtown Promo',
+      label: null,
+      status: 'active',
+      destination_url: 'https://mayasalon.example.com',
+      scan_count: 12,
+      owner_client_id: 2,
+      owner_client_name: 'Maya Salon',
+      created_at: '2026-11-30T10:00:00.000Z',
+    }),
+    makeLink({
+      id: 12,
+      code: 'SINGLE',
+      serial: null,
+      batch_id: null,
+      batch_name: null,
+      label: 'Front Counter',
+      status: 'active',
+      scan_count: 5,
+      created_at: '2026-11-29T10:00:00.000Z',
+    }),
+  ];
+
+  const facets = collectCatalogFacets(links);
+  assert.deepEqual(facets.batches, [
+    { value: 'BCH-4K9M', count: 2, label: 'Downtown Promo (BCH-4K9M)' },
+  ]);
+
+  assert.equal(filterAndSortQrs(links, { batch: 'BCH-4K9M' }).length, 2);
+  assert.equal(filterAndSortQrs(links, { q: 'downtown promo' }).length, 2);
+  assert.equal(filterAndSortQrs(links, { q: 'BCH-4K9M' }).length, 2);
+  assert.equal(filterAndSortQrs(links, { q: 'Maya Salon' }).length, 2);
+
+  const groups = groupQrsByBatch(links);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0]?.batchId, 'BCH-4K9M');
+  assert.equal(groups[0]?.batchName, 'Downtown Promo');
+  assert.equal(groups[0]?.totalCount, 2);
+  assert.equal(groups[0]?.activeCount, 1);
+  assert.equal(groups[0]?.unassignedCount, 1);
+  assert.equal(groups[0]?.totalScans, 12);
+  assert.equal(groups[0]?.ownerClientName, 'Maya Salon');
+  assert.equal(groups[0]?.mixedOwners, false);
+
+  assert.equal(groups[1]?.batchId, null);
+  assert.equal(groups[1]?.batchName, 'Individual QR Cards');
+  assert.equal(groups[1]?.totalCount, 1);
+
+  const csv = formatQrManifestCsv(links, 'https://go.tapify.app');
+  assert.ok(csv.includes('BCH-4K9M'));
+  assert.ok(csv.includes('Downtown Promo'));
+  assert.ok(csv.includes('Maya Salon'));
 });

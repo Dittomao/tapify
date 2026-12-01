@@ -7,7 +7,6 @@ import { QrPreviewCard } from '../components/QrPreviewCard';
 export function NewQrPage() {
   const { navigate } = useRouter();
   const [label, setLabel] = useState('');
-  const [serial, setSerial] = useState('');
   const [destinationUrl, setDestinationUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +32,6 @@ export function NewQrPage() {
     try {
       const res = await api.createQr({
         label: label.trim() || undefined,
-        serial: serial.trim() || undefined,
         destinationUrl: destinationUrl.trim() || undefined,
       });
       navigate(`/admin/qr/${res.qr.id}`);
@@ -62,7 +60,7 @@ export function NewQrPage() {
         >
           <div>
             <label htmlFor="new-qr-label" className="block text-xs font-medium text-slate-700 mb-1.5">
-              Card label
+              Card name (optional)
             </label>
             <input
               id="new-qr-label"
@@ -74,25 +72,7 @@ export function NewQrPage() {
               className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
             />
             <p className="text-xs text-slate-500 mt-1">
-              Internal name shown in your dashboard and CSV manifests.
-            </p>
-          </div>
-
-          <div>
-            <label htmlFor="new-qr-serial" className="block text-xs font-medium text-slate-700 mb-1.5">
-              Serial number (optional)
-            </label>
-            <input
-              id="new-qr-serial"
-              type="text"
-              value={serial}
-              onChange={(e) => setSerial(e.target.value)}
-              placeholder="e.g. TPF-0008"
-              maxLength={40}
-              className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-            />
-            <p className="text-xs text-slate-500 mt-1">
-              Human-friendly identifier printed next to the QR for customer support.
+              Friendly name shown in your dashboard. A unique 6-character QR ID is generated automatically.
             </p>
           </div>
 
@@ -153,7 +133,7 @@ export function NewQrPage() {
         <div className="lg:col-span-5">
           <QrPreviewCard
             code={previewCode}
-            serial={serial.trim() || 'TPF-XXXX'}
+            serial={null}
             baseUrl={window.location.origin}
             showDownloads={false}
           />

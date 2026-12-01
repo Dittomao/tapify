@@ -1,6 +1,7 @@
 import {
   canTransitionStatus,
   formatSerial,
+  generateBatchId,
   generateCode,
   isValidCode,
   normalizeCode,
@@ -93,8 +94,10 @@ export class TapifyStore implements QrRepository {
     const now = new Date();
     const seeded: Array<{
       code: string;
-      serial: string;
-      label: string;
+      serial: string | null;
+      label: string | null;
+      batchId?: string | null;
+      batchName?: string | null;
       destinationUrl: string | null;
       status: QrStatus;
       daysOld: number;
@@ -174,7 +177,9 @@ export class TapifyStore implements QrRepository {
       {
         code: '9M4P2X',
         serial: 'TPF-0006',
-        label: 'Batch #1 — Unassigned Card 06',
+        label: null,
+        batchId: 'BCH-STAR',
+        batchName: 'Starter Stock Batch',
         destinationUrl: null,
         status: 'unassigned',
         daysOld: 5,
@@ -183,7 +188,9 @@ export class TapifyStore implements QrRepository {
       {
         code: '7K2M9Q',
         serial: 'TPF-0007',
-        label: 'Batch #1 — Unassigned Card 07',
+        label: null,
+        batchId: 'BCH-STAR',
+        batchName: 'Starter Stock Batch',
         destinationUrl: null,
         status: 'unassigned',
         daysOld: 4,
@@ -210,6 +217,8 @@ export class TapifyStore implements QrRepository {
         code: item.code,
         serial: item.serial,
         label: item.label,
+        batch_id: item.batchId ?? null,
+        batch_name: item.batchName ?? null,
         destination_url: item.destinationUrl,
         status: item.status,
         redirect_mode: 'direct',
@@ -305,6 +314,8 @@ export class TapifyStore implements QrRepository {
         return (
           link.code.toLowerCase().includes(query) ||
           (link.serial?.toLowerCase().includes(query) ?? false) ||
+          (link.batch_id?.toLowerCase().includes(query) ?? false) ||
+          (link.batch_name?.toLowerCase().includes(query) ?? false) ||
           (link.label?.toLowerCase().includes(query) ?? false) ||
           (link.destination_url?.toLowerCase().includes(query) ?? false) ||
           ownerName.includes(query)
@@ -331,6 +342,8 @@ export class TapifyStore implements QrRepository {
     const code = this.allocateUniqueCode(input.code);
     const label = cleanOptionalText(input.label, 120);
     const serial = cleanOptionalText(input.serial, 40);
+    const batchId = cleanOptionalText(input.batchId, 32);
+    const batchName = cleanOptionalText(input.batchName, 80);
 
     if (serial && this.isSerialTaken(serial)) {
       throw new Error(`Serial "${serial}" is already assigned to another QR code.`);
@@ -363,6 +376,8 @@ export class TapifyStore implements QrRepository {
       code,
       serial,
       label,
+      batch_id: batchId,
+      batch_name: batchName,
       destination_url: normalizedDestination,
       status,
       redirect_mode: 'direct',
@@ -404,6 +419,11 @@ export class TapifyStore implements QrRepository {
 
     const serialPrefix = input.serialPrefix?.trim() ?? '';
     const labelPrefix = input.labelPrefix?.trim() ?? '';
+    const batchId = generateBatchId();
+    const batchName =
+      cleanOptionalText(input.batchName, 80) ??
+      cleanOptionalText(labelPrefix, 80) ??
+      `Batch ${batchId}`;
     let seq = Math.max(1, Math.floor(input.startSequence ?? 1));
 
     const plannedSerials: Array<string | null> = [];
@@ -422,12 +442,17 @@ export class TapifyStore implements QrRepository {
     const created: QrLink[] = [];
     for (let i = 0; i < count; i++) {
       const serial = plannedSerials[i] ?? null;
-      const label = labelPrefix ? `${labelPrefix} #${String(i + 1).padStart(2, '0')}` : null;
+      const label =
+        labelPrefix && !input.batchName
+          ? `${labelPrefix} #${String(i + 1).padStart(2, '0')}`
+          : null;
       created.push(
         await this.createQr(
           {
             serial,
             label,
+            batchId,
+            batchName,
             destinationUrl: null,
             ownerClientId,
           },

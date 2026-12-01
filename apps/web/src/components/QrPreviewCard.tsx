@@ -57,11 +57,7 @@ export function QrPreviewCard({
     setRenderingPreview(true);
 
     if (selectedTemplate) {
-      const stampText = includeCaption
-        ? serial
-          ? `${serial} · ${code}`
-          : code
-        : null;
+      const stampText = includeCaption ? code : null;
 
       renderCardTemplateDataUrl({
         redirectUrl,
@@ -119,7 +115,7 @@ export function QrPreviewCard({
     try {
       await downloadSingleCardTemplate({
         code,
-        serial,
+        serial: null,
         baseUrl,
         template: selectedTemplate,
         errorCorrectionLevel: ecLevel,
@@ -254,7 +250,7 @@ export function QrPreviewCard({
             onChange={(e) => setIncludeCaption(e.target.checked)}
             className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
           />
-          {selectedTemplate ? 'Stamp serial & code on card' : 'Print code caption'}
+          {selectedTemplate ? 'Stamp QR ID on card' : 'Print QR ID caption'}
         </label>
       </div>
 

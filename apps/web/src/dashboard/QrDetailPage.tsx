@@ -18,7 +18,6 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [label, setLabel] = useState('');
-  const [serial, setSerial] = useState('');
   const [destinationUrl, setDestinationUrl] = useState('');
 
   const [saving, setSaving] = useState(false);
@@ -31,7 +30,6 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
   const hydrate = useCallback((res: QrDetailWithOrigin) => {
     setDetail(res);
     setLabel(res.qr.label ?? '');
-    setSerial(res.qr.serial ?? '');
     setDestinationUrl(res.qr.destination_url ?? '');
   }, []);
 
@@ -70,7 +68,6 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
     try {
       const updated = await api.updateQr(qrId, {
         label,
-        serial,
         destinationUrl,
       });
       hydrate(updated);
@@ -145,10 +142,11 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-1">
             <span className="font-mono font-semibold text-slate-900 text-sm">{qr.code}</span>
-            {qr.serial && (
+            {qr.batch_name && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono">{qr.serial}</span>
+                <span className="text-slate-700 font-medium">{qr.batch_name}</span>
+                {qr.batch_id && <span className="font-mono text-slate-400">({qr.batch_id})</span>}
               </>
             )}
             <span aria-hidden="true">·</span>
@@ -221,42 +219,22 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="detail-label"
-                  className="block text-xs font-medium text-slate-700 mb-1.5"
-                >
-                  Label
-                </label>
-                <input
-                  id="detail-label"
-                  type="text"
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  placeholder="Business or placement name"
-                  maxLength={120}
-                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="detail-serial"
-                  className="block text-xs font-medium text-slate-700 mb-1.5"
-                >
-                  Serial number
-                </label>
-                <input
-                  id="detail-serial"
-                  type="text"
-                  value={serial}
-                  onChange={(e) => setSerial(e.target.value)}
-                  placeholder="TPF-0001"
-                  maxLength={40}
-                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                />
-              </div>
+            <div>
+              <label
+                htmlFor="detail-label"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Card name (optional)
+              </label>
+              <input
+                id="detail-label"
+                type="text"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="Business or placement name"
+                maxLength={120}
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+              />
             </div>
 
             <div className="pt-2 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
@@ -437,7 +415,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
           <QrPreviewCard
             qrId={qr.id}
             code={qr.code}
-            serial={qr.serial}
+            serial={null}
             baseUrl={publicBaseUrl}
             showDownloads={true}
           />

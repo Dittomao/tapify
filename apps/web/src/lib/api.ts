@@ -194,14 +194,19 @@ export const api = {
 
   createBulkQrs: (input: {
     count: number;
+    batchName?: string;
     serialPrefix?: string;
     startSequence?: number;
     labelPrefix?: string;
+    ownerClientId?: number | null;
   }) =>
-    requestJson<QrListResponse>('/api/admin/qr/bulk', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
+    requestJson<QrListResponse & { batch?: { id: string | null; name: string | null } }>(
+      '/api/admin/qr/bulk',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    ),
 
   getQrDetail: (id: number) => requestJson<QrDetailWithOrigin>(`/api/admin/qr/${id}`),
 

@@ -1,4 +1,4 @@
-import type { QrLink, QrStatus } from './types';
+import type { QrBatchGroup, QrLink, QrStatus } from './types';
 
 export type QrSortKey =
   | 'created_desc'
@@ -8,6 +8,7 @@ export type QrSortKey =
   | 'last_scan_desc'
   | 'client_asc'
   | 'destination_asc'
+  | 'code_asc'
   | 'serial_asc';
 
 export interface QrCatalogQuery {
@@ -22,6 +23,7 @@ export interface QrCatalogQuery {
 export interface CatalogFacetOption {
   value: string;
   count: number;
+  label?: string;
 }
 
 export interface QrCatalogFacets {
@@ -44,7 +46,7 @@ export function extractDestinationHost(destinationUrl: string | null | undefined
 }
 
 /**
- * Extracts the batch prefix from a serial like "TPF-0005" -> "TPF".
+ * Extracts the batch prefix from a legacy serial like "TPF-0005" -> "TPF".
  */
 export function extractSerialPrefix(serial: string | null | undefined): string | null {
   if (!serial) return null;
@@ -56,6 +58,16 @@ export function extractSerialPrefix(serial: string | null | undefined): string |
   }
   const letters = trimmed.match(/^[A-Za-z]+/);
   return letters?.[0] ? letters[0].toUpperCase() : null;
+}
+
+/**
+ * Returns the canonical batch key for a QR code: prefers its explicit `batch_id`,
+ * falling back to legacy serial prefix only when no `batch_id` is recorded.
+ */
+export function extractBatchKey(link: Pick<QrLink, 'batch_id' | 'serial'>): string | null {
+  const bid = link.batch_id?.trim();
+  if (bid) return bid;
+  return extractSerialPrefix(link.serial);
 }
 
 const GENERIC_BATCH_LABEL = /^(batch|print batch)\s*#?\d*/i;
@@ -73,19 +85,26 @@ export function extractClientGroup(link: Pick<QrLink, 'label'>): string | null {
   return head;
 }
 
-function toSortedFacets(counts: Map<string, number>): CatalogFacetOption[] {
+function toSortedFacets(
+  counts: Map<string, number>,
+  labels?: Map<string, string>
+): CatalogFacetOption[] {
   return Array.from(counts.entries())
-    .map(([value, count]) => ({ value, count }))
+    .map(([value, count]) => {
+      const label = labels?.get(value);
+      return label ? { value, count, label } : { value, count };
+    })
     .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
 }
 
 /**
- * Computes client, destination domain, and serial batch facets from the full QR catalog.
+ * Computes client, destination domain, and batch facets from the full QR catalog.
  */
 export function collectCatalogFacets(links: readonly QrLink[]): QrCatalogFacets {
   const clients = new Map<string, number>();
   const domains = new Map<string, number>();
   const batches = new Map<string, number>();
+  const batchLabels = new Map<string, string>();
 
   for (const link of links) {
     const client = extractClientGroup(link);
@@ -94,20 +113,106 @@ export function collectCatalogFacets(links: readonly QrLink[]): QrCatalogFacets 
     const host = extractDestinationHost(link.destination_url);
     if (host) domains.set(host, (domains.get(host) ?? 0) + 1);
 
-    const batch = extractSerialPrefix(link.serial);
-    if (batch) batches.set(batch, (batches.get(batch) ?? 0) + 1);
+    const batchKey = extractBatchKey(link);
+    if (batchKey) {
+      batches.set(batchKey, (batches.get(batchKey) ?? 0) + 1);
+      if (link.batch_id && link.batch_name && !batchLabels.has(batchKey)) {
+        batchLabels.set(batchKey, `${link.batch_name} (${link.batch_id})`);
+      }
+    }
   }
 
   return {
     clients: toSortedFacets(clients),
     domains: toSortedFacets(domains),
-    batches: toSortedFacets(batches),
+    batches: toSortedFacets(batches, batchLabels),
   };
 }
 
 /**
+ * Groups QR links into first-class bulk batches (by `batch_id`), plus an optional
+ * "Single Cards" group for individually generated QRs. Batches are sorted newest first.
+ */
+export function groupQrsByBatch(links: readonly QrLink[]): QrBatchGroup[] {
+  const byBatch = new Map<string, QrLink[]>();
+  const singles: QrLink[] = [];
+
+  for (const link of links) {
+    const bid = link.batch_id?.trim();
+    if (bid) {
+      const bucket = byBatch.get(bid);
+      if (bucket) bucket.push(link);
+      else byBatch.set(bid, [link]);
+    } else {
+      singles.push(link);
+    }
+  }
+
+  const buildGroup = (batchId: string | null, items: QrLink[]): QrBatchGroup => {
+    let activeCount = 0;
+    let unassignedCount = 0;
+    let disabledCount = 0;
+    let totalScans = 0;
+    let newestCreatedAt = items[0]?.created_at ?? '';
+    let firstName: string | null = null;
+    const ownerIds = new Set<number | null>();
+    let firstOwnerId: number | null = null;
+    let firstOwnerName: string | null = null;
+
+    for (const item of items) {
+      if (item.status === 'active') activeCount += 1;
+      else if (item.status === 'unassigned') unassignedCount += 1;
+      else disabledCount += 1;
+      totalScans += item.scan_count;
+      if (item.created_at > newestCreatedAt) newestCreatedAt = item.created_at;
+      if (!firstName && item.batch_name) firstName = item.batch_name;
+      const oid = item.owner_client_id ?? null;
+      ownerIds.add(oid);
+      if (oid !== null && firstOwnerId === null) {
+        firstOwnerId = oid;
+        firstOwnerName = item.owner_client_name ?? null;
+      }
+    }
+
+    const mixedOwners = ownerIds.size > 1;
+    const ownerClientId = !mixedOwners ? firstOwnerId : null;
+    const ownerClientName = !mixedOwners ? firstOwnerName : null;
+
+    return {
+      batchId,
+      batchName:
+        batchId === null
+          ? 'Individual QR Cards'
+          : (firstName ?? `Batch ${batchId}`),
+      items,
+      totalCount: items.length,
+      activeCount,
+      unassignedCount,
+      disabledCount,
+      totalScans,
+      createdAt: newestCreatedAt,
+      ownerClientId,
+      ownerClientName,
+      mixedOwners,
+    };
+  };
+
+  const groups: QrBatchGroup[] = [];
+  for (const [bid, items] of byBatch.entries()) {
+    groups.push(buildGroup(bid, items));
+  }
+  groups.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  if (singles.length > 0) {
+    groups.push(buildGroup(null, singles));
+  }
+
+  return groups;
+}
+
+/**
  * Filters and sorts QR links across all searchable parameters:
- * code, serial, customer/label, destination URL, destination host, status, and numeric ID.
+ * QR ID (code), batch ID/name, card name (label), assigned client, destination URL/host, status, and legacy serial.
  */
 export function filterAndSortQrs(links: readonly QrLink[], query: QrCatalogQuery = {}): QrLink[] {
   const q = query.q?.trim().toLowerCase() ?? '';
@@ -139,8 +244,12 @@ export function filterAndSortQrs(links: readonly QrLink[], query: QrCatalogQuery
     }
 
     if (batch) {
-      const linkBatch = extractSerialPrefix(link.serial);
-      if (linkBatch !== batch) return false;
+      if (batch === '__single__') {
+        if (link.batch_id) return false;
+      } else {
+        const linkBatch = extractBatchKey(link);
+        if (linkBatch !== batch) return false;
+      }
     }
 
     if (q) {
@@ -148,7 +257,10 @@ export function filterAndSortQrs(links: readonly QrLink[], query: QrCatalogQuery
         String(link.id),
         link.code,
         link.serial ?? '',
+        link.batch_id ?? '',
+        link.batch_name ?? '',
         link.label ?? '',
+        link.owner_client_name ?? '',
         link.destination_url ?? '',
         extractDestinationHost(link.destination_url) ?? '',
         extractClientGroup(link) ?? '',
@@ -187,9 +299,11 @@ export function filterAndSortQrs(links: readonly QrLink[], query: QrCatalogQuery
         const bDest = (b.destination_url ?? '\uffff').toLowerCase();
         return aDest.localeCompare(bDest) || a.id - b.id;
       }
+      case 'code_asc':
+        return a.code.localeCompare(b.code) || a.id - b.id;
       case 'serial_asc': {
-        const aSerial = (a.serial ?? '\uffff').toLowerCase();
-        const bSerial = (b.serial ?? '\uffff').toLowerCase();
+        const aSerial = (a.serial ?? a.code).toLowerCase();
+        const bSerial = (b.serial ?? b.code).toLowerCase();
         return aSerial.localeCompare(bSerial) || a.code.localeCompare(b.code);
       }
       case 'created_desc':

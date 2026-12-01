@@ -190,8 +190,8 @@ test('Unauthenticated first-scan activation maps unassigned QR once, redirects i
     assert.equal(activateJson.qr.code, '7K2M9Q');
     assert.equal(activateJson.qr.status, 'active');
     assert.equal(activateJson.qr.destination_url, 'https://example.com/customer-review');
-    // Blank optional label preserves the pre-printed batch label
-    assert.equal(activateJson.qr.label, 'Batch #1 — Unassigned Card 07');
+    // Blank optional label keeps card name clean while preserving its batch membership
+    assert.equal(activateJson.qr.label, null);
 
     // Audit trail records self-service first-scan attribution
     const record = await store.getByCode('7K2M9Q');
@@ -466,4 +466,53 @@ test('Client portal enforces strict tenant isolation, blocks QR creation, suppor
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('Bulk QR generation links cards via shared batch_id & batch_name with no redundant serial', async () => {
+  const store = new TapifyStore();
+
+  const generated = await store.createBulk({
+    count: 4,
+    batchName: 'Summer Salon Run',
+  });
+
+  assert.equal(generated.length, 4);
+  const sharedBatchId = generated[0]!.batch_id;
+  assert.ok(sharedBatchId && sharedBatchId.startsWith('BCH-'), 'Expected BCH- batch ID');
+
+  for (const qr of generated) {
+    assert.equal(qr.batch_id, sharedBatchId);
+    assert.equal(qr.batch_name, 'Summer Salon Run');
+    assert.equal(qr.serial, null);
+    assert.equal(qr.label, null);
+    assert.equal(qr.status, 'unassigned');
+  }
+
+  // Search by batch ID or batch name returns exactly the 4 batch items
+  const byBatchId = await store.listLinks({ q: sharedBatchId });
+  assert.equal(byBatchId.length, 4);
+
+  const byBatchName = await store.listLinks({ q: 'Summer Salon' });
+  assert.equal(byBatchName.length, 4);
+
+  // Assign the entire batch to a newly created client account (mirroring drag-and-drop)
+  const client = await store.createClient({
+    name: 'Maya Salon',
+    email: 'maya@salon.test',
+    passwordHash: 'pbkdf2$100000$salt$hash',
+  });
+
+  const assigned = await store.assignQrsToClient(
+    client.id,
+    generated.map((q) => q.id)
+  );
+  assert.equal(assigned.length, 4);
+  assert.equal(
+    assigned.every((q) => q.owner_client_id === client.id && q.batch_id === sharedBatchId),
+    true
+  );
+
+  const clientQrs = await store.listLinks({ ownerClientId: client.id });
+  assert.equal(clientQrs.length, 4);
+});
+
 
