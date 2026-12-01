@@ -178,6 +178,7 @@
   code,
   pre,
   .font-mono {
+    /* The data/code face is Satoshi now; the legacy class names keep the markup stable. */
     font-family: var(--font-code);
   }
 
