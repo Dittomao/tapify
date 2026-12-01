@@ -34,6 +34,7 @@ import { StatusText } from './StatusText';
 import { ScanChart } from './ScanChart';
 import { RedirectRoute } from './RedirectRoute';
 import { Button } from './ui/Button';
+import { Generate } from './Generate';
 
 interface QrInspectorDrawerProps {
   qrId: number | null;
@@ -536,11 +537,17 @@ export function QrInspectorDrawer({
                 <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-12">
                   <div className="flex flex-col items-center rounded-card border border-line bg-raised p-3 sm:col-span-6">
                     {previewUri ? (
-                      <img
+                      <Generate
                         src={previewUri}
                         alt={`Print card for ${detail.qr.code}`}
-                        referrerPolicy="no-referrer"
-                        className="h-auto w-full max-w-[220px] rounded-[4px] border border-line bg-white"
+                        variant="qr"
+                        initialMade
+                        auto
+                        pace={2}
+                        ripple={30}
+                        corner={8}
+                        actionLabel="Preview again"
+                        className="w-full max-w-[220px]"
                       />
                     ) : (
                       <div className="skeleton aspect-square w-full max-w-[220px]" />

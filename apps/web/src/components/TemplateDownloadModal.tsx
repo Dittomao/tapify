@@ -15,6 +15,7 @@ import {
 } from '../lib/cardRenderer';
 import { CardTemplatePicker } from './CardTemplatePicker';
 import { Button } from './ui/Button';
+import { Generate } from './Generate';
 
 interface TemplateDownloadModalProps {
   open: boolean;
@@ -181,11 +182,17 @@ export function TemplateDownloadModal({
         <div className="grid grid-cols-1 items-center gap-4 rounded-card border border-line bg-raised p-4 sm:grid-cols-12">
           <div className="flex justify-center sm:col-span-5">
             {previewUri ? (
-              <img
+              <Generate
                 src={previewUri}
                 alt={`Preview of ${sampleLink?.code ?? 'QR'} on ${selectedTemplate?.shortName ?? 'template'}`}
-                referrerPolicy="no-referrer"
-                className="h-auto w-40 max-w-[180px] rounded-[4px] border border-line bg-white sm:w-full"
+                variant="qr"
+                initialMade
+                auto
+                pace={2}
+                ripple={30}
+                corner={8}
+                actionLabel="Preview again"
+                className="w-40 max-w-[180px] sm:w-full"
               />
             ) : (
               <div className="skeleton aspect-square w-40 max-w-[180px] sm:w-full" />

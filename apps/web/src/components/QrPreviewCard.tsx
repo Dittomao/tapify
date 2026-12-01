@@ -15,6 +15,7 @@ import {
 } from '../lib/cardRenderer';
 import { CardTemplatePicker } from './CardTemplatePicker';
 import { Button, buttonClass } from './ui/Button';
+import { Generate } from './Generate';
 
 interface QrPreviewCardProps {
   qrId?: number;
@@ -177,24 +178,26 @@ export function QrPreviewCard({
           <CardTemplatePicker value={templateId} onChange={handleTemplateChange} compact />
         </div>
 
-        <div className="flex justify-center rounded-card border border-line bg-raised p-3 sm:p-4">
+        <div className="flex justify-center py-1">
           {previewUri ? (
-            <img
+            <Generate
               src={previewUri}
               alt={
                 selectedTemplate
                   ? `${selectedTemplate.name} with QR code encoding ${redirectUrl}`
                   : `QR code encoding ${redirectUrl}`
               }
-              referrerPolicy="no-referrer"
-              className={
-                selectedTemplate
-                  ? 'h-auto w-full max-w-[300px] rounded-[4px] border border-line bg-white'
-                  : 'h-auto w-48 max-w-full rounded-[2px] bg-white sm:w-52'
-              }
+              variant="qr"
+              initialMade
+              auto
+              pace={2}
+              ripple={30}
+              corner={8}
+              actionLabel="Preview again"
+              className="w-full max-w-[300px]"
             />
           ) : (
-            <div className="flex aspect-square w-full max-w-[280px] items-center justify-center rounded-[4px] bg-surface text-xs text-muted">
+            <div className="flex aspect-square w-full max-w-[280px] items-center justify-center rounded-card border border-line bg-surface text-xs text-muted">
               {renderingPreview ? 'Applying QR to card…' : 'Generating preview…'}
             </div>
           )}
