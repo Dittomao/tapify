@@ -1,14 +1,30 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Database, Download, ExternalLink, Plus, Search, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import {
+  Check,
+  Copy,
+  Database,
+  Download,
+  ExternalLink,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
 import { buildRedirectUrl, type QrLink, type QrStatus } from '@tapify/core';
 import { api, type OverviewWithOrigin } from '../lib/api';
-import { formatDateTime, truncateUrl } from '../lib/format';
+import { formatDateTime, formatShortDay, truncateUrl } from '../lib/format';
 import { Link } from '../lib/router';
+import { cn } from '../lib/cn';
 import { ScanChart } from '../components/ScanChart';
 import { StatusText } from '../components/StatusText';
 import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
+import { PageHeader } from '../components/ui/PageHeader';
+import { Button, buttonClass } from '../components/ui/Button';
 
 type StatusFilter = 'all' | QrStatus;
+
+function countLabel(count: number, singular: string, plural: string): string {
+  return `${count.toLocaleString()} ${count === 1 ? singular : plural}`;
+}
 
 export function OverviewPage() {
   const [overview, setOverview] = useState<OverviewWithOrigin | null>(null);
@@ -117,60 +133,124 @@ export function OverviewPage() {
     { key: 'disabled', label: 'Disabled', count: overview?.counts.disabled },
   ];
 
+  const handleFilterKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const currentIndex = filterTabs.findIndex((tab) => tab.key === statusFilter);
+    let nextIndex = currentIndex;
+
+    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % filterTabs.length;
+    else if (event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + filterTabs.length) % filterTabs.length;
+    } else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = filterTabs.length - 1;
+    else return;
+
+    event.preventDefault();
+    const nextTab = filterTabs[nextIndex];
+    if (!nextTab) return;
+    setStatusFilter(nextTab.key);
+    document.getElementById(`cards-filter-${nextTab.key}`)?.focus();
+  };
+
+  const totalCards = overview?.counts.total ?? 0;
+  const activeCards = overview?.counts.active ?? 0;
+  const unassignedCards = overview?.counts.unassigned ?? 0;
+  const disabledCards = overview?.counts.disabled ?? 0;
+  const scansToday = overview?.scans.today ?? 0;
+  const scansLast7Days = overview?.scans.last7Days ?? 0;
+  const scansLast30Days = overview?.scans.last30Days ?? 0;
+  const scansLifetime = overview?.scans.total ?? 0;
+  const daily = overview?.daily ?? [];
+  const recentChanges = overview?.recentChanges.slice(0, 5) ?? [];
+  const attentionItems = items.filter((item) => item.status === 'unassigned').slice(0, 3);
+  const topCards = [...items]
+    .filter((item) => item.scan_count > 0)
+    .sort((a, b) => b.scan_count - a.scan_count)
+    .slice(0, 5);
+  const filtersActive = Boolean(searchQuery) || statusFilter !== 'all';
+  const cardsUnavailable = Boolean(error && !overview);
+  const railUnavailable = Boolean(error && !overview);
+  const attentionHint =
+    statusFilter !== 'unassigned'
+      ? searchQuery
+        ? 'Clear the search and switch to Unassigned to see them.'
+        : 'Switch to Unassigned to see them.'
+      : 'Clear the search to see them.';
+
+  const firstDaily = daily[0];
+  const lastDaily = daily[daily.length - 1];
+  const chartSubtitle =
+    firstDaily && lastDaily
+      ? `Last 14 days · ${formatShortDay(firstDaily.day)} – ${formatShortDay(
+          lastDaily.day
+        )} · daily redirects across every card`
+      : 'Last 14 days · daily redirects across every card';
+
+  const headerParts = [
+    countLabel(activeCards, 'active card', 'active cards'),
+    ...(unassignedCards > 0
+      ? [`${unassignedCards.toLocaleString()} waiting for a destination`]
+      : []),
+    `${countLabel(scansToday, 'scan', 'scans')} today`,
+  ];
+  const headerDescription = overview
+    ? totalCards === 0
+      ? 'No cards yet · 0 scans today.'
+      : `${headerParts.join(' · ')}.`
+    : loading
+      ? 'Loading card and scan activity…'
+      : 'Card and scan activity for this workspace.';
+
   return (
-    <div className="space-y-5 sm:space-y-6">
-      {/* Page title */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">
-            QR Redirect Overview
-          </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            Each physical QR encodes a permanent <code className="font-mono text-slate-800">/q/code</code>{' '}
-            bridge that forwards via 302 no-store.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportBackup}
-            disabled={exportingBackup}
-            className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[36px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Database className="w-3.5 h-3.5" />
-            {exportingBackup ? 'Exporting…' : 'Backup JSON'}
-          </button>
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={exportingCsv}
-            className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[36px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {exportingCsv ? 'Exporting…' : 'Export CSV'}
-          </button>
-          <Link
-            to="/admin/qr/bulk"
-            className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[36px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap"
-          >
-            Bulk Generate
-          </Link>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Overview"
+        description={headerDescription}
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              onClick={handleExportBackup}
+              disabled={exportingBackup}
+              className="min-h-[44px] sm:min-h-9"
+            >
+              <Database className="h-4 w-4 text-muted" aria-hidden="true" />
+              {exportingBackup ? 'Exporting…' : 'Backup JSON'}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={handleExportCsv}
+              disabled={exportingCsv}
+              className="min-h-[44px] sm:min-h-9"
+            >
+              <Download className="h-4 w-4 text-muted" aria-hidden="true" />
+              {exportingCsv ? 'Exporting…' : 'Export CSV'}
+            </Button>
+            <Link
+              to="/admin/qr/bulk"
+              className={buttonClass({
+                variant: 'ghost',
+                className: 'min-h-[44px] sm:min-h-9',
+              })}
+            >
+              Bulk generate
+            </Link>
+          </>
+        }
+      />
 
       {downloadNotice && (
         <div
           role="status"
-          className="bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs rounded-md px-4 py-2.5 flex items-center justify-between gap-3"
+          className="flex items-start justify-between gap-3 rounded-card border border-line bg-positive-soft px-4 py-2.5 text-[13px] leading-5 text-positive-ink"
         >
-          <span>{downloadNotice}</span>
+          <p className="min-w-0">{downloadNotice}</p>
           <button
             type="button"
             onClick={() => setDownloadNotice(null)}
             aria-label="Dismiss notice"
-            className="text-emerald-700 hover:text-emerald-950 p-1 cursor-pointer shrink-0"
+            className="-my-1 -mr-1 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control text-positive-ink/80 transition-colors hover:text-positive-ink sm:min-h-8 sm:min-w-8"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -178,431 +258,752 @@ export function OverviewPage() {
       {error && (
         <div
           role="alert"
-          className="bg-red-50 border border-red-200 text-red-800 text-sm rounded-md px-4 py-3"
+          className="rounded-card border border-negative/30 bg-negative-soft px-4 py-3 text-[13px] leading-5 text-negative-ink"
         >
           {error}
         </div>
       )}
 
-      {/* KPI Strip */}
-      <section aria-label="Key metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4">
-          <p className="text-xs text-slate-500">Total QR Cards</p>
-          <p className="text-xl sm:text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">
-            {loading ? '—' : (overview?.counts.total ?? 0).toLocaleString()}
+      <section aria-label="Key metrics" aria-busy={loading} className="kpi-strip">
+        <div className="kpi-cell">
+          <p className="kpi-label">Total cards</p>
+          <p className="kpi-value">
+            {overview ? (
+              totalCards.toLocaleString()
+            ) : loading ? (
+              <>
+                <span className="skeleton inline-block h-6 w-16 align-middle" aria-hidden="true" />
+                <span className="sr-only">Loading total cards</span>
+              </>
+            ) : (
+              '—'
+            )}
           </p>
-          <p className="text-[11px] sm:text-xs text-slate-500 mt-1.5 tabular-nums">
-            {overview?.counts.active ?? 0} active · {overview?.counts.unassigned ?? 0} unassigned
-          </p>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4">
-          <p className="text-xs text-slate-500">Scans Today</p>
-          <p className="text-xl sm:text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">
-            {loading ? '—' : (overview?.scans.today ?? 0).toLocaleString()}
-          </p>
-          <p className="text-[11px] sm:text-xs text-slate-500 mt-1.5 tabular-nums">
-            Live 302 redirect count
-          </p>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4">
-          <p className="text-xs text-slate-500">Last 7 Days</p>
-          <p className="text-xl sm:text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">
-            {loading ? '—' : (overview?.scans.last7Days ?? 0).toLocaleString()}
-          </p>
-          <p className="text-[11px] sm:text-xs text-slate-500 mt-1.5 tabular-nums">
-            {overview?.scans.last30Days ?? 0} in last 30 days
+          <p className="kpi-note tabular-nums">
+            {overview
+              ? `${activeCards.toLocaleString()} active · ${unassignedCards.toLocaleString()} unassigned · ${disabledCards.toLocaleString()} disabled`
+              : '—'}
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4">
-          <p className="text-xs text-slate-500">Lifetime Scans</p>
-          <p className="text-xl sm:text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">
-            {loading ? '—' : (overview?.scans.total ?? 0).toLocaleString()}
+        <div className="kpi-cell">
+          <p className="kpi-label">Scans today</p>
+          <p className="kpi-value">
+            {overview ? (
+              scansToday.toLocaleString()
+            ) : loading ? (
+              <>
+                <span className="skeleton inline-block h-6 w-12 align-middle" aria-hidden="true" />
+                <span className="sr-only">Loading scans today</span>
+              </>
+            ) : (
+              '—'
+            )}
           </p>
-          <p className="text-[11px] sm:text-xs text-slate-500 mt-1.5 tabular-nums">
-            {overview?.counts.disabled ?? 0}{' '}
-            {(overview?.counts.disabled ?? 0) === 1 ? 'disabled card' : 'disabled cards'} retained
+          <p className="kpi-note tabular-nums">{overview ? 'Since midnight UTC' : '—'}</p>
+        </div>
+
+        <div className="kpi-cell">
+          <p className="kpi-label">Last 7 days</p>
+          <p className="kpi-value">
+            {overview ? (
+              scansLast7Days.toLocaleString()
+            ) : loading ? (
+              <>
+                <span className="skeleton inline-block h-6 w-12 align-middle" aria-hidden="true" />
+                <span className="sr-only">Loading scans for the last 7 days</span>
+              </>
+            ) : (
+              '—'
+            )}
           </p>
+          <p className="kpi-note tabular-nums">
+            {overview ? `${scansLast30Days.toLocaleString()} in the last 30 days` : '—'}
+          </p>
+        </div>
+
+        <div className="kpi-cell">
+          <p className="kpi-label">Lifetime scans</p>
+          <p className="kpi-value">
+            {overview ? (
+              scansLifetime.toLocaleString()
+            ) : loading ? (
+              <>
+                <span className="skeleton inline-block h-6 w-16 align-middle" aria-hidden="true" />
+                <span className="sr-only">Loading lifetime scans</span>
+              </>
+            ) : (
+              '—'
+            )}
+          </p>
+          <p className="kpi-note tabular-nums">{overview ? 'All scans since the first card' : '—'}</p>
         </div>
       </section>
 
-      {/* Daily Scan Chart */}
-      <ScanChart
-        data={overview?.daily ?? []}
-        title="Daily Scan Volume"
-        subtitle="Aggregated daily redirects across all active QR codes (last 14 days)"
-      />
-
-      {/* QR Code Registry */}
-      <section aria-label="QR code registry" className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="p-3.5 sm:p-4 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div
-            className="flex items-center gap-1 p-1 bg-slate-100 rounded-md overflow-x-auto no-scrollbar w-full md:w-auto"
-            role="tablist"
-            aria-label="Filter QR codes by status"
-          >
-            {filterTabs.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === tab.key}
-                onClick={() => setStatusFilter(tab.key)}
-                className={`flex-1 md:flex-none px-3 min-h-[36px] sm:min-h-[30px] py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  statusFilter === tab.key
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {tab.label}
-                {tab.count !== undefined && (
-                  <span className="ml-1.5 font-mono tabular-nums text-slate-400">
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-
-          <div className="relative w-full md:w-72">
-            <label htmlFor="qr-search" className="sr-only">
-              Search by QR ID, card name, batch, or destination
-            </label>
-            <Search
-              className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              id="qr-search"
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search QR ID, card name, batch…"
-              className="w-full pl-9 pr-3 min-h-[44px] sm:min-h-[36px] py-1.5 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-            />
-          </div>
-        </div>
-
-        {/* Contextual Selection Bar */}
-        {selectedLinks.length > 0 && (
-          <div
-            role="region"
-            aria-label="Selected QR actions"
-            className="px-4 py-2.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2.5 text-xs"
-          >
-            <div className="flex items-center gap-3">
-              <span className="font-semibold font-mono tabular-nums">
-                {selectedLinks.length} selected
-              </span>
-              <button
-                type="button"
-                onClick={() => setSelectedIds(new Set())}
-                className="text-slate-300 hover:text-white cursor-pointer"
-              >
-                Clear
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => setDownloadModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] sm:min-h-[32px] text-xs font-medium bg-blue-600 text-white rounded-md hover:bg-blue-500 transition-colors cursor-pointer whitespace-nowrap"
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-6">
+          {loading ? (
+            <section
+              aria-labelledby="scan-chart-loading-title"
+              aria-busy="true"
+              className="panel"
             >
-              <Download className="w-3.5 h-3.5" />
-              Download Cards
-            </button>
-          </div>
-        )}
+              <div className="panel-header items-baseline">
+                <div className="min-w-0">
+                  <h2 id="scan-chart-loading-title" className="panel-title">
+                    Scan activity
+                  </h2>
+                  <p className="panel-desc">Daily redirects across every card</p>
+                </div>
+                <div className="skeleton h-3 w-28" aria-hidden="true" />
+              </div>
+              <div className="panel-body pt-4">
+                <div className="skeleton h-[11.5rem] w-full" aria-hidden="true" />
+              </div>
+            </section>
+          ) : overview ? (
+            <ScanChart data={daily} title="Scan activity" subtitle={chartSubtitle} />
+          ) : (
+            <section aria-labelledby="scan-chart-unavailable-title" className="panel">
+              <div className="panel-header items-baseline">
+                <div className="min-w-0">
+                  <h2 id="scan-chart-unavailable-title" className="panel-title">
+                    Scan activity
+                  </h2>
+                  <p className="panel-desc">Daily redirects across every card</p>
+                </div>
+              </div>
+              <div className="panel-body">
+                <p className="text-[13px] leading-6 text-muted">
+                  Scan activity is unavailable. Refresh the page to try again.
+                </p>
+              </div>
+            </section>
+          )}
 
-        {loading ? (
-          <div className="p-4 sm:p-6 space-y-3">
-            {[1, 2, 3, 4].map((row) => (
-              <div key={row} className="h-14 md:h-10 bg-slate-100 rounded animate-pulse" />
-            ))}
-          </div>
-        ) : items.length === 0 ? (
-          <div className="p-8 sm:p-10 text-center">
-            <p className="text-sm font-medium text-slate-900">No matching QR codes</p>
-            <p className="text-xs text-slate-500 mt-1">
-              {searchQuery || statusFilter !== 'all'
-                ? 'Try clearing your search or switching status filters.'
-                : 'Create your first QR code to generate a permanent redirect address.'}
-            </p>
-            <div className="mt-4">
-              {searchQuery || statusFilter !== 'all' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setStatusFilter('all');
-                  }}
-                  className="px-4 min-h-[44px] sm:min-h-[36px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
-                >
-                  Reset filters
-                </button>
-              ) : (
-                <Link
-                  to="/admin/qr/new"
-                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] sm:min-h-[36px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Create QR Code
-                </Link>
-              )}
-            </div>
-          </div>
-        ) : (
-          <>
-            {/* Mobile Select All Header */}
-            <div className="md:hidden px-3.5 py-2 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between text-xs text-slate-600">
-              <label className="inline-flex items-center gap-2 font-medium cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={allVisibleSelected}
-                  onChange={toggleAllVisible}
-                  aria-label="Select all QR codes"
-                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
-                />
-                Select all ({items.length})
-              </label>
-              <span>Tap checkbox to download</span>
+          <section aria-labelledby="cards-panel-title" className="panel overflow-hidden">
+            <div className="panel-header items-center">
+              <div className="min-w-0">
+                <h2 id="cards-panel-title" className="panel-title">
+                  Cards
+                </h2>
+                <p className="panel-desc">Every printed code and where it points now.</p>
+              </div>
+              <Link
+                to="/admin/manage"
+                className="inline-flex min-h-[44px] shrink-0 items-center text-[12px] font-medium text-muted underline decoration-line-strong underline-offset-2 transition-colors hover:text-ink hover:decoration-ink sm:min-h-0"
+              >
+                View all
+              </Link>
             </div>
 
-            {/* Mobile Card List */}
-            <ul className="md:hidden divide-y divide-slate-200">
-              {items.map((item) => (
-                <li
-                  key={item.id}
-                  className={`p-3.5 space-y-2 transition-colors ${
-                    selectedIds.has(item.id) ? 'bg-slate-50' : 'bg-white'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.has(item.id)}
-                        onChange={() => toggleRowSelection(item.id)}
-                        aria-label={`Select QR ${item.code}`}
-                        className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer shrink-0"
-                      />
-                      <Link
-                        to={`/admin/qr/${item.id}`}
-                        className="flex items-center gap-1.5 min-w-0"
-                      >
-                        <span className="font-mono font-semibold text-sm text-slate-900">
-                          {item.code}
-                        </span>
-                        {item.batch_name && (
-                          <span className="text-xs text-slate-500 truncate">
-                            {item.batch_name}
-                          </span>
-                        )}
-                      </Link>
-                    </div>
-                    <StatusText status={item.status} />
-                  </div>
-
-                  <Link to={`/admin/qr/${item.id}`} className="block space-y-0.5">
-                    <p className="text-sm font-medium text-slate-900 truncate">
-                      {item.label ?? <span className="text-slate-400 font-normal">Untitled</span>}
-                    </p>
-                    {item.destination_url ? (
-                      <p className="font-mono text-xs text-slate-600 truncate">
-                        {truncateUrl(item.destination_url, 42)}
-                      </p>
-                    ) : (
-                      <p className="text-xs text-slate-400">Not assigned yet</p>
+            <div className="space-y-2.5 border-b border-line px-4 py-3">
+              <div
+                className="segmented max-w-full overflow-x-auto no-scrollbar"
+                role="tablist"
+                aria-label="Filter QR codes by status"
+              >
+                {filterTabs.map((tab) => (
+                  <button
+                    key={tab.key}
+                    id={`cards-filter-${tab.key}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={statusFilter === tab.key}
+                    aria-controls="cards-results"
+                    tabIndex={statusFilter === tab.key ? 0 : -1}
+                    onClick={() => setStatusFilter(tab.key)}
+                    onKeyDown={handleFilterKeyDown}
+                    className="min-h-[44px] shrink-0 px-2 sm:min-h-7"
+                  >
+                    {tab.label}
+                    {tab.count !== undefined && (
+                      <span className="font-mono text-[11px] tabular-nums text-faint">
+                        {tab.count.toLocaleString()}
+                      </span>
                     )}
-                  </Link>
+                  </button>
+                ))}
+              </div>
 
-                  <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                    <div className="text-xs text-slate-500 font-mono tabular-nums min-w-0 truncate">
-                      <span className="font-semibold text-slate-900">
-                        {item.scan_count.toLocaleString()}
-                      </span>{' '}
-                      {item.scan_count === 1 ? 'scan' : 'scans'}
-                      <span className="mx-1.5 text-slate-300">·</span>
-                      <span>{formatDateTime(item.last_scan_at)}</span>
-                    </div>
+              <div className="relative w-full">
+                <label htmlFor="qr-search" className="sr-only">
+                  Search by QR ID, card name, batch, or destination
+                </label>
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint"
+                  aria-hidden="true"
+                />
+                <input
+                  id="qr-search"
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search QR ID, card name, batch…"
+                  className="input min-h-[44px] pl-9 sm:min-h-10"
+                />
+              </div>
+            </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(item)}
-                        aria-label={`Copy redirect URL for ${item.code}`}
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer"
-                      >
-                        {copiedId === item.id ? (
-                          <Check className="w-4 h-4 text-emerald-600" />
-                        ) : (
-                          <Copy className="w-4 h-4" />
-                        )}
-                      </button>
-                      {item.status === 'unassigned' ? (
-                        <Link
-                          to={`/activate/${item.code}`}
-                          className="inline-flex items-center px-3 min-h-[38px] text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-md hover:bg-amber-100 transition-colors whitespace-nowrap"
+            <div id="cards-results" role="tabpanel" aria-labelledby={`cards-filter-${statusFilter}`}>
+              {selectedLinks.length > 0 && (
+                <div
+                  role="region"
+                  aria-label="Selected QR actions"
+                  className="flex flex-wrap items-center justify-between gap-2.5 bg-ink px-4 py-2.5 text-canvas"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-[12px] font-medium tabular-nums">
+                      {selectedLinks.length} selected
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIds(new Set())}
+                      className="inline-flex min-h-[44px] items-center text-[12px] font-medium text-canvas/70 underline decoration-canvas/30 underline-offset-2 transition-colors hover:text-canvas hover:decoration-canvas sm:min-h-0"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setDownloadModalOpen(true)}
+                    className="min-h-[44px] sm:min-h-8"
+                  >
+                    <Download className="h-4 w-4 text-muted" aria-hidden="true" />
+                    Download cards
+                  </Button>
+                </div>
+              )}
+
+              {loading ? (
+                <div className="space-y-2 p-4" aria-busy="true">
+                  <span className="sr-only">Loading cards</span>
+                  {[0, 1, 2, 3].map((row) => (
+                    <div key={row} className="skeleton h-14 w-full" aria-hidden="true" />
+                  ))}
+                </div>
+              ) : cardsUnavailable ? (
+                <div className="p-4">
+                  <div className="empty-state">
+                    <p className="text-[13px] font-medium text-ink">Cards could not be loaded</p>
+                    <p className="max-w-[42ch] text-[13px] text-muted">
+                      The error above explains what failed. Refresh the page to try again.
+                    </p>
+                  </div>
+                </div>
+              ) : items.length === 0 ? (
+                <div className="p-4">
+                  <div className="empty-state">
+                    <p className="text-[13px] font-medium text-ink">
+                      {filtersActive
+                        ? 'No matching cards'
+                        : totalCards === 0
+                          ? 'No cards yet'
+                          : 'No cards to show'}
+                    </p>
+                    <p className="max-w-[42ch] text-[13px] text-muted">
+                      {filtersActive
+                        ? 'Try clearing the search or switching status filters.'
+                        : 'Create a QR to generate a permanent redirect address.'}
+                    </p>
+                    <div className="mt-1">
+                      {filtersActive ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setSearchQuery('');
+                            setStatusFilter('all');
+                          }}
+                          className="min-h-[44px] sm:min-h-8"
                         >
-                          Activate
-                        </Link>
+                          Reset filters
+                        </Button>
                       ) : (
-                        <a
-                          href={`/q/${encodeURIComponent(item.code)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`Test redirect for ${item.code}`}
-                          className="min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-slate-50"
+                        <Link
+                          to="/admin/qr/new"
+                          className={buttonClass({
+                            variant: 'secondary',
+                            size: 'sm',
+                            className: 'min-h-[44px] sm:min-h-8',
+                          })}
                         >
-                          <ExternalLink className="w-4 h-4" />
-                        </a>
+                          <Plus className="h-4 w-4 text-muted" aria-hidden="true" />
+                          New QR
+                        </Link>
                       )}
-                      <Link
-                        to={`/admin/qr/${item.id}`}
-                        className="inline-flex items-center px-3 min-h-[38px] text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap"
-                      >
-                        Manage
-                      </Link>
                     </div>
                   </div>
-                </li>
-              ))}
-            </ul>
-
-            {/* Desktop Table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                    <th className="py-2.5 pl-4 pr-2 w-10">
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-1.5 lg:hidden">
+                    <label className="inline-flex min-h-[44px] cursor-pointer select-none items-center gap-2 text-[12px] font-medium text-muted">
                       <input
                         type="checkbox"
                         checked={allVisibleSelected}
                         onChange={toggleAllVisible}
                         aria-label="Select all QR codes"
-                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
+                        className="h-4 w-4 shrink-0 cursor-pointer rounded-[3px] border-line-strong accent-[var(--primary)]"
                       />
-                    </th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">QR ID</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Card Name</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Destination</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Status</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Scans</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Last Scan</th>
-                    <th className="py-2.5 pl-3 pr-4 text-right whitespace-nowrap">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {items.map((item) => (
-                    <tr
-                      key={item.id}
-                      className={`transition-colors ${
-                        selectedIds.has(item.id) ? 'bg-slate-50' : 'hover:bg-slate-50/80'
-                      }`}
-                    >
-                      <td className="py-3 pl-4 pr-2 align-middle">
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.has(item.id)}
-                          onChange={() => toggleRowSelection(item.id)}
-                          aria-label={`Select QR ${item.code}`}
-                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
-                        />
-                      </td>
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <Link
-                          to={`/admin/qr/${item.id}`}
-                          className="font-mono font-semibold text-slate-900 hover:text-blue-700"
-                        >
-                          {item.code}
-                        </Link>
-                        {item.batch_name && (
-                          <span className="block text-[11px] text-slate-500 truncate max-w-[160px]" title={item.batch_name}>
-                            {item.batch_name}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 max-w-[220px]">
-                        <Link
-                          to={`/admin/qr/${item.id}`}
-                          className="text-slate-800 hover:text-blue-700 font-medium block truncate"
-                          title={item.label ?? 'Untitled card'}
-                        >
-                          {item.label ?? <span className="text-slate-400 font-normal">Untitled</span>}
-                        </Link>
-                      </td>
-                      <td className="py-3 px-3 max-w-[260px]">
-                        {item.destination_url ? (
-                          <span
-                            className="font-mono text-xs text-slate-600 block truncate"
-                            title={item.destination_url}
-                          >
-                            {truncateUrl(item.destination_url, 42)}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-slate-400">Not assigned yet</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <StatusText status={item.status} />
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-slate-800 whitespace-nowrap">
-                        {item.scan_count.toLocaleString()}
-                      </td>
-                      <td className="py-3 px-3 text-xs text-slate-500 tabular-nums whitespace-nowrap">
-                        {formatDateTime(item.last_scan_at)}
-                      </td>
-                      <td className="py-3 pl-3 pr-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(item)}
-                            aria-label={`Copy redirect URL for ${item.code}`}
-                            title="Copy redirect URL"
-                            className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors cursor-pointer"
-                          >
-                            {copiedId === item.id ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                          {item.status === 'unassigned' ? (
-                            <Link
-                              to={`/activate/${item.code}`}
-                              className="px-2.5 py-1 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded hover:bg-amber-100 transition-colors"
-                            >
-                              Activate
-                            </Link>
-                          ) : (
-                            <a
-                              href={`/q/${encodeURIComponent(item.code)}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={`Test redirect for ${item.code}`}
-                              title="Test /q/ redirect"
-                              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                            </a>
+                      Select all ({items.length})
+                    </label>
+                    <span className="text-[11px] text-faint">Select to download</span>
+                  </div>
+
+                  <ul className="divide-y divide-line lg:hidden">
+                    {items.map((item) => {
+                      const isSelected = selectedIds.has(item.id);
+                      return (
+                        <li
+                          key={item.id}
+                          className={cn(
+                            'px-4 py-3 transition-colors',
+                            isSelected && 'bg-accent-soft/50'
                           )}
-                          <Link
-                            to={`/admin/qr/${item.id}`}
-                            className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-50 hover:text-slate-900 transition-colors"
-                          >
-                            Manage
-                          </Link>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        >
+                          <div className="flex items-start gap-3">
+                            <label className="-m-2 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleRowSelection(item.id)}
+                                aria-label={`Select QR ${item.code}`}
+                                className="h-4 w-4 cursor-pointer rounded-[3px] border-line-strong accent-[var(--primary)]"
+                              />
+                            </label>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <div className="flex min-w-0 items-baseline gap-2">
+                                  <Link
+                                    to={`/admin/qr/${item.id}`}
+                                    className="mono-id shrink-0 font-medium text-ink underline-offset-2 hover:underline"
+                                  >
+                                    {item.code}
+                                  </Link>
+                                  {item.batch_name && (
+                                    <span
+                                      className="truncate text-[11px] text-faint"
+                                      title={item.batch_name}
+                                    >
+                                      {item.batch_name}
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="shrink-0 text-[12px] tabular-nums text-muted">
+                                  <span className="font-medium text-ink">
+                                    {item.scan_count.toLocaleString()}
+                                  </span>{' '}
+                                  {item.scan_count === 1 ? 'scan' : 'scans'}
+                                </span>
+                              </div>
+
+                              <div className="mt-0.5 flex min-w-0 items-center justify-between gap-2">
+                                <div className="flex min-w-0 items-baseline gap-1.5">
+                                  <Link
+                                    to={`/admin/qr/${item.id}`}
+                                    className="truncate text-[13px] font-medium text-ink underline-offset-2 hover:underline"
+                                    title={item.label ?? 'Untitled card'}
+                                  >
+                                    {item.label ?? 'Untitled'}
+                                  </Link>
+                                  <span className="text-faint" aria-hidden="true">
+                                    ·
+                                  </span>
+                                  <span
+                                    className="min-w-0 truncate font-mono text-[11px] text-muted"
+                                    title={item.destination_url ?? undefined}
+                                  >
+                                    {item.destination_url
+                                      ? truncateUrl(item.destination_url, 42)
+                                      : 'Not assigned yet'}
+                                  </span>
+                                </div>
+                                <StatusText status={item.status} />
+                              </div>
+
+                              <div className="mt-1 flex items-center justify-between gap-2">
+                                <span className="min-w-0 truncate text-[11px] tabular-nums text-faint">
+                                  Last scan {formatDateTime(item.last_scan_at)}
+                                </span>
+                                <div className="flex shrink-0 items-center gap-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopy(item)}
+                                    aria-label={`Copy redirect URL for ${item.code}`}
+                                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-ink"
+                                  >
+                                    {copiedId === item.id ? (
+                                      <Check
+                                        className="h-4 w-4 text-positive"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <Copy className="h-4 w-4" aria-hidden="true" />
+                                    )}
+                                  </button>
+                                  {item.status === 'unassigned' ? (
+                                    <Link
+                                      to={`/activate/${item.code}`}
+                                      className="inline-flex min-h-[44px] items-center px-1 text-[12px] font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors hover:decoration-ink"
+                                    >
+                                      Activate
+                                    </Link>
+                                  ) : (
+                                    <a
+                                      href={`/q/${encodeURIComponent(item.code)}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      aria-label={`Test redirect for ${item.code}`}
+                                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-ink"
+                                    >
+                                      <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                                    </a>
+                                  )}
+                                  <Link
+                                    to={`/admin/qr/${item.id}`}
+                                    className="inline-flex min-h-[44px] items-center px-1 text-[12px] font-medium text-muted transition-colors hover:text-ink"
+                                  >
+                                    Manage
+                                  </Link>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  <div className="table-wrap hidden lg:block">
+                    <table className="data-table w-full table-fixed">
+                      <thead>
+                        <tr>
+                          <th className="w-[6%] pl-4 pr-1">
+                            <input
+                              type="checkbox"
+                              checked={allVisibleSelected}
+                              onChange={toggleAllVisible}
+                              aria-label="Select all QR codes"
+                              className="h-4 w-4 cursor-pointer rounded-[3px] border-line-strong accent-[var(--primary)]"
+                            />
+                          </th>
+                          <th className="w-[37%] px-2">Card</th>
+                          <th className="w-[17%] px-2">Status</th>
+                          <th className="w-[16%] px-2 text-right">Scans</th>
+                          <th className="w-[24%] py-2 pl-2 pr-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {items.map((item) => {
+                          const isSelected = selectedIds.has(item.id);
+                          return (
+                            <tr
+                              key={item.id}
+                              className={cn(isSelected && 'bg-accent-soft/50')}
+                            >
+                              <td className="pl-4 pr-1">
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={() => toggleRowSelection(item.id)}
+                                  aria-label={`Select QR ${item.code}`}
+                                  className="h-4 w-4 cursor-pointer rounded-[3px] border-line-strong accent-[var(--primary)]"
+                                />
+                              </td>
+                              <td className="px-2 py-2.5">
+                                <div className="flex min-w-0 items-baseline gap-2">
+                                  <Link
+                                    to={`/admin/qr/${item.id}`}
+                                    className="mono-id shrink-0 font-medium text-ink underline-offset-2 hover:underline"
+                                  >
+                                    {item.code}
+                                  </Link>
+                                  <Link
+                                    to={`/admin/qr/${item.id}`}
+                                    className={cn(
+                                      'min-w-0 truncate text-[13px] underline-offset-2 hover:underline',
+                                      item.label
+                                        ? 'font-medium text-ink'
+                                        : 'font-normal text-faint'
+                                    )}
+                                    title={item.label ?? 'Untitled card'}
+                                  >
+                                    {item.label ?? 'Untitled'}
+                                  </Link>
+                                  {item.batch_name && (
+                                    <>
+                                      <span className="text-faint" aria-hidden="true">
+                                        ·
+                                      </span>
+                                      <span
+                                        className="min-w-0 truncate text-[11px] text-faint"
+                                        title={item.batch_name}
+                                      >
+                                        {item.batch_name}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                                <div className="mt-0.5 flex min-w-0">
+                                  {item.destination_url ? (
+                                    <span
+                                      className="block truncate font-mono text-[11px] text-muted"
+                                      title={item.destination_url}
+                                    >
+                                      {truncateUrl(item.destination_url, 42)}
+                                    </span>
+                                  ) : (
+                                    <span className="block truncate text-[11px] text-faint">
+                                      Not assigned yet
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-2 py-2.5">
+                                <StatusText status={item.status} />
+                              </td>
+                              <td className="num px-2 py-2.5">
+                                <span className="block text-[13px]">
+                                  {item.scan_count.toLocaleString()}
+                                </span>
+                                <span
+                                  className="mt-0.5 block text-[11px] font-normal text-faint"
+                                  title={`Last scan: ${formatDateTime(item.last_scan_at)}`}
+                                >
+                                  <span className="sr-only">Last scan </span>
+                                  {formatDateTime(item.last_scan_at)}
+                                </span>
+                              </td>
+                              <td className="py-2.5 pl-2 pr-4">
+                                <div className="flex items-center justify-end gap-0.5 whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopy(item)}
+                                    aria-label={`Copy redirect URL for ${item.code}`}
+                                    title="Copy redirect URL"
+                                    className="inline-flex h-7 w-7 items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-ink"
+                                  >
+                                    {copiedId === item.id ? (
+                                      <Check
+                                        className="h-4 w-4 text-positive"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <Copy className="h-4 w-4" aria-hidden="true" />
+                                    )}
+                                  </button>
+                                  {item.status === 'unassigned' ? (
+                                    <Link
+                                      to={`/activate/${item.code}`}
+                                      className="inline-flex h-7 items-center px-0.5 text-[12px] font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors hover:decoration-ink"
+                                    >
+                                      Activate
+                                    </Link>
+                                  ) : (
+                                    <a
+                                      href={`/q/${encodeURIComponent(item.code)}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      aria-label={`Test redirect for ${item.code}`}
+                                      title="Test /q/ redirect"
+                                      className="inline-flex h-7 w-7 items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-ink"
+                                    >
+                                      <ExternalLink
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                      />
+                                    </a>
+                                  )}
+                                  <Link
+                                    to={`/admin/qr/${item.id}`}
+                                    className="inline-flex h-7 items-center px-0.5 text-[12px] font-medium text-muted transition-colors hover:text-ink"
+                                  >
+                                    Manage
+                                  </Link>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
             </div>
-          </>
-        )}
-      </section>
+          </section>
+        </div>
+
+        <aside className="min-w-0 space-y-6" aria-label="Activity details">
+          <section aria-labelledby="attention-title" className="panel overflow-hidden">
+            <div className="panel-header">
+              <div className="min-w-0">
+                <h2 id="attention-title" className="panel-title">
+                  Needs attention
+                </h2>
+                {overview && unassignedCards > 0 && attentionItems.length > 0 && (
+                  <p className="panel-desc">
+                    {countLabel(unassignedCards, 'card is', 'cards are')} waiting for a
+                    destination.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {loading ? (
+              <div className="space-y-2 p-4" aria-busy="true">
+                <span className="sr-only">Loading unassigned cards</span>
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className="skeleton h-[52px] w-full" aria-hidden="true" />
+                ))}
+              </div>
+            ) : attentionItems.length === 0 ? (
+              <p className="px-4 py-4 text-[13px] leading-6 text-muted">
+                {railUnavailable
+                  ? 'Unassigned cards could not be loaded. Refresh the page to try again.'
+                  : unassignedCards === 0
+                    ? totalCards === 0
+                      ? 'No cards yet.'
+                      : 'Every card has a destination.'
+                    : `${countLabel(
+                        unassignedCards,
+                        'card is',
+                        'cards are'
+                      )} waiting for a destination. ${attentionHint}`}
+              </p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {attentionItems.map((item) => (
+                  <li key={item.id} className="flex items-center justify-between gap-3 px-4 py-1">
+                    <Link
+                      to={`/admin/qr/${item.id}`}
+                      className="flex min-h-[44px] min-w-0 flex-1 flex-col justify-center underline-offset-2 hover:underline"
+                    >
+                      <span className="mono-id font-medium text-ink">{item.code}</span>
+                      <span
+                        className="mt-0.5 truncate text-[12px] text-muted"
+                        title={item.label ?? 'Untitled card'}
+                      >
+                        {item.label ?? 'Untitled card'}
+                      </span>
+                    </Link>
+                    <Link
+                      to={`/activate/${item.code}`}
+                      className="inline-flex min-h-[44px] shrink-0 items-center px-1 text-[12px] font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors hover:decoration-ink sm:min-h-7"
+                    >
+                      Activate
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section aria-labelledby="recent-changes-title" className="panel overflow-hidden">
+            <div className="panel-header">
+              <div className="min-w-0">
+                <h2 id="recent-changes-title" className="panel-title">
+                  Recent changes
+                </h2>
+              </div>
+            </div>
+
+            {loading ? (
+              <div className="space-y-2 p-4" aria-busy="true">
+                <span className="sr-only">Loading recent changes</span>
+                {[0, 1].map((row) => (
+                  <div key={row} className="skeleton h-[58px] w-full" aria-hidden="true" />
+                ))}
+              </div>
+            ) : recentChanges.length === 0 ? (
+              <p className="px-4 py-4 text-[13px] leading-6 text-muted">
+                {railUnavailable
+                  ? 'Destination changes could not be loaded. Refresh the page to try again.'
+                  : 'No destination changes yet.'}
+              </p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {recentChanges.map((change) => (
+                  <li key={change.id}>
+                    <Link
+                      to={`/admin/qr/${change.qr_id}`}
+                      className="block px-4 py-3 transition-colors hover:bg-raised"
+                    >
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="mono-id font-medium text-ink">{change.code}</span>
+                        <time
+                          dateTime={change.changed_at}
+                          className="shrink-0 text-[11px] tabular-nums text-faint"
+                        >
+                          {formatDateTime(change.changed_at)}
+                        </time>
+                      </span>
+                      <span
+                        className={cn(
+                          'mt-0.5 block truncate font-mono text-[11px]',
+                          change.new_url ? 'text-muted' : 'text-faint'
+                        )}
+                        title={change.new_url ?? undefined}
+                      >
+                        {change.new_url ? truncateUrl(change.new_url, 36) : 'Destination cleared'}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section aria-labelledby="top-cards-title" className="panel overflow-hidden">
+            <div className="panel-header">
+              <div className="min-w-0">
+                <h2 id="top-cards-title" className="panel-title">
+                  Top cards
+                </h2>
+                <p className="panel-desc">Most scans {filtersActive ? 'in this view' : 'across the workspace'}.</p>
+              </div>
+            </div>
+
+            {loading ? (
+              <div className="space-y-2 p-4" aria-busy="true">
+                <span className="sr-only">Loading top cards</span>
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className="skeleton h-10 w-full" aria-hidden="true" />
+                ))}
+              </div>
+            ) : topCards.length === 0 ? (
+              <p className="px-4 py-4 text-[13px] leading-6 text-muted">
+                No scans recorded yet. Top cards appear here once a card is scanned.
+              </p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {topCards.map((item) => (
+                  <li key={item.id}>
+                    <Link
+                      to={`/admin/qr/${item.id}`}
+                      className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-raised"
+                    >
+                      <span className="min-w-0">
+                        <span className="mono-id font-medium text-ink">{item.code}</span>
+                        <span className="mt-0.5 block truncate text-[12px] text-muted" title={item.label ?? 'Untitled card'}>
+                          {item.label ?? 'Untitled card'}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-[12px] tabular-nums text-muted">
+                        <span className="font-medium text-ink">{item.scan_count.toLocaleString()}</span>{' '}
+                        scans
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </aside>
+      </div>
 
       <TemplateDownloadModal
         open={downloadModalOpen}

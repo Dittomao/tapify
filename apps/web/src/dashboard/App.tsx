@@ -181,7 +181,7 @@ function TapifyRoutes() {
   const newQrButton = (
     <Link
       to="/admin/qr/new"
-      className={buttonClass({ variant: 'primary', size: 'sm', className: 'min-h-9 px-3 sm:px-3.5' })}
+      className={buttonClass({ variant: 'primary', size: 'sm', className: 'min-h-11 px-3 sm:min-h-9 sm:px-3.5' })}
     >
       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
       <span className="sm:hidden">New</span>
@@ -229,7 +229,7 @@ function TapifyRoutes() {
       <AppShell
         breadcrumbs={[
           { label: 'Overview', to: '/admin' },
-          { label: 'New QR Code' },
+          { label: 'New QR code' },
         ]}
         adminEmail={adminEmail}
         onLogout={handleLogout}

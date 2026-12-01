@@ -659,7 +659,8 @@
   .segmented > [aria-current="page"] {
     background: var(--surface);
     color: var(--ink);
-    box-shadow: 0 0 0 1px var(--line);
+    outline: 1px solid var(--line);
+    outline-offset: -1px;
   }
 
   @media (max-width: 640px) {

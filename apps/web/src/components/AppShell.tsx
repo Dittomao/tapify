@@ -202,7 +202,7 @@ export function AppShell({
       )}
 
       <div className="flex min-h-[100dvh] flex-col lg:pl-[228px]">
-        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-3 bg-canvas/95 px-3 backdrop-blur-sm sm:px-5 lg:px-6">
+        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-3 bg-canvas px-3 sm:px-5 lg:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -242,7 +242,7 @@ export function AppShell({
 
           <div className="flex shrink-0 items-center gap-1.5">
             {primaryAction}
-            <ThemeToggle />
+            <ThemeToggle className="h-10 w-10" />
           </div>
         </header>
 

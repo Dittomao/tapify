@@ -31,6 +31,7 @@ export function CardTemplatePicker({
             role="radio"
             aria-checked={selected}
             onClick={() => onChange(tpl.id)}
+            title={tpl.name}
             className={`group flex flex-col items-center rounded-control border p-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
               selected
                 ? 'border-accent bg-accent-soft'

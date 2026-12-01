@@ -1,8 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ExternalLink, QrCode } from 'lucide-react';
 import { validateDestinationUrl } from '@tapify/core';
 import { api, type PublicQrResponse } from '../lib/api';
 import { Link } from '../lib/router';
+import { PublicShell } from '../components/PublicShell';
+import { RedirectRoute } from '../components/RedirectRoute';
+import { Badge } from '../components/ui/Badge';
+import { Button, buttonClass } from '../components/ui/Button';
+
+const ACTION_CLASS = 'min-h-[44px] w-full sm:min-h-10';
+const TITLE_CLASS = 'mt-6 text-2xl font-semibold leading-tight tracking-[-0.02em] text-ink';
 
 interface ActivatePageProps {
   code: string;
@@ -10,7 +16,7 @@ interface ActivatePageProps {
   adminEmail: string | null;
 }
 
-export function ActivatePage({ code, authenticated, adminEmail }: ActivatePageProps) {
+export function ActivatePage({ code, authenticated }: ActivatePageProps) {
   const [info, setInfo] = useState<PublicQrResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -49,6 +55,8 @@ export function ActivatePage({ code, authenticated, adminEmail }: ActivatePagePr
     return validateDestinationUrl(destinationUrl);
   }, [destinationUrl]);
 
+  const destinationInvalid = Boolean(destinationUrl.trim() && urlCheck && !urlCheck.valid);
+
   const handleActivate = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -76,189 +84,280 @@ export function ActivatePage({ code, authenticated, adminEmail }: ActivatePagePr
   };
 
   return (
-    <div className="min-h-[100dvh] bg-slate-50 flex flex-col justify-center px-4 py-8 sm:py-12">
-      <div className="w-full max-w-md mx-auto">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-md bg-slate-900 text-white flex items-center justify-center">
-              <QrCode className="w-4 h-4" />
-            </span>
-            <span
-              className="text-base font-bold text-slate-900"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              Tapify
-            </span>
+    <PublicShell className="max-w-lg">
+      <div className="panel p-5 sm:p-7">
+        {loading ? (
+          <div role="status">
+            <h1 className="sr-only">Loading card</h1>
+            <span className="sr-only">Loading card status…</span>
+            <div className="space-y-5">
+              <div className="skeleton h-5 w-36" />
+              <div className="skeleton h-9 w-full" />
+              <div className="space-y-2">
+                <div className="skeleton h-7 w-56" />
+                <div className="skeleton h-4 w-full" />
+                <div className="skeleton h-4 w-4/5" />
+              </div>
+              <div className="space-y-2">
+                <div className="skeleton h-3.5 w-20" />
+                <div className="skeleton h-11 w-full" />
+                <div className="skeleton h-3.5 w-64" />
+              </div>
+              <div className="space-y-2">
+                <div className="skeleton h-3.5 w-28" />
+                <div className="skeleton h-11 w-full" />
+              </div>
+              <div className="skeleton h-11 w-full" />
+            </div>
           </div>
-          {authenticated && (
-            <Link to="/admin" className="py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900">
-              Back to Dashboard
-            </Link>
-          )}
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-lg p-5 sm:p-7">
-          {loading ? (
-            <div className="space-y-3 py-4">
-              <div className="h-5 w-40 bg-slate-200 rounded animate-pulse" />
-              <div className="h-4 w-full bg-slate-100 rounded animate-pulse" />
-            </div>
-          ) : activatedResult ? (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 text-emerald-700">
-                <CheckCircle2 className="w-5 h-5 shrink-0" />
-                <h1 className="text-lg font-semibold text-slate-900">QR Code Activated</h1>
-              </div>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Card <code className="font-mono font-semibold text-slate-900">{activatedResult.code}</code>{' '}
-                now forwards every scan to{' '}
-                <code className="font-mono text-xs text-slate-800 break-all">
-                  {activatedResult.destinationUrl}
-                </code>
-                . Future edits happen only in the admin dashboard.
-              </p>
-
-              <div className="pt-2 flex flex-col gap-2.5">
-                <a
-                  href={`/q/${encodeURIComponent(activatedResult.code)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] py-2.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                  Test Redirect (/q/{activatedResult.code})
-                </a>
-                {authenticated && (
-                  <Link
-                    to={`/admin/qr/${activatedResult.id}`}
-                    className="w-full inline-flex items-center justify-center px-4 min-h-[44px] py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
-                  >
-                    Manage in Admin Dashboard
-                  </Link>
-                )}
-              </div>
-            </div>
-          ) : !info || info.status === 'not_found' ? (
-            <div className="space-y-3">
-              <h1 className="text-lg font-semibold text-slate-900">QR code not found</h1>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                No card matches code{' '}
-                <code className="font-mono text-slate-800">{code.toUpperCase()}</code>. Check the
-                printed label or contact the card issuer.
+        ) : activatedResult ? (
+          <div>
+            <Badge tone="positive" dot>
+              Activated
+            </Badge>
+            <RedirectRoute
+              className="mt-4"
+              code={activatedResult.code}
+              destination={activatedResult.destinationUrl}
+              status="active"
+            />
+            <h1 className={TITLE_CLASS}>Card activated</h1>
+            <p className="mt-2 text-sm leading-6 text-muted">
+              Every scan of{' '}
+              <span className="mono-id text-ink">/q/{activatedResult.code}</span> now opens this
+              destination.
+            </p>
+            <div className="mt-3 rounded-control border border-line bg-raised px-3.5 py-3">
+              <p className="text-[11px] font-medium text-muted">Destination</p>
+              <p className="mt-1 font-mono text-[13px] leading-5 break-all text-ink">
+                {activatedResult.destinationUrl}
               </p>
             </div>
-          ) : info.status === 'active' ? (
-            // Decision 0005: After activation, /activate/:code NEVER shows an edit form.
-            <div className="space-y-4">
-              <h1 className="text-lg font-semibold text-slate-900">This QR code is already active</h1>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Card <code className="font-mono font-semibold text-slate-900">{info.code}</code> has
-                already been configured. To update its destination, use the admin dashboard.
-              </p>
-              <div className="flex flex-col gap-2.5 pt-1">
-                <a
-                  href={`/q/${encodeURIComponent(info.code)}`}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] py-2.5 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors"
+            <div className="mt-6 flex flex-col gap-2.5">
+              <a
+                href={`/q/${encodeURIComponent(activatedResult.code)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonClass({ variant: 'primary', size: 'lg', className: ACTION_CLASS })}
+              >
+                Test redirect
+              </a>
+              {authenticated && (
+                <Link
+                  to={`/admin/qr/${activatedResult.id}`}
+                  className={buttonClass({
+                    variant: 'secondary',
+                    size: 'lg',
+                    className: ACTION_CLASS,
+                  })}
                 >
-                  Continue to Destination
-                </a>
-                {authenticated && (
-                  <Link
-                    to="/admin"
-                    className="w-full inline-flex items-center justify-center px-4 min-h-[44px] py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
-                  >
-                    Edit in Admin Dashboard
-                  </Link>
-                )}
-              </div>
+                  Manage in dashboard
+                </Link>
+              )}
             </div>
-          ) : info.status === 'disabled' ? (
-            <div className="space-y-3">
-              <h1 className="text-lg font-semibold text-slate-900">This QR code is inactive</h1>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Card <code className="font-mono text-slate-800">{info.code}</code> has been disabled
-                by its administrator.
+            <p className="mt-4 border-t border-line pt-3 text-[12px] leading-5 text-faint">
+              Later edits happen only in the dashboard.
+            </p>
+          </div>
+        ) : !info || info.status === 'not_found' ? (
+          <div>
+            <Badge tone="neutral" dot>
+              Code not found
+            </Badge>
+            <div className="mt-4 flex flex-wrap items-center gap-2 rounded-control border border-line bg-raised px-3 py-2">
+              <span className="text-[11px] font-medium text-muted">Scanned route</span>
+              <span className="mono-id text-[12px] text-ink">/q/{code.toUpperCase()}</span>
+            </div>
+            <h1 className={TITLE_CLASS}>Card not found</h1>
+            <p className="mt-2 text-sm leading-6 text-muted">
+              No card matches this code. Check the printed label or contact the card issuer.
+            </p>
+            {authenticated && (
+              <div className="mt-6">
+                <Link
+                  to="/admin"
+                  className={buttonClass({
+                    variant: 'secondary',
+                    size: 'lg',
+                    className: ACTION_CLASS,
+                  })}
+                >
+                  Back to dashboard
+                </Link>
+              </div>
+            )}
+          </div>
+        ) : info.status === 'active' ? (
+          <div>
+            <Badge tone="positive" dot>
+              This card is already active
+            </Badge>
+            <RedirectRoute
+              className="mt-4"
+              code={info.code}
+              destination="Set"
+              status="active"
+            />
+            <h1 className={TITLE_CLASS}>No setup needed</h1>
+            <p className="mt-2 text-sm leading-6 text-muted">
+              Every scan already redirects. To change where this card sends people, use the
+              dashboard.
+            </p>
+            <div className="mt-6 flex flex-col gap-2.5">
+              <a
+                href={`/q/${encodeURIComponent(info.code)}`}
+                className={buttonClass({ variant: 'primary', size: 'lg', className: ACTION_CLASS })}
+              >
+                Continue to destination
+              </a>
+              {authenticated && (
+                <Link
+                  to="/admin"
+                  className={buttonClass({
+                    variant: 'secondary',
+                    size: 'lg',
+                    className: ACTION_CLASS,
+                  })}
+                >
+                  Edit in dashboard
+                </Link>
+              )}
+            </div>
+          </div>
+        ) : info.status === 'disabled' ? (
+          <div>
+            <Badge tone="neutral" dot>
+              Card disabled
+            </Badge>
+            <RedirectRoute
+              className="mt-4"
+              code={info.code}
+              destination="Paused"
+              status="disabled"
+            />
+            <h1 className={TITLE_CLASS}>This card is disabled</h1>
+            <p className="mt-2 text-sm leading-6 text-muted">
+              The administrator disabled this card, so scans do not redirect. Contact the card
+              issuer if this is unexpected.
+            </p>
+            {authenticated && (
+              <div className="mt-6">
+                <Link
+                  to="/admin"
+                  className={buttonClass({
+                    variant: 'secondary',
+                    size: 'lg',
+                    className: ACTION_CLASS,
+                  })}
+                >
+                  Back to dashboard
+                </Link>
+              </div>
+            )}
+          </div>
+        ) : (
+          // Unassigned card: direct first-scan destination setup (no login required)
+          <form onSubmit={handleActivate} className="space-y-5" noValidate>
+            <div>
+              <Badge tone="warning" dot>
+                Card not configured
+              </Badge>
+              <RedirectRoute
+                className="mt-4"
+                code={info.code}
+                destination="Not set"
+                status="unassigned"
+              />
+              <h1 className={TITLE_CLASS}>Set the destination</h1>
+              <p className="mt-2 text-sm leading-6 text-muted">
+                This is the first scan. Set where{' '}
+                <span className="mono-id text-ink">/q/{info.code}</span> should send people.
               </p>
             </div>
-          ) : (
-            // Unassigned card: direct first-scan destination setup (no login required)
-            <form onSubmit={handleActivate} className="space-y-4" noValidate>
-              <div>
-                <p className="text-xs font-mono text-slate-500">
-                  First-scan setup · {info.code}
-                  {info.serial ? ` · ${info.serial}` : ''}
-                </p>
-                <h1 className="text-xl font-semibold text-slate-900 tracking-tight mt-1">
-                  Activate QR Code
-                </h1>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  {authenticated
-                    ? `Signed in as ${adminEmail}. After activation, every scan redirects immediately and future edits happen only in /admin.`
-                    : 'Enter the destination URL for this card. Once activated, every scan redirects immediately—future edits are managed in the admin dashboard.'}
-                </p>
-              </div>
 
-              <div>
-                <label
-                  htmlFor="activate-destination"
-                  className="block text-xs font-medium text-slate-700 mb-1.5"
-                >
-                  Destination URL (https://)
-                </label>
-                <input
-                  id="activate-destination"
-                  type="url"
-                  required
-                  value={destinationUrl}
-                  onChange={(e) => setDestinationUrl(e.target.value)}
-                  placeholder="https://g.page/r/business/review"
-                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                />
-                {urlCheck && !urlCheck.valid && (
-                  <p className="text-xs text-red-600 mt-1" role="alert">
-                    {urlCheck.error}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="activate-label"
-                  className="block text-xs font-medium text-slate-700 mb-1.5"
-                >
-                  Card label (optional)
-                </label>
-                <input
-                  id="activate-label"
-                  type="text"
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  placeholder="e.g. Reception Desk Stand"
-                  maxLength={120}
-                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                />
-              </div>
-
-              {error && (
+            <div>
+              <label htmlFor="activate-destination" className="label">
+                Destination URL
+              </label>
+              <input
+                id="activate-destination"
+                type="url"
+                required
+                value={destinationUrl}
+                onChange={(e) => setDestinationUrl(e.target.value)}
+                placeholder="https://g.page/r/your-business/review"
+                aria-invalid={destinationInvalid ? true : undefined}
+                aria-describedby={
+                  destinationInvalid
+                    ? 'activate-destination-hint activate-destination-error'
+                    : 'activate-destination-hint'
+                }
+                className="input min-h-[44px] font-mono sm:min-h-10"
+              />
+              <p id="activate-destination-hint" className="hint">
+                HTTPS only. You can change this later from the dashboard.
+              </p>
+              {destinationInvalid && (
                 <p
-                  className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2"
+                  id="activate-destination-error"
+                  className="mt-1.5 text-[12px] leading-5 text-negative-ink"
                   role="alert"
                 >
-                  {error}
+                  {urlCheck?.error ?? 'Enter a valid https:// destination URL.'}
                 </p>
               )}
+            </div>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full px-4 min-h-[44px] py-2.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer"
+            <div>
+              <label htmlFor="activate-label" className="label">
+                Card name (optional)
+              </label>
+              <input
+                id="activate-label"
+                type="text"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="e.g. Reception desk"
+                maxLength={120}
+                className="input min-h-[44px] sm:min-h-10"
+              />
+            </div>
+
+            {error && (
+              <p
+                role="alert"
+                className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2.5 text-[13px] leading-5 text-negative-ink"
               >
-                {submitting ? 'Activating…' : 'Activate QR code'}
-              </button>
-            </form>
-          )}
-        </div>
+                <span className="font-medium">Card not activated.</span> {error}
+              </p>
+            )}
+
+            <div className="flex flex-col gap-2.5">
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                disabled={submitting}
+                className={ACTION_CLASS}
+              >
+                {submitting ? 'Activating…' : 'Activate card'}
+              </Button>
+              {authenticated && (
+                <Link
+                  to="/admin"
+                  className={buttonClass({
+                    variant: 'secondary',
+                    size: 'lg',
+                    className: ACTION_CLASS,
+                  })}
+                >
+                  Back to dashboard
+                </Link>
+              )}
+            </div>
+          </form>
+        )}
       </div>
-    </div>
+    </PublicShell>
   );
 }

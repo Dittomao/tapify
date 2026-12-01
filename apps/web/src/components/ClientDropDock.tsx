@@ -178,7 +178,7 @@ export function ClientDropDock({
                         type="button"
                         disabled={isBusy}
                         onClick={() => void onAssignToClient(client, quickAssignPayload)}
-                        className={buttonClass({ variant: 'secondary', size: 'sm' })}
+                        className={buttonClass({ variant: 'secondary', size: 'sm', className: 'min-h-11 sm:min-h-8' })}
                         aria-label={`Assign ${quickAssignPayload.label} to ${client.name}`}
                       >
                         {isBusy ? 'Assigning…' : 'Assign'}

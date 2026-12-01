@@ -58,8 +58,9 @@ export function RedirectRoute({
               ? 'bg-warning'
               : 'bg-faint'
         )}
-        aria-label={`Status: ${status}`}
+        aria-hidden="true"
       />
+      <span className="sr-only">Status: {status}</span>
     </div>
   );
 }

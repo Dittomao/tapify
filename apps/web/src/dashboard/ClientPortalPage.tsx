@@ -3,13 +3,14 @@ import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   Inbox,
   LogOut,
   Menu,
+  Plus,
   QrCode,
   Search,
   Send,
-  TableProperties,
   X,
 } from 'lucide-react';
 import {
@@ -21,6 +22,12 @@ import {
 } from '@tapify/core';
 import { api, type ClientOverviewResponse } from '../lib/api';
 import { formatDateTime, truncateUrl } from '../lib/format';
+import { cn } from '../lib/cn';
+import { BrandMark } from '../components/BrandMark';
+import { ThemeToggle } from '../components/ThemeToggle';
+import { Badge, type BadgeTone } from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
+import { PageHeader } from '../components/ui/PageHeader';
 import { StatusText } from '../components/StatusText';
 import { ScanChart } from '../components/ScanChart';
 import { QrInspectorDrawer } from '../components/QrInspectorDrawer';
@@ -32,12 +39,39 @@ interface ClientPortalPageProps {
   onLogout: () => Promise<void>;
 }
 
+type PortalSection = 'qrs' | 'requests';
+type StatusFilter = 'all' | QrStatus;
+
+const NAV_ITEMS = [
+  {
+    id: 'qrs' as const,
+    label: 'My cards',
+    shortLabel: 'My cards',
+    icon: QrCode,
+  },
+  {
+    id: 'requests' as const,
+    label: 'Request cards',
+    shortLabel: 'Requests',
+    icon: Inbox,
+  },
+];
+
+const REQUEST_STATUS_META: Record<
+  QrRequestRecord['status'],
+  { label: string; tone: BadgeTone }
+> = {
+  pending: { label: 'Pending', tone: 'warning' },
+  approved: { label: 'Approved', tone: 'positive' },
+  rejected: { label: 'Declined', tone: 'neutral' },
+};
+
 export function ClientPortalPage({
   clientName,
   clientEmail,
   onLogout,
 }: ClientPortalPageProps) {
-  const [section, setSection] = useState<'qrs' | 'requests'>('qrs');
+  const [section, setSection] = useState<PortalSection>('qrs');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [overview, setOverview] = useState<ClientOverviewResponse | null>(null);
@@ -49,14 +83,14 @@ export function ClientPortalPage({
 
   // Filters, selection & inspector
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<QrStatus | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const [inspectingId, setInspectingId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
 
-  // Request more QRs form
+  // Request more cards form
   const [reqCount, setReqCount] = useState('10');
   const [reqNote, setReqNote] = useState('');
   const [submittingReq, setSubmittingReq] = useState(false);
@@ -85,6 +119,15 @@ export function ClientPortalPage({
   useEffect(() => {
     void loadPortalData();
   }, [loadPortalData]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
 
   const statusCounts = useMemo(() => {
     let active = 0;
@@ -185,7 +228,7 @@ export function ClientPortalPage({
         note: reqNote.trim() || undefined,
       });
       setReqSuccess(
-        `Request for ${parsed} QR ${parsed === 1 ? 'code' : 'codes'} submitted. Your administrator will review and assign your batch.`
+        `Request for ${parsed} ${parsed === 1 ? 'card' : 'cards'} submitted. Your admin will review it.`
       );
       setReqNote('');
       await loadPortalData();
@@ -197,91 +240,103 @@ export function ClientPortalPage({
   };
 
   const displayName = overview?.client?.name ?? clientName ?? 'Client Portal';
+  const currentSectionLabel = section === 'qrs' ? 'My cards' : 'Request cards';
 
-  const navItems = [
-    {
-      id: 'qrs' as const,
-      label: 'My QR Codes',
-      shortLabel: 'My QRs',
-      icon: TableProperties,
-    },
-    {
-      id: 'requests' as const,
-      label: 'Request More QRs',
-      shortLabel: 'Request QRs',
-      icon: Inbox,
-    },
+  const goToSection = (next: PortalSection) => {
+    setSection(next);
+    setMobileMenuOpen(false);
+  };
+
+  const resetFilters = () => {
+    setSearch('');
+    setStatusFilter('all');
+  };
+
+  const statusTabs: Array<{ key: StatusFilter; label: string }> = [
+    { key: 'all', label: 'All' },
+    { key: 'active', label: 'Active' },
+    { key: 'unassigned', label: 'Unassigned' },
+    { key: 'disabled', label: 'Disabled' },
   ];
 
-  const renderSidebar = () => (
-    <div className="flex flex-col h-full">
-      <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200 shrink-0">
-        <div className="inline-flex items-center gap-2.5 text-slate-900 min-w-0">
-          <span className="w-7 h-7 rounded-md bg-slate-900 text-white flex items-center justify-center shrink-0">
-            <QrCode className="w-4 h-4" />
-          </span>
-          <div className="min-w-0">
-            <span
-              className="text-base font-bold tracking-tight block leading-none"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              Tapify
-            </span>
-            <span className="text-[11px] text-slate-500 block mt-0.5 truncate">Client Portal</span>
-          </div>
+  const cardSummary = loading
+    ? 'Loading your cards and scans…'
+    : error && !overview
+      ? 'Your card and scan totals are unavailable right now.'
+      : `Your portal has ${statusCounts.all.toLocaleString()} assigned ${
+          statusCounts.all === 1 ? 'card' : 'cards'
+        }, ${statusCounts.active.toLocaleString()} active, and ${(
+          overview?.scans.last30Days ?? 0
+        ).toLocaleString()} scans in the last 30 days.`;
+
+  const renderSidebar = (mobile: boolean) => (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-14 shrink-0 items-center justify-between px-4">
+        <div className="inline-flex min-w-0 items-center gap-2.5 text-ink">
+          <BrandMark className="h-7 w-7 shrink-0 text-ink" />
+          <span className="truncate text-[15px] font-semibold tracking-[-0.02em]">Tapify</span>
         </div>
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(false)}
-          aria-label="Close menu"
-          className="lg:hidden min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center text-slate-500 hover:text-slate-900 cursor-pointer"
-        >
-          <X className="w-5 h-5" />
-        </button>
+        {mobile && (
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Close navigation menu"
+            className="btn btn-ghost btn-icon -mr-1.5 min-h-[44px] min-w-[44px]"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
-      <nav aria-label="Client portal navigation" className="flex-1 px-3 py-4 space-y-1">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = section === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setSection(item.id);
-                setMobileMenuOpen(false);
-              }}
-              className={`w-full flex items-center justify-between gap-2.5 px-3 min-h-[44px] lg:min-h-[40px] rounded-md text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                active
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2.5">
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
-              </span>
-              {item.id === 'requests' && pendingReqCount > 0 && (
-                <span
-                  className={`font-mono text-[11px] tabular-nums ${
-                    active ? 'text-amber-300' : 'text-amber-700'
-                  }`}
-                >
-                  {pendingReqCount}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="p-4 border-t border-slate-200 shrink-0 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-        <p className="text-xs font-medium text-slate-900 truncate" title={displayName}>
+      <div className="shrink-0 px-4 pb-4">
+        <p className="text-[11px] text-faint">Portal for</p>
+        <p className="mt-0.5 truncate text-[13px] font-medium text-ink" title={displayName}>
           {displayName}
         </p>
-        <p className="text-[11px] font-mono text-slate-500 truncate mb-2.5" title={clientEmail ?? ''}>
-          {clientEmail ?? ''}
+      </div>
+
+      <nav aria-label="Client portal" className="flex-1 overflow-y-auto px-3 pb-4">
+        <div className="space-y-0.5">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = section === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => goToSection(item.id)}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'nav-item min-h-[44px] w-full justify-between text-left lg:min-h-9',
+                  active && 'nav-item-active'
+                )}
+              >
+                <span className="inline-flex min-w-0 items-center gap-2.5">
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {item.id === 'requests' && pendingReqCount > 0 && (
+                  <>
+                    <span aria-hidden="true">
+                      <Badge tone="warning">{pendingReqCount}</Badge>
+                    </span>
+                    <span className="sr-only">
+                      {pendingReqCount} pending {pendingReqCount === 1 ? 'request' : 'requests'}
+                    </span>
+                  </>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      <div className="shrink-0 border-t border-line px-3 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3">
+        <p
+          className="truncate px-1 text-[12px] text-muted"
+          title={clientEmail ?? 'Client session'}
+        >
+          {clientEmail ?? 'Client session'}
         </p>
         <button
           type="button"
@@ -289,9 +344,9 @@ export function ClientPortalPage({
             setMobileMenuOpen(false);
             void onLogout();
           }}
-          className="w-full inline-flex items-center justify-center gap-2 px-3 min-h-[44px] lg:min-h-[36px] text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
+          className="btn btn-ghost btn-sm mt-1 min-h-[44px] w-full justify-start px-1 text-muted hover:text-ink lg:min-h-9"
         >
-          <LogOut className="w-3.5 h-3.5" />
+          <LogOut className="h-4 w-4" aria-hidden="true" />
           Sign out
         </button>
       </div>
@@ -299,609 +354,845 @@ export function ClientPortalPage({
   );
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900">
-      {/* Desktop sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:fixed lg:inset-y-0 bg-white border-r border-slate-200 z-20">
-        {renderSidebar()}
+    <div className="min-h-[100dvh] bg-canvas text-ink">
+      <a
+        href="#main-content"
+        className="sr-only z-[60] rounded-control bg-surface px-3 py-2 text-sm font-medium text-ink focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+      >
+        Skip to content
+      </a>
+
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[228px] flex-col bg-canvas lg:flex">
+        {renderSidebar(false)}
       </aside>
 
-      {/* Mobile menu drawer */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-900/40"
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <button
+            type="button"
+            aria-label="Close navigation menu"
             onClick={() => setMobileMenuOpen(false)}
-            aria-hidden="true"
+            className="absolute inset-0 bg-black/35"
           />
-          <aside className="relative w-72 max-w-[84vw] bg-white border-r border-slate-200 h-full z-50 shadow-xl">
-            {renderSidebar()}
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Client portal menu"
+            className="relative z-10 flex h-full w-[288px] max-w-[86vw] flex-col border-r border-line bg-canvas"
+          >
+            {renderSidebar(true)}
           </aside>
         </div>
       )}
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-60">
-        <header className="sticky top-0 z-20 h-12 lg:h-14 bg-white border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
+      <div className="flex min-h-[100dvh] flex-col lg:pl-[228px]">
+        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-3 bg-canvas px-3 sm:px-5 lg:px-6">
+          <div className="flex min-w-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden min-h-[44px] min-w-[44px] -ml-1.5 flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-md cursor-pointer shrink-0"
+              className="btn btn-ghost btn-icon -ml-1.5 min-h-[44px] min-w-[44px] lg:hidden"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
-            <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-500 hidden sm:inline truncate">{displayName}</span>
-              <span className="text-slate-300 hidden sm:inline" aria-hidden="true">/</span>
-              <span className="font-semibold text-slate-900 truncate">
-                {section === 'qrs' ? 'My QR Codes' : 'Request More QRs'}
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
+              <span className="text-muted">Portal</span>
+              <span className="select-none text-faint" aria-hidden="true">
+                /
               </span>
-            </div>
+              <span className="truncate font-medium text-ink">{currentSectionLabel}</span>
+            </nav>
           </div>
 
-          {section === 'qrs' && (
-            <button
-              type="button"
-              onClick={() => setSection('requests')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>Request More QRs</span>
-            </button>
-          )}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <ThemeToggle className="min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9" />
+          </div>
         </header>
 
-        <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-5 pb-24 lg:py-8 space-y-5">
-          {downloadNotice && (
-            <div
-              role="status"
-              className="bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-emerald-900"
-            >
-              <span>{downloadNotice}</span>
-              <button
-                type="button"
-                onClick={() => setDownloadNotice(null)}
-                aria-label="Dismiss notice"
-                className="text-emerald-700 hover:text-emerald-950 p-1 cursor-pointer shrink-0"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          {error && (
-            <div role="alert" className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700">
-              {error}
-            </div>
-          )}
-
-          {section === 'qrs' ? (
-            <>
-              {/* Welcome & KPI Strip */}
-              <div>
-                <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">
-                  {displayName}
-                </h1>
-                <p className="text-xs text-slate-500 mt-1">
-                  Click any assigned QR card to update its destination link, check live scan analytics, or download its print card.
-                </p>
-              </div>
-
-              <section aria-label="Account summary" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="bg-white border border-slate-200 rounded-lg p-4">
-                  <p className="text-xs text-slate-500">Assigned Cards</p>
-                  <p className="text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">
-                    {statusCounts.all.toLocaleString()}
-                  </p>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-lg p-4">
-                  <p className="text-xs text-slate-500">Active</p>
-                  <p className="text-2xl font-semibold text-emerald-700 font-mono tabular-nums mt-1">
-                    {statusCounts.active.toLocaleString()}
-                  </p>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-lg p-4">
-                  <p className="text-xs text-slate-500">Ready to Map</p>
-                  <p className="text-2xl font-semibold text-amber-700 font-mono tabular-nums mt-1">
-                    {statusCounts.unassigned.toLocaleString()}
-                  </p>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-lg p-4">
-                  <p className="text-xs text-slate-500">Total Scans</p>
-                  <p className="text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">
-                    {(overview?.scans.total ?? 0).toLocaleString()}
-                  </p>
-                </div>
-              </section>
-
-              {overview && overview.daily.length > 0 && (
-                <ScanChart
-                  data={overview.daily}
-                  title="Your 14-Day Scan Activity"
-                  subtitle={`${overview.scans.today.toLocaleString()} scans today · ${overview.scans.last7Days.toLocaleString()} in last 7 days`}
-                />
-              )}
-
-              {/* Search & Filter Toolbar */}
-              <section className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search your QR codes by QR ID, name, batch, or link…"
-                    aria-label="Search your QR codes"
-                    className="w-full pl-9 pr-3 min-h-[42px] sm:min-h-[38px] text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                  />
-                </div>
-
-                <div
-                  role="tablist"
-                  aria-label="Filter your QR codes by status"
-                  className="flex items-center gap-1 p-1 bg-slate-100 rounded-md overflow-x-auto"
-                >
-                  {(['all', 'active', 'unassigned', 'disabled'] as const).map((tab) => (
-                    <button
-                      key={tab}
-                      type="button"
-                      role="tab"
-                      aria-selected={statusFilter === tab}
-                      onClick={() => setStatusFilter(tab)}
-                      className={`flex-1 md:flex-none px-2.5 min-h-[36px] sm:min-h-[30px] text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
-                        statusFilter === tab
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
+        <main id="main-content" className="flex-1 lg:pr-2 lg:pb-2">
+          <div className="sheet min-h-[calc(100dvh-3rem)] rounded-none px-4 py-5 sm:px-6 sm:py-6 lg:min-h-[calc(100dvh-3.5rem)] lg:rounded-sheet lg:px-6 lg:py-6">
+            <div className="mx-auto w-full max-w-[1240px] space-y-6 pb-24 lg:pb-0">
+              <PageHeader
+                title={section === 'qrs' ? 'My cards' : 'Request cards'}
+                description={
+                  section === 'qrs'
+                    ? cardSummary
+                    : 'Ask for more printed cards. Your admin reviews each request.'
+                }
+                actions={
+                  section === 'qrs' ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => goToSection('requests')}
+                      className="min-h-[44px] w-full justify-center sm:min-h-9 sm:w-auto"
                     >
-                      {tab === 'all'
-                        ? 'All'
-                        : tab === 'active'
-                          ? 'Active'
-                          : tab === 'unassigned'
-                            ? 'Unassigned'
-                            : 'Disabled'}{' '}
-                      <span className="font-mono tabular-nums text-[11px] text-slate-400">
-                        {statusCounts[tab]}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </section>
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      Request more cards
+                    </Button>
+                  ) : undefined
+                }
+              />
 
-              {/* Contextual Selection Bar for Template Downloads */}
-              {selectedLinks.length > 0 && (
+              {downloadNotice && (
                 <div
-                  role="region"
-                  aria-label="Selected QR actions"
-                  className="bg-slate-900 text-white rounded-lg p-3.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  role="status"
+                  className="flex items-start justify-between gap-3 rounded-card border border-positive/30 bg-positive-soft px-4 py-3 text-[13px] text-positive-ink"
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="font-semibold font-mono tabular-nums">
-                      {selectedLinks.length} selected
-                    </span>
-                    {filteredLinks.length > selectedLinks.length && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedIds(new Set(filteredLinks.map((i) => i.id)))}
-                        className="text-blue-300 hover:text-white underline underline-offset-2 cursor-pointer whitespace-nowrap"
-                      >
-                        Select all {filteredLinks.length}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setSelectedIds(new Set())}
-                      className="text-slate-300 hover:text-white cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  </div>
+                  <p className="min-w-0">{downloadNotice}</p>
                   <button
                     type="button"
-                    onClick={() => setDownloadModalOpen(true)}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[38px] sm:min-h-[34px] text-xs font-medium bg-blue-600 text-white rounded-md hover:bg-blue-500 transition-colors cursor-pointer whitespace-nowrap"
+                    onClick={() => setDownloadNotice(null)}
+                    aria-label="Dismiss notice"
+                    className="-mr-2 -mt-1 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control text-positive-ink transition-colors hover:bg-positive/10 sm:min-h-9 sm:min-w-9"
                   >
-                    <Download className="w-3.5 h-3.5" />
-                    Download Cards
+                    <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               )}
 
-              {/* Assigned QRs Table / Mobile Cards */}
-              <section aria-label="Your assigned QR codes" className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-                <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between gap-2 text-xs text-slate-500">
-                  <div className="flex items-center gap-3 min-w-0">
-                    {filteredLinks.length > 0 && (
-                      <label className="md:hidden inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={allFilteredSelected}
-                          onChange={toggleAllFiltered}
-                          aria-label="Select all assigned QR codes"
-                          className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
-                        />
-                        Select all
-                      </label>
-                    )}
-                    <span className="font-mono tabular-nums truncate">
-                      Showing {filteredLinks.length} of {links.length} assigned{' '}
-                      {links.length === 1 ? 'card' : 'cards'}
-                    </span>
-                  </div>
-                  <span className="hidden sm:inline shrink-0">Select to download or click to edit</span>
-                  <span className="sm:hidden shrink-0">Tap to edit</span>
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-card border border-negative/30 bg-negative-soft px-4 py-3 text-[13px] text-negative-ink"
+                >
+                  <p>{error}</p>
+                  <p className="mt-1 text-[12px]">Refresh the page to try again.</p>
                 </div>
+              )}
 
-                {loading ? (
-                  <div className="p-5 space-y-3">
-                    {[0, 1, 2].map((i) => (
-                      <div key={i} className="h-14 bg-slate-100 rounded-md animate-pulse" />
-                    ))}
-                  </div>
-                ) : filteredLinks.length === 0 ? (
-                  <div className="p-8 sm:p-12 text-center">
-                    <p className="text-sm font-medium text-slate-900">
-                      {links.length === 0
-                        ? 'No QR cards assigned to your account yet'
-                        : 'No QR cards match your filter'}
-                    </p>
-                    <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                      {links.length === 0
-                        ? 'Submit a QR request to ask your administrator for a batch of cards.'
-                        : 'Try clearing your search or switching status filters.'}
-                    </p>
-                    {links.length === 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setSection('requests')}
-                        className="mt-4 inline-flex items-center gap-1.5 px-4 min-h-[42px] sm:min-h-[36px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 cursor-pointer"
+              {section === 'qrs' ? (
+                <>
+                  {(!error || overview) && (
+                    <>
+                      <section
+                        aria-label="Card summary"
+                        aria-busy={loading}
+                        className="kpi-strip"
                       >
-                        <Send className="w-3.5 h-3.5" />
-                        Request QR Codes
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <>
-                    {/* Mobile cards */}
-                    <ul className="md:hidden divide-y divide-slate-200">
-                      {filteredLinks.map((item) => {
-                        const host = extractDestinationHost(item.destination_url);
-                        const isChecked = selectedIds.has(item.id);
-                        return (
-                          <li
-                            key={item.id}
-                            className={`p-3.5 transition-colors ${isChecked ? 'bg-slate-50' : 'bg-white'}`}
+                    <div className="kpi-cell">
+                      <p className="kpi-label">Assigned cards</p>
+                      {loading ? (
+                        <>
+                          <span className="skeleton mt-2 block h-8 w-14" aria-hidden="true" />
+                          <span className="skeleton mt-2 block h-3 w-24" aria-hidden="true" />
+                        </>
+                      ) : (
+                        <>
+                          <p className="kpi-value">{statusCounts.all.toLocaleString()}</p>
+                          <p className="kpi-note">
+                            {statusCounts.disabled.toLocaleString()} disabled
+                          </p>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="kpi-cell">
+                      <p className="kpi-label">Active</p>
+                      {loading ? (
+                        <>
+                          <span className="skeleton mt-2 block h-8 w-14" aria-hidden="true" />
+                          <span className="skeleton mt-2 block h-3 w-24" aria-hidden="true" />
+                        </>
+                      ) : (
+                        <>
+                          <p className="kpi-value">{statusCounts.active.toLocaleString()}</p>
+                          <p className="kpi-note">
+                            {statusCounts.unassigned.toLocaleString()} unassigned
+                          </p>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="kpi-cell">
+                      <p className="kpi-label">Scans today</p>
+                      {loading ? (
+                        <>
+                          <span className="skeleton mt-2 block h-8 w-14" aria-hidden="true" />
+                          <span className="skeleton mt-2 block h-3 w-24" aria-hidden="true" />
+                        </>
+                      ) : (
+                        <>
+                          <p className="kpi-value">
+                            {(overview?.scans.today ?? 0).toLocaleString()}
+                          </p>
+                          <p className="kpi-note">
+                            {(overview?.scans.total ?? 0).toLocaleString()} all time
+                          </p>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="kpi-cell">
+                      <p className="kpi-label">30-day scans</p>
+                      {loading ? (
+                        <>
+                          <span className="skeleton mt-2 block h-8 w-14" aria-hidden="true" />
+                          <span className="skeleton mt-2 block h-3 w-24" aria-hidden="true" />
+                        </>
+                      ) : (
+                        <>
+                          <p className="kpi-value">
+                            {(overview?.scans.last30Days ?? 0).toLocaleString()}
+                          </p>
+                          <p className="kpi-note">
+                            {(overview?.scans.last7Days ?? 0).toLocaleString()} in the last 7 days
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  </section>
+
+                  {loading ? (
+                    <section className="panel" aria-hidden="true">
+                      <div className="panel-header items-center">
+                        <div className="skeleton h-4 w-36" />
+                        <div className="skeleton h-3 w-28" />
+                      </div>
+                      <div className="panel-body">
+                        <div className="skeleton h-[11.5rem] w-full" />
+                      </div>
+                    </section>
+                  ) : (
+                    <ScanChart
+                      data={overview?.daily ?? []}
+                      title="Scans, last 14 days"
+                      subtitle={
+                        overview
+                          ? `${overview.scans.today.toLocaleString()} today · ${overview.scans.last7Days.toLocaleString()} in the last 7 days`
+                          : undefined
+                      }
+                    />
+                  )}
+                    </>
+                  )}
+
+                  <section
+                    aria-labelledby="cards-panel-title"
+                    aria-busy={loading}
+                    className="panel"
+                  >
+                    <div className="panel-header items-start sm:items-center">
+                      <div className="min-w-0">
+                        <h2 id="cards-panel-title" className="panel-title">
+                          Cards
+                        </h2>
+                        <p className="panel-desc">
+                          {loading
+                            ? 'Loading assigned cards…'
+                            : error && links.length === 0
+                              ? 'Assigned cards could not be loaded.'
+                              : `Showing ${filteredLinks.length.toLocaleString()} of ${links.length.toLocaleString()} assigned ${
+                                  links.length === 1 ? 'card' : 'cards'
+                                }.`}
+                        </p>
+                      </div>
+
+                      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                        <div
+                          role="tablist"
+                          aria-label="Filter cards by status"
+                          className="segmented no-scrollbar w-full overflow-x-auto sm:w-auto"
+                        >
+                          {statusTabs.map((tab) => (
+                            <button
+                              key={tab.key}
+                              type="button"
+                              role="tab"
+                              aria-selected={statusFilter === tab.key}
+                              onClick={() => setStatusFilter(tab.key)}
+                              className="min-h-[44px] flex-1 whitespace-nowrap px-2 text-[12px] sm:min-h-7 sm:flex-none sm:px-2.5"
+                            >
+                              {tab.label}
+                              {!loading && (
+                                <span className="ml-1 hidden text-[11px] text-faint tabular-nums sm:inline">
+                                  {statusCounts[tab.key]}
+                                </span>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="relative w-full sm:w-64">
+                          <label htmlFor="portal-card-search" className="sr-only">
+                            Search your cards
+                          </label>
+                          <Search
+                            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint"
+                            aria-hidden="true"
+                          />
+                          <input
+                            id="portal-card-search"
+                            type="search"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Search code, name, destination…"
+                            className="input min-h-[44px] pl-9 sm:min-h-10"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {selectedLinks.length > 0 && (
+                      <div
+                        role="region"
+                        aria-label="Selected card actions"
+                        className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-raised px-4 py-2"
+                      >
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
+                          <span className="font-medium text-ink tabular-nums">
+                            {selectedLinks.length} selected
+                          </span>
+                          {filteredLinks.length > selectedLinks.length && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedIds(new Set(filteredLinks.map((item) => item.id)))
+                              }
+                              className="min-h-[44px] py-1 font-medium text-ink underline underline-offset-2 transition-colors hover:text-muted sm:min-h-0"
+                            >
+                              Select all {filteredLinks.length}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedIds(new Set())}
+                            aria-label="Clear selection"
+                            className="min-h-[44px] py-1 text-muted transition-colors hover:text-ink sm:min-h-0"
                           >
-                            <div className="flex items-start gap-2.5">
-                              <label className="min-h-[44px] min-w-[44px] -ml-2 -mt-2 flex items-center justify-center shrink-0 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() => toggleRowSelection(item.id)}
-                                  aria-label={`Select QR ${item.code}`}
-                                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
-                                />
-                              </label>
-                              <div className="flex-1 min-w-0 space-y-2">
-                                <button
-                                  type="button"
-                                  onClick={() => setInspectingId(item.id)}
-                                  className="w-full text-left space-y-1 cursor-pointer"
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-1.5 min-w-0">
-                                      <span className="font-mono font-semibold text-sm text-slate-900">
+                            Clear
+                          </button>
+                        </div>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => setDownloadModalOpen(true)}
+                          className="min-h-[44px] w-full justify-center sm:min-h-8 sm:w-auto"
+                        >
+                          <Download className="h-4 w-4" aria-hidden="true" />
+                          Download selected
+                        </Button>
+                      </div>
+                    )}
+
+                    {loading ? (
+                      <div className="space-y-3 p-4 sm:p-5" aria-hidden="true">
+                        {[0, 1, 2, 3].map((row) => (
+                          <div key={row} className="skeleton h-12 w-full" />
+                        ))}
+                      </div>
+                    ) : error && links.length === 0 ? (
+                      <div className="p-4 sm:p-5">
+                        <div className="empty-state">
+                          <p className="text-sm font-medium text-ink">
+                            Cards could not be loaded
+                          </p>
+                          <p className="max-w-[46ch] text-[13px] text-muted">
+                            Refresh the page to try again.
+                          </p>
+                        </div>
+                      </div>
+                    ) : filteredLinks.length === 0 ? (
+                      <div className="p-4 sm:p-5">
+                        <div className="empty-state">
+                          <p className="text-sm font-medium text-ink">
+                            {links.length === 0
+                              ? 'No cards assigned yet'
+                              : 'No cards match these filters.'}
+                          </p>
+                          <p className="max-w-[46ch] text-[13px] text-muted">
+                            {links.length === 0
+                              ? 'Request cards to get printed codes for your business.'
+                              : 'Try a different search or status, or reset both to see every card.'}
+                          </p>
+                          {links.length === 0 ? (
+                            <Button
+                              variant="secondary"
+                              onClick={() => goToSection('requests')}
+                              className="mt-2 min-h-[44px] sm:min-h-9"
+                            >
+                              <Send className="h-4 w-4" aria-hidden="true" />
+                              Request cards
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="secondary"
+                              onClick={resetFilters}
+                              className="mt-2 min-h-[44px] sm:min-h-9"
+                            >
+                              Reset filters
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-1.5 lg:hidden">
+                          <span className="text-[12px] text-muted tabular-nums">
+                            {filteredLinks.length.toLocaleString()} shown
+                          </span>
+                          <label className="inline-flex min-h-[44px] cursor-pointer select-none items-center gap-2 text-[12px] font-medium text-ink">
+                            <input
+                              type="checkbox"
+                              checked={allFilteredSelected}
+                              onChange={toggleAllFiltered}
+                              aria-label="Select all cards in this view"
+                              className="h-4 w-4 shrink-0 rounded-[3px] accent-[var(--accent)]"
+                            />
+                            Select all
+                          </label>
+                        </div>
+
+                        <ul className="divide-y divide-line lg:hidden" aria-label="Assigned cards">
+                          {filteredLinks.map((item) => {
+                            const host = extractDestinationHost(item.destination_url);
+                            const isChecked = selectedIds.has(item.id);
+                            return (
+                              <li
+                                key={item.id}
+                                className={cn('p-4', isChecked && 'bg-raised')}
+                              >
+                                <div className="flex items-start gap-3">
+                                  <label className="-ml-2 -mt-2 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={() => toggleRowSelection(item.id)}
+                                      aria-label={`Select card ${item.code}`}
+                                      className="h-4 w-4 rounded-[3px] accent-[var(--accent)]"
+                                    />
+                                  </label>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setInspectingId(item.id)}
+                                    className="min-w-0 flex-1 text-left"
+                                  >
+                                    <span className="flex items-start justify-between gap-3">
+                                      <span className="mono-id truncate font-semibold text-ink">
                                         {item.code}
                                       </span>
-                                      {item.batch_name && (
-                                        <span className="text-xs text-slate-500 truncate">
-                                          {item.batch_name}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <StatusText status={item.status} />
+                                      <span className="shrink-0">
+                                        <StatusText status={item.status} />
+                                      </span>
+                                    </span>
+                                    <span className="mt-1 block truncate text-[13px] font-medium text-ink">
+                                      {item.label ?? 'Untitled card'}
+                                    </span>
+                                    <span className="mt-0.5 block truncate font-mono text-[11px] text-muted">
+                                      {item.destination_url
+                                        ? host ?? truncateUrl(item.destination_url, 42)
+                                        : 'No destination set'}
+                                    </span>
+                                  </button>
+
+                                  <div className="shrink-0 text-right">
+                                    <p className="text-[13px] font-medium text-ink tabular-nums">
+                                      {item.scan_count.toLocaleString()}
+                                    </p>
+                                    <p className="text-[11px] text-faint">scans</p>
                                   </div>
-                                  <p className="text-sm font-medium text-slate-900 truncate">
-                                    {item.label ?? 'Untitled card'}
-                                  </p>
-                                  <p className="text-xs font-mono text-slate-600 truncate">
-                                    {item.destination_url
-                                      ? host ?? truncateUrl(item.destination_url, 40)
-                                      : 'Tap Edit to set destination link'}
-                                  </p>
-                                </button>
-                                <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                                  <span className="text-xs font-mono tabular-nums text-slate-500">
-                                    {item.scan_count.toLocaleString()} scans
+                                </div>
+
+                                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+                                  <span className="min-w-0 truncate text-[11px] text-muted tabular-nums">
+                                    Last scan {formatDateTime(item.last_scan_at)}
                                   </span>
-                                  <div className="flex items-center gap-1.5">
+                                  <div className="flex shrink-0 items-center gap-1">
                                     <button
                                       type="button"
                                       onClick={(e) => void handleCopyRedirect(e, item)}
                                       aria-label={`Copy redirect URL for ${item.code}`}
-                                      className="min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-600 bg-white border border-slate-200 rounded-md cursor-pointer"
+                                      title="Copy redirect URL"
+                                      className="btn btn-ghost btn-icon min-h-[44px] min-w-[44px]"
                                     >
                                       {copiedId === item.id ? (
-                                        <Check className="w-4 h-4 text-emerald-600" />
+                                        <Check className="h-4 w-4 text-positive" aria-hidden="true" />
                                       ) : (
-                                        <Copy className="w-4 h-4" />
+                                        <Copy className="h-4 w-4" aria-hidden="true" />
                                       )}
                                     </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setInspectingId(item.id)}
-                                      className="px-3 min-h-[38px] text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md cursor-pointer"
+                                    <a
+                                      href={`/q/${encodeURIComponent(item.code)}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      aria-label={`Test redirect for ${item.code}`}
+                                      title="Test redirect"
+                                      className="btn btn-ghost btn-icon min-h-[44px] min-w-[44px]"
                                     >
-                                      Edit
-                                    </button>
+                                      <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                                    </a>
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      onClick={() => setInspectingId(item.id)}
+                                      aria-label={`Inspect card ${item.code}`}
+                                      className="min-h-[44px]"
+                                    >
+                                      Inspect
+                                    </Button>
                                   </div>
                                 </div>
-                              </div>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-
-                    {/* Desktop table */}
-                    <div className="hidden md:block overflow-x-auto">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                            <th className="py-2.5 pl-4 pr-2 w-10">
-                              <input
-                                type="checkbox"
-                                checked={allFilteredSelected}
-                                onChange={toggleAllFiltered}
-                                aria-label="Select all assigned QR codes"
-                                className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
-                              />
-                            </th>
-                            <th className="py-2.5 px-3">QR ID</th>
-                            <th className="py-2.5 px-3">Card Name</th>
-                            <th className="py-2.5 px-3">Destination URL</th>
-                            <th className="py-2.5 px-3">Status</th>
-                            <th className="py-2.5 px-3 text-right">Scans</th>
-                            <th className="py-2.5 px-3">Last Scan</th>
-                            <th className="py-2.5 pl-3 pr-4 text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 text-sm">
-                          {filteredLinks.map((item) => {
-                            const isChecked = selectedIds.has(item.id);
-                            return (
-                              <tr
-                                key={item.id}
-                                onClick={() => setInspectingId(item.id)}
-                                className={`transition-colors cursor-pointer ${
-                                  isChecked ? 'bg-slate-50' : 'hover:bg-slate-50/80'
-                                }`}
-                              >
-                                <td
-                                  className="py-3 pl-4 pr-2 align-middle"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={isChecked}
-                                    onChange={() => toggleRowSelection(item.id)}
-                                    aria-label={`Select QR ${item.code}`}
-                                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
-                                  />
-                                </td>
-                                <td className="py-3 px-3 whitespace-nowrap">
-                                  <div className="font-mono font-semibold text-xs text-slate-900">
-                                    {item.code}
-                                  </div>
-                                  {item.batch_name && (
-                                    <div className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[160px]" title={item.batch_name}>
-                                      {item.batch_name}
-                                    </div>
-                                  )}
-                                </td>
-                              <td className="py-3 px-3 max-w-[200px] truncate font-medium text-slate-900">
-                                {item.label ?? 'Untitled card'}
-                              </td>
-                              <td className="py-3 px-3 max-w-[260px]">
-                                {item.destination_url ? (
-                                  <span
-                                    className="font-mono text-xs text-slate-700 truncate block"
-                                    title={item.destination_url}
-                                  >
-                                    {truncateUrl(item.destination_url, 42)}
-                                  </span>
-                                ) : (
-                                  <span className="text-xs text-slate-400">Not mapped yet</span>
-                                )}
-                              </td>
-                              <td className="py-3 px-3 whitespace-nowrap">
-                                <StatusText status={item.status} />
-                              </td>
-                              <td className="py-3 px-3 text-right font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
-                                {item.scan_count.toLocaleString()}
-                              </td>
-                              <td className="py-3 px-3 text-xs font-mono tabular-nums text-slate-500 whitespace-nowrap">
-                                {formatDateTime(item.last_scan_at)}
-                              </td>
-                              <td
-                                className="py-3 pl-3 pr-4 text-right whitespace-nowrap"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <div className="inline-flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={(e) => void handleCopyRedirect(e, item)}
-                                    title="Copy redirect URL"
-                                    aria-label={`Copy redirect URL for ${item.code}`}
-                                    className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md cursor-pointer"
-                                  >
-                                    {copiedId === item.id ? (
-                                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                    ) : (
-                                      <Copy className="w-3.5 h-3.5" />
-                                    )}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setInspectingId(item.id)}
-                                    className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
-                                  >
-                                    Edit
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
+                              </li>
                             );
                           })}
-                        </tbody>
-                      </table>
+                        </ul>
+
+                        <div className="table-wrap hidden lg:block">
+                          <table className="data-table" aria-label="Assigned cards">
+                            <thead>
+                              <tr>
+                                <th scope="col" className="w-10">
+                                  <input
+                                    type="checkbox"
+                                    checked={allFilteredSelected}
+                                    onChange={toggleAllFiltered}
+                                    aria-label="Select all cards in this view"
+                                    className="h-4 w-4 rounded-[3px] accent-[var(--accent)]"
+                                  />
+                                </th>
+                                <th scope="col">Card</th>
+                                <th scope="col" className="hidden xl:table-cell">
+                                  Destination
+                                </th>
+                                <th scope="col">Status</th>
+                                <th scope="col" className="num">
+                                  Scans
+                                </th>
+                                <th scope="col">Last scan</th>
+                                <th scope="col" className="text-right">
+                                  Actions
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filteredLinks.map((item) => {
+                                const isChecked = selectedIds.has(item.id);
+                                return (
+                                  <tr
+                                    key={item.id}
+                                    onClick={() => setInspectingId(item.id)}
+                                    className={cn(
+                                      'cursor-pointer',
+                                      isChecked && 'bg-raised'
+                                    )}
+                                  >
+                                    <td onClick={(e) => e.stopPropagation()}>
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={() => toggleRowSelection(item.id)}
+                                        aria-label={`Select card ${item.code}`}
+                                        className="h-4 w-4 rounded-[3px] accent-[var(--accent)]"
+                                      />
+                                    </td>
+                                    <td className="min-w-[8.5rem] max-w-[18rem]">
+                                      <p className="mono-id truncate font-semibold text-ink">
+                                        {item.code}
+                                      </p>
+                                      <p
+                                        className="mt-0.5 truncate text-[12px] font-medium text-muted"
+                                        title={item.label ?? 'Untitled card'}
+                                      >
+                                        {item.label ?? 'Untitled card'}
+                                      </p>
+                                      <p
+                                        className="mt-0.5 truncate font-mono text-[11px] text-faint xl:hidden"
+                                        title={item.destination_url ?? 'No destination set'}
+                                      >
+                                        {item.destination_url
+                                          ? truncateUrl(item.destination_url, 40)
+                                          : 'No destination set'}
+                                      </p>
+                                    </td>
+                                    <td className="hidden max-w-[14rem] xl:table-cell">
+                                      {item.destination_url ? (
+                                        <span
+                                          className="block truncate font-mono text-[11px] text-muted"
+                                          title={item.destination_url}
+                                        >
+                                          {truncateUrl(item.destination_url, 46)}
+                                        </span>
+                                      ) : (
+                                        <span className="text-[12px] text-faint">
+                                          No destination set
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="whitespace-nowrap">
+                                      <StatusText status={item.status} />
+                                    </td>
+                                    <td className="num font-medium text-ink">
+                                      {item.scan_count.toLocaleString()}
+                                    </td>
+                                    <td className="whitespace-nowrap text-[12px] text-muted tabular-nums">
+                                      {formatDateTime(item.last_scan_at)}
+                                    </td>
+                                    <td
+                                      className="whitespace-nowrap text-right"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <div className="inline-flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={(e) => void handleCopyRedirect(e, item)}
+                                          aria-label={`Copy redirect URL for ${item.code}`}
+                                          title="Copy redirect URL"
+                                          className="btn btn-ghost btn-icon btn-sm"
+                                        >
+                                          {copiedId === item.id ? (
+                                            <Check
+                                              className="h-4 w-4 text-positive"
+                                              aria-hidden="true"
+                                            />
+                                          ) : (
+                                            <Copy className="h-4 w-4" aria-hidden="true" />
+                                          )}
+                                        </button>
+                                        <a
+                                          href={`/q/${encodeURIComponent(item.code)}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          aria-label={`Test redirect for ${item.code}`}
+                                          title="Test redirect"
+                                          className="btn btn-ghost btn-icon btn-sm"
+                                        >
+                                          <ExternalLink
+                                            className="h-4 w-4"
+                                            aria-hidden="true"
+                                          />
+                                        </a>
+                                        <Button
+                                          variant="secondary"
+                                          size="sm"
+                                          onClick={() => setInspectingId(item.id)}
+                                          aria-label={`Inspect card ${item.code}`}
+                                          className="min-h-8"
+                                        >
+                                          Inspect
+                                        </Button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </>
+                    )}
+                  </section>
+                </>
+              ) : (
+                <>
+                  <section className="panel" aria-labelledby="request-form-title">
+                    <div className="panel-header">
+                      <div>
+                        <h2 id="request-form-title" className="panel-title">
+                          New request
+                        </h2>
+                        <p className="panel-desc">
+                          Submitted requests appear in the history below.
+                        </p>
+                      </div>
                     </div>
-                  </>
-                )}
-              </section>
-            </>
-          ) : (
-            /* REQUEST MORE QR CODES VIEW */
-            <>
-              <div>
-                <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">
-                  Request More QR Codes
-                </h1>
-                <p className="text-xs text-slate-500 mt-1">
-                  Need additional physical cards or QR slots? Send a request and your administrator will approve and allocate them directly into your portal.
-                </p>
-              </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                <form
-                  onSubmit={handleSubmitRequest}
-                  className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-4"
-                  noValidate
-                >
-                  <h2 className="text-sm font-semibold text-slate-900">New Allocation Request</h2>
+                    <form
+                      onSubmit={handleSubmitRequest}
+                      className="panel-body space-y-4"
+                      noValidate
+                    >
+                      <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                        <div>
+                          <label htmlFor="portal-req-count" className="label">
+                            Cards requested
+                          </label>
+                          <input
+                            id="portal-req-count"
+                            type="number"
+                            min={1}
+                            max={500}
+                            step={1}
+                            required
+                            value={reqCount}
+                            onChange={(e) => setReqCount(e.target.value)}
+                            className="input min-h-[44px] tabular-nums sm:min-h-10"
+                          />
+                          <p className="hint">Between 1 and 500.</p>
+                        </div>
 
-                  <div>
-                    <label htmlFor="portal-req-count" className="block text-xs font-medium text-slate-700 mb-1">
-                      How many QR codes do you need?
-                    </label>
-                    <input
-                      id="portal-req-count"
-                      type="number"
-                      min={1}
-                      max={500}
-                      required
-                      value={reqCount}
-                      onChange={(e) => setReqCount(e.target.value)}
-                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="portal-req-note" className="block text-xs font-medium text-slate-700 mb-1">
-                      Note for administrator (optional)
-                    </label>
-                    <textarea
-                      id="portal-req-note"
-                      rows={3}
-                      value={reqNote}
-                      onChange={(e) => setReqNote(e.target.value)}
-                      placeholder="e.g. Opening a second location next week — need 10 Google review cards."
-                      maxLength={300}
-                      className="w-full px-3 py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                    />
-                  </div>
-
-                  {reqError && (
-                    <p role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-                      {reqError}
-                    </p>
-                  )}
-
-                  {reqSuccess && (
-                    <p role="status" className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2">
-                      {reqSuccess}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={submittingReq}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    {submittingReq ? 'Submitting…' : 'Submit QR Request'}
-                  </button>
-                </form>
-
-                <section
-                  aria-label="Your request history"
-                  className="lg:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden"
-                >
-                  <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-slate-900">Your Requests</h2>
-                    <span className="text-xs font-mono tabular-nums text-slate-500">
-                      {requests.length} total
-                    </span>
-                  </div>
-
-                  {requests.length === 0 ? (
-                    <div className="p-8 text-center text-xs text-slate-500">
-                      You have not submitted any QR code requests yet.
-                    </div>
-                  ) : (
-                    <ul className="divide-y divide-slate-200">
-                      {requests.map((req) => (
-                        <li key={req.id} className="p-4 space-y-1.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-sm font-medium text-slate-900">
-                              Requested{' '}
-                              <span className="font-mono font-semibold tabular-nums">
-                                {req.requested_count}
-                              </span>{' '}
-                              QR {req.requested_count === 1 ? 'code' : 'codes'}
-                            </span>
-                            {req.status === 'pending' ? (
-                              <span className="text-xs font-medium text-amber-700">Pending</span>
-                            ) : req.status === 'approved' ? (
-                              <span className="text-xs font-medium text-emerald-700 font-mono tabular-nums">
-                                Approved · {req.approved_count ?? req.requested_count} granted
-                              </span>
-                            ) : (
-                              <span className="text-xs font-medium text-slate-500">Declined</span>
-                            )}
-                          </div>
-                          <p className="text-[11px] font-mono tabular-nums text-slate-400">
-                            Submitted {formatDateTime(req.created_at)}
-                            {req.reviewed_at ? ` · Reviewed ${formatDateTime(req.reviewed_at)}` : ''}
+                        <div>
+                          <label htmlFor="portal-req-note" className="label">
+                            Note{' '}
+                            <span className="font-normal text-muted">(optional)</span>
+                          </label>
+                          <textarea
+                            id="portal-req-note"
+                            rows={3}
+                            value={reqNote}
+                            onChange={(e) => setReqNote(e.target.value)}
+                            placeholder="e.g. Opening a second location next week — need 10 review cards."
+                            maxLength={300}
+                            className="textarea"
+                          />
+                          <p className="hint">
+                            Timing, delivery details, or anything your admin should know.
                           </p>
-                          {req.client_note && (
-                            <p className="text-xs text-slate-600">Your note: {req.client_note}</p>
-                          )}
-                          {req.admin_note && (
-                            <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200/80 rounded px-2.5 py-1.5">
-                              Admin response: {req.admin_note}
-                            </p>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              </div>
-            </>
-          )}
+                        </div>
+                      </div>
+
+                      {reqError && (
+                        <p
+                          role="alert"
+                          className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[13px] text-negative-ink"
+                        >
+                          {reqError}
+                        </p>
+                      )}
+
+                      {reqSuccess && (
+                        <p
+                          role="status"
+                          className="rounded-control border border-positive/30 bg-positive-soft px-3 py-2 text-[13px] text-positive-ink"
+                        >
+                          {reqSuccess}
+                        </p>
+                      )}
+
+                      <div className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-[12px] text-muted">
+                          Requests stay pending until an admin reviews them.
+                        </p>
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          disabled={submittingReq}
+                          className="min-h-[44px] w-full justify-center sm:min-h-9 sm:w-auto"
+                        >
+                          <Send className="h-4 w-4" aria-hidden="true" />
+                          {submittingReq ? 'Sending…' : 'Send request'}
+                        </Button>
+                      </div>
+                    </form>
+                  </section>
+
+                  <section
+                    aria-labelledby="request-history-title"
+                    aria-busy={loading}
+                    className="panel"
+                  >
+                    <div className="panel-header items-center">
+                      <div>
+                        <h2 id="request-history-title" className="panel-title">
+                          Request history
+                        </h2>
+                        <p className="panel-desc">Newest first.</p>
+                      </div>
+                      <p className="shrink-0 text-[12px] text-muted">
+                        {loading ? (
+                          'Loading…'
+                        ) : error && requests.length === 0 ? (
+                          'Unavailable'
+                        ) : (
+                          <>
+                            <span className="font-medium text-ink tabular-nums">
+                              {requests.length.toLocaleString()}
+                            </span>{' '}
+                            {requests.length === 1 ? 'request' : 'requests'}
+                          </>
+                        )}
+                      </p>
+                    </div>
+
+                    {loading ? (
+                      <div className="space-y-3 p-4 sm:p-5" aria-hidden="true">
+                        {[0, 1, 2].map((row) => (
+                          <div key={row} className="skeleton h-16 w-full" />
+                        ))}
+                      </div>
+                    ) : error && requests.length === 0 ? (
+                      <div className="p-4 sm:p-5">
+                        <div className="empty-state">
+                          <p className="text-sm font-medium text-ink">
+                            Request history could not be loaded
+                          </p>
+                          <p className="max-w-[46ch] text-[13px] text-muted">
+                            Refresh the page to try again.
+                          </p>
+                        </div>
+                      </div>
+                    ) : requests.length === 0 ? (
+                      <div className="p-4 sm:p-5">
+                        <div className="empty-state">
+                          <p className="text-sm font-medium text-ink">No requests yet</p>
+                          <p className="max-w-[46ch] text-[13px] text-muted">
+                            Requests you send will appear here with their status and dates.
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <ul className="divide-y divide-line" aria-label="Your request history">
+                        {requests.map((req) => {
+                          const meta = REQUEST_STATUS_META[req.status];
+                          return (
+                            <li
+                              key={req.id}
+                              className="flex items-start justify-between gap-3 px-4 py-4 sm:px-5"
+                            >
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <p className="text-[13px] font-medium text-ink tabular-nums">
+                                  {req.requested_count.toLocaleString()}{' '}
+                                  {req.requested_count === 1 ? 'card' : 'cards'} requested
+                                </p>
+                                <p className="text-[11px] text-muted tabular-nums">
+                                  Submitted {formatDateTime(req.created_at)}
+                                  {req.reviewed_at
+                                    ? ` · Reviewed ${formatDateTime(req.reviewed_at)}`
+                                    : ''}
+                                </p>
+                                {req.client_note && (
+                                  <p className="text-[13px] text-muted">
+                                    <span className="text-faint">Your note:</span> {req.client_note}
+                                  </p>
+                                )}
+                                {req.admin_note && (
+                                  <p className="mt-2 rounded-control border border-line bg-raised px-3 py-2 text-[13px] text-ink">
+                                    <span className="font-medium">Admin response:</span>{' '}
+                                    {req.admin_note}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="flex shrink-0 flex-col items-end gap-1">
+                                <Badge tone={meta.tone} dot>
+                                  {meta.label}
+                                </Badge>
+                                {req.status === 'approved' && (
+                                  <span className="text-[11px] text-muted tabular-nums">
+                                    {(
+                                      req.approved_count ?? req.requested_count
+                                    ).toLocaleString()}{' '}
+                                    granted
+                                  </span>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </section>
+                </>
+              )}
+            </div>
+          </div>
         </main>
 
-        {/* Mobile bottom nav */}
         <nav
-          aria-label="Client mobile navigation"
-          className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white border-t border-slate-200 pb-[env(safe-area-inset-bottom)]"
+          aria-label="Portal sections"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
         >
-          <div className="grid grid-cols-2 h-14">
-            {navItems.map((item) => {
+          <div className="grid h-14 grid-cols-2">
+            {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = section === item.id;
               return (
@@ -909,12 +1200,29 @@ export function ClientPortalPage({
                   key={item.id}
                   type="button"
                   onClick={() => setSection(item.id)}
-                  className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
-                    active ? 'text-blue-700' : 'text-slate-500 hover:text-slate-900'
-                  }`}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors',
+                    active ? 'text-accent' : 'text-muted hover:text-ink'
+                  )}
                 >
-                  <Icon className={`w-4 h-4 ${active ? 'stroke-[2.25]' : ''}`} />
+                  <span className="relative">
+                    <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                    {item.id === 'requests' && pendingReqCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-warning-soft px-1 text-[11px] font-medium leading-none text-warning-ink tabular-nums"
+                      >
+                        {pendingReqCount}
+                      </span>
+                    )}
+                  </span>
                   <span className="leading-none">{item.shortLabel}</span>
+                  {item.id === 'requests' && pendingReqCount > 0 && (
+                    <span className="sr-only">
+                      {pendingReqCount} pending {pendingReqCount === 1 ? 'request' : 'requests'}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -922,7 +1230,6 @@ export function ClientPortalPage({
         </nav>
       </div>
 
-      {/* Scoped Client QR Inspector Drawer */}
       <QrInspectorDrawer
         qrId={inspectingId}
         mode="client"
@@ -930,7 +1237,6 @@ export function ClientPortalPage({
         onUpdated={handleQrUpdated}
       />
 
-      {/* Template Download Modal for Selected Cards */}
       <TemplateDownloadModal
         open={downloadModalOpen}
         links={selectedLinks}

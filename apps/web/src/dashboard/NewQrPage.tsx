@@ -3,6 +3,8 @@ import { generateCode, validateDestinationUrl } from '@tapify/core';
 import { api } from '../lib/api';
 import { Link, useRouter } from '../lib/router';
 import { QrPreviewCard } from '../components/QrPreviewCard';
+import { PageHeader } from '../components/ui/PageHeader';
+import { Button, buttonClass } from '../components/ui/Button';
 
 export function NewQrPage() {
   const { navigate } = useRouter();
@@ -18,6 +20,8 @@ export function NewQrPage() {
     if (!destinationUrl.trim()) return null;
     return validateDestinationUrl(destinationUrl);
   }, [destinationUrl]);
+
+  const destinationInvalid = Boolean(destinationUrl.trim() && urlCheck && !urlCheck.valid);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,103 +47,139 @@ export function NewQrPage() {
   };
 
   return (
-    <div className="space-y-5 sm:space-y-6">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">Create QR Code</h1>
-        <p className="text-sm text-slate-600 mt-1">
-          Generate a single permanent redirect code. Leave the destination empty to manufacture it
-          unassigned for first-scan activation.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="New QR code"
+        description={
+          <>
+            Create one permanent <span className="mono-id text-ink">/q/CODE</span> address. Leave the
+            destination blank to print the card inactive.
+          </>
+        }
+      />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
-        <form
-          onSubmit={handleSubmit}
-          className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-4 sm:p-6 space-y-5"
-          noValidate
-        >
-          <div>
-            <label htmlFor="new-qr-label" className="block text-xs font-medium text-slate-700 mb-1.5">
-              Card name (optional)
-            </label>
-            <input
-              id="new-qr-label"
-              type="text"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="e.g. Sharma Dental — Front Desk"
-              maxLength={120}
-              className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-            />
-            <p className="text-xs text-slate-500 mt-1">
-              Friendly name shown in your dashboard. A unique 6-character QR ID is generated automatically.
-            </p>
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <form onSubmit={handleSubmit} className="panel lg:col-span-7" noValidate>
+          <div className="panel-header">
+            <div>
+              <h2 className="panel-title">Card details</h2>
+              <p className="panel-desc">
+                The name is for your ledger; the destination is where the first scan goes.
+              </p>
+            </div>
           </div>
 
-          <div>
-            <label
-              htmlFor="new-qr-destination"
-              className="block text-xs font-medium text-slate-700 mb-1.5"
-            >
-              Initial destination URL (optional)
-            </label>
-            <input
-              id="new-qr-destination"
-              type="url"
-              value={destinationUrl}
-              onChange={(e) => setDestinationUrl(e.target.value)}
-              placeholder="https://g.page/r/your-business/review"
-              className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-            />
-            {urlCheck && !urlCheck.valid ? (
-              <p className="text-xs text-red-600 mt-1" role="alert">
-                {urlCheck.error}
+          <div className="panel-body space-y-5">
+            <div>
+              <label htmlFor="new-qr-label" className="label">
+                Card name
+              </label>
+              <input
+                id="new-qr-label"
+                type="text"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="e.g. Sharma Dental — Front Desk"
+                maxLength={120}
+                aria-describedby="new-qr-label-hint"
+                className="input"
+              />
+              <p id="new-qr-label-hint" className="hint">
+                Optional. A name you will recognize in the card list.
               </p>
-            ) : (
-              <p className="text-xs text-slate-500 mt-1">
-                HTTPS only. Leave blank to create as <strong className="font-medium text-slate-700">Unassigned</strong>{' '}
-                (cards are manufactured inactive by default).
+            </div>
+
+            <div>
+              <label htmlFor="new-qr-destination" className="label">
+                Destination URL
+              </label>
+              <input
+                id="new-qr-destination"
+                type="url"
+                value={destinationUrl}
+                onChange={(e) => setDestinationUrl(e.target.value)}
+                placeholder="https://g.page/r/your-business/review"
+                aria-invalid={destinationInvalid ? true : undefined}
+                aria-describedby={
+                  destinationInvalid ? 'new-qr-destination-error' : 'new-qr-destination-hint'
+                }
+                className="input font-mono"
+              />
+              {destinationInvalid ? (
+                <p
+                  id="new-qr-destination-error"
+                  className="hint text-negative-ink"
+                  role="alert"
+                >
+                  {urlCheck?.error ?? 'Invalid destination URL.'}
+                </p>
+              ) : (
+                <p id="new-qr-destination-hint" className="hint">
+                  Optional. HTTPS only. Leave it blank to create the card unassigned; cards are
+                  manufactured inactive.
+                </p>
+              )}
+            </div>
+
+            {error && (
+              <p
+                role="alert"
+                className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2.5 text-[13px] leading-5 text-negative-ink"
+              >
+                {error}
               </p>
             )}
-          </div>
 
-          {error && (
-            <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2" role="alert">
-              {error}
-            </p>
-          )}
+            <div className="border-t border-line pt-5">
+              <h3 className="text-[12px] font-medium text-ink">What happens next</h3>
+              <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[12px] leading-5 text-muted marker:font-mono marker:text-faint">
+                <li>Tapify issues a 6-character code.</li>
+                <li>
+                  The QR encodes the permanent{' '}
+                  <span className="mono-id text-[12px] text-ink">/q/CODE</span> URL.
+                </li>
+                <li>You can change the destination later without reprinting the card.</li>
+              </ol>
+            </div>
 
-          <div className="pt-2 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full sm:w-auto px-4 min-h-[44px] sm:min-h-[40px] text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              {submitting
-                ? 'Creating…'
-                : destinationUrl.trim()
-                  ? 'Create & Activate QR'
-                  : 'Create Unassigned QR'}
-            </button>
-            <Link
-              to="/admin"
-              className="w-full sm:w-auto inline-flex items-center justify-center px-4 min-h-[44px] sm:min-h-[40px] text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap"
-            >
-              Cancel
-            </Link>
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                disabled={submitting}
+                className="min-h-[44px] w-full sm:min-h-10 sm:w-auto"
+              >
+                {submitting
+                  ? 'Creating…'
+                  : destinationUrl.trim()
+                    ? 'Create & activate QR'
+                    : 'Create unassigned QR'}
+              </Button>
+              <Link
+                to="/admin"
+                className={buttonClass({
+                  variant: 'secondary',
+                  size: 'lg',
+                  className: 'min-h-[44px] w-full sm:min-h-10 sm:w-auto',
+                })}
+              >
+                Cancel
+              </Link>
+            </div>
           </div>
         </form>
 
-        <div className="lg:col-span-5">
+        <div className="lg:sticky lg:top-20 lg:col-span-5">
           <QrPreviewCard
             code={previewCode}
             serial={null}
             baseUrl={window.location.origin}
             showDownloads={false}
           />
-          <p className="text-xs text-slate-500 mt-2.5 px-1">
-            Preview uses a sample code. Your chosen card template stays selected on save so you can
-            download the manufacturer-ready PNG card right away.
+          <p className="mt-3 px-1 text-[12px] leading-5 text-muted">
+            Preview uses a sample code; your selected template carries through to the print-ready
+            PNG card you can download after saving.
           </p>
         </div>
       </div>

@@ -45,6 +45,8 @@ import {
   serializeQrDrag,
   type QrDragPayload,
 } from '../components/ClientDropDock';
+import { PageHeader } from '../components/ui/PageHeader';
+import { Button, buttonClass } from '../components/ui/Button';
 
 const PAGE_SIZE = 25;
 
@@ -53,11 +55,21 @@ const SORT_OPTIONS: Array<{ value: QrSortKey; label: string }> = [
   { value: 'scans_desc', label: 'Most scanned' },
   { value: 'last_scan_desc', label: 'Recently scanned' },
   { value: 'code_asc', label: 'QR ID (A–Z)' },
-  { value: 'client_asc', label: 'Card Name (A–Z)' },
-  { value: 'destination_asc', label: 'Destination link (A–Z)' },
+  { value: 'client_asc', label: 'Card name (A–Z)' },
+  { value: 'destination_asc', label: 'Destination (A–Z)' },
   { value: 'scans_asc', label: 'Least scanned' },
   { value: 'created_asc', label: 'Oldest first' },
 ];
+
+const STATUS_TABS: Array<{ key: QrStatus | 'all'; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'active', label: 'Active' },
+  { key: 'unassigned', label: 'Unassigned' },
+  { key: 'disabled', label: 'Disabled' },
+];
+
+const MODAL_PANEL =
+  'relative z-10 max-h-[90dvh] w-full space-y-4 overflow-y-auto rounded-t-sheet border border-line bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:max-w-md sm:rounded-card sm:p-6 sm:pb-6';
 
 export function ManageQrsPage() {
   const [links, setLinks] = useState<QrLink[]>([]);
@@ -109,7 +121,7 @@ export function ManageQrsPage() {
       setClientAccounts(clientsRes.clients);
       setPublicBaseUrl(res.publicBaseUrl || window.location.origin);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load QR codes.');
+      setError(err instanceof Error ? err.message : 'Could not load cards.');
     } finally {
       setLoading(false);
     }
@@ -171,6 +183,13 @@ export function ManageQrsPage() {
     ownerFilter !== 'all' ||
     domainFilter !== 'all' ||
     batchFilter !== 'all';
+
+  const activeFilterCount =
+    (sortBy !== 'created_desc' ? 1 : 0) +
+    (ownerFilter !== 'all' ? 1 : 0) +
+    (clientFilter !== 'all' ? 1 : 0) +
+    (domainFilter !== 'all' ? 1 : 0) +
+    (batchFilter !== 'all' ? 1 : 0);
 
   const resetFilters = () => {
     setSearch('');
@@ -273,7 +292,7 @@ export function ManageQrsPage() {
       setBatchLabel('');
       setBatchDestUrl('');
 
-      const countText = `${res.updatedIds.length} ${res.updatedIds.length === 1 ? 'QR code' : 'QR codes'}`;
+      const countText = `${res.updatedIds.length} ${res.updatedIds.length === 1 ? 'card' : 'cards'}`;
       if (action === 'disable') {
         setFeedbackNotice(`Disabled ${countText}. Printed codes and scan history are preserved.`);
       } else if (action === 'enable') {
@@ -374,13 +393,13 @@ export function ManageQrsPage() {
       setClientAccounts(clientsRes.clients);
       setRecentlyAssignedClientId(client.id);
       setFeedbackNotice(
-        `Assigned ${payload.qrIds.length} ${payload.qrIds.length === 1 ? 'QR code' : 'QR codes'} (${payload.label}) to ${client.name}.`
+        `Assigned ${payload.qrIds.length} ${payload.qrIds.length === 1 ? 'card' : 'cards'} (${payload.label}) to ${client.name}.`
       );
       window.setTimeout(() => {
         setRecentlyAssignedClientId((cur) => (cur === client.id ? null : cur));
       }, 2400);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not assign QR codes to client.');
+      setError(err instanceof Error ? err.message : 'Could not assign cards to client.');
     } finally {
       setAssigningClientId(null);
       setActiveDrag(null);
@@ -399,52 +418,107 @@ export function ManageQrsPage() {
     });
   };
 
-  const renderSortIcon = (ascKey: QrSortKey, descKey?: QrSortKey) => {
-    if (sortBy === ascKey) return <ArrowUp className="w-3.5 h-3.5 text-slate-900" />;
-    if (descKey && sortBy === descKey) return <ArrowDown className="w-3.5 h-3.5 text-slate-900" />;
-    return <ArrowUpDown className="w-3 h-3 text-slate-400" />;
+  const renderSortIcon = (...entries: Array<[QrSortKey, 'asc' | 'desc']>) => {
+    const match = entries.find(([key]) => key === sortBy);
+    if (!match) return <ArrowUpDown className="h-3 w-3 text-faint" aria-hidden="true" />;
+    return match[1] === 'asc' ? (
+      <ArrowUp className="h-3.5 w-3.5 text-ink" aria-hidden="true" />
+    ) : (
+      <ArrowDown className="h-3.5 w-3.5 text-ink" aria-hidden="true" />
+    );
   };
 
   const selectedCount = selectedIds.size;
-  const activeFacetCount =
-    (clientFilter !== 'all' ? 1 : 0) +
-    (ownerFilter !== 'all' ? 1 : 0) +
-    (domainFilter !== 'all' ? 1 : 0) +
-    (batchFilter !== 'all' ? 1 : 0);
+  const catalogSummary = `${statusCounts.all.toLocaleString()} ${
+    statusCounts.all === 1 ? 'card' : 'cards'
+  } · ${statusCounts.active.toLocaleString()} active · ${statusCounts.unassigned.toLocaleString()} waiting for a destination · ${statusCounts.disabled.toLocaleString()} disabled`;
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">
-            Manage QR Codes
-          </h1>
-          <p className="text-xs text-slate-500 mt-1 font-mono tabular-nums">
-            {statusCounts.all.toLocaleString()} total · {statusCounts.active.toLocaleString()} active ·{' '}
-            {statusCounts.unassigned.toLocaleString()} unassigned ·{' '}
-            {statusCounts.disabled.toLocaleString()} disabled
-          </p>
-        </div>
+    <div className="space-y-5 sm:space-y-6">
+      <PageHeader
+        title="Cards"
+        description={
+          loading ? (
+            <>
+              <span
+                className="skeleton inline-block h-3.5 w-72 max-w-full align-middle"
+                aria-hidden="true"
+              />
+              <span className="sr-only">Loading card counts</span>
+            </>
+          ) : (
+            catalogSummary
+          )
+        }
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                void handleExportCsv(
+                  hasActiveFilters ? filteredLinks.map((item) => item.id) : undefined
+                )
+              }
+              disabled={exportingCsv || filteredLinks.length === 0}
+              className="min-h-11 sm:min-h-9"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              {exportingCsv
+                ? 'Exporting…'
+                : hasActiveFilters
+                  ? `Export ${filteredLinks.length} CSV`
+                  : 'Export all CSV'}
+            </Button>
+            <Link
+              to="/admin/qr/bulk"
+              className={buttonClass({ variant: 'secondary', className: 'min-h-11 sm:min-h-9' })}
+            >
+              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              Bulk generate
+            </Link>
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="tablist"
-            aria-label="Catalog view mode"
-            className="inline-flex items-center p-1 bg-slate-200/70 rounded-md"
+      {feedbackNotice && (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-3 rounded-card border border-positive/30 bg-positive-soft px-4 py-2.5 text-[13px] leading-5 text-positive-ink"
+        >
+          <span className="min-w-0">{feedbackNotice}</span>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setFeedbackNotice(null)}
+            aria-label="Dismiss notice"
+            className="-my-0.5 -mr-1.5 min-h-11 min-w-11 shrink-0 text-positive-ink hover:text-ink sm:min-h-9 sm:min-w-9"
           >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+        </div>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="rounded-card border border-negative/30 bg-negative-soft px-4 py-3 text-[13px] leading-5 text-negative-ink"
+        >
+          {error}
+        </div>
+      )}
+
+      {/* Search, filters, and view switch */}
+      <section aria-label="Search and filter QR codes" className="panel p-3.5 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="segmented" role="tablist" aria-label="Catalog view mode">
             <button
               type="button"
               role="tab"
               aria-selected={viewMode === 'list'}
               onClick={() => setViewMode('list')}
-              className={`inline-flex items-center gap-1.5 px-2.5 min-h-[34px] sm:min-h-[28px] text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
-                viewMode === 'list'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className="min-h-11 whitespace-nowrap px-3 sm:min-h-7"
             >
-              <List className="w-3.5 h-3.5" />
+              <List className="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" />
               List
             </button>
             <button
@@ -452,111 +526,111 @@ export function ManageQrsPage() {
               role="tab"
               aria-selected={viewMode === 'batches'}
               onClick={() => setViewMode('batches')}
-              className={`inline-flex items-center gap-1.5 px-2.5 min-h-[34px] sm:min-h-[28px] text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
-                viewMode === 'batches'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className="min-h-11 whitespace-nowrap px-3 sm:min-h-7"
             >
-              <Package className="w-3.5 h-3.5" />
+              <Package className="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" />
               Batches
-              <span className="font-mono tabular-nums text-[11px] text-slate-400">
+              <span className="font-mono text-[11px] tabular-nums text-faint">
                 {batchGroups.length}
               </span>
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              void handleExportCsv(
-                hasActiveFilters ? filteredLinks.map((item) => item.id) : undefined
-              )
-            }
-            disabled={exportingCsv || filteredLinks.length === 0}
-            className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[36px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {exportingCsv
-              ? 'Exporting…'
-              : hasActiveFilters
-                ? `Export ${filteredLinks.length} CSV`
-                : 'Export All CSV'}
-          </button>
-          <Link
-            to="/admin/qr/bulk"
-            className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[36px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Layers className="w-3.5 h-3.5" />
-            Bulk Generate
-          </Link>
-        </div>
-      </div>
 
-      {feedbackNotice && (
-        <div
-          role="status"
-          className="bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-emerald-900"
-        >
-          <span>{feedbackNotice}</span>
-          <button
-            type="button"
-            onClick={() => setFeedbackNotice(null)}
-            aria-label="Dismiss notice"
-            className="text-emerald-700 hover:text-emerald-950 p-1.5 cursor-pointer shrink-0"
+          <div className="flex shrink-0 items-center gap-2">
+            <p className="hidden text-[12px] text-muted tabular-nums sm:block">
+              {filteredLinks.length.toLocaleString()}{' '}
+              {filteredLinks.length === 1 ? 'card' : 'cards'}
+              {hasActiveFilters ? ' in view' : ' in the catalog'}
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setMobileFiltersOpen((prev) => !prev)}
+              aria-expanded={mobileFiltersOpen}
+              aria-controls="catalog-filters"
+              aria-label={
+                activeFilterCount > 0 ? `Filters, ${activeFilterCount} active` : 'Filters'
+              }
+              className={`min-h-11 gap-1.5 lg:hidden ${
+                activeFilterCount > 0 || mobileFiltersOpen
+                  ? 'border-accent/40 bg-accent-soft text-ink'
+                  : ''
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              Filters
+              {activeFilterCount > 0 && (
+                <span className="font-mono text-[11px] tabular-nums text-accent">
+                  · {activeFilterCount} active
+                </span>
+              )}
+            </Button>
+          </div>
+        </div>
+
+        <div className="relative mt-3">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search code, card, batch…"
+            aria-label="Search QR codes by any parameter"
+            className="input h-11 pl-9 pr-12 sm:h-10"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+              className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-control text-faint transition-colors hover:bg-raised hover:text-ink sm:h-9 sm:w-9"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 items-center gap-2 lg:flex lg:flex-wrap lg:gap-1.5">
+          <div
+            className="segmented no-scrollbar col-span-2 w-full max-w-full overflow-x-auto lg:w-auto"
+            role="tablist"
+            aria-label="Filter by status"
           >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {error && (
-        <div
-          role="alert"
-          className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700"
-        >
-          {error}
-        </div>
-      )}
-
-      {/* Search, Multi-Parameter Filter & Sort Toolbar */}
-      <section
-        aria-label="Search and filter QR codes"
-        className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4 space-y-3"
-      >
-        {/* Row 1: Universal Search + Sort */}
-        <div className="flex flex-col md:flex-row gap-2.5 sm:gap-3">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search QR ID, card name, batch, client, or link…"
-              aria-label="Search QR codes by any parameter"
-              className="w-full pl-9 pr-10 min-h-[44px] sm:min-h-[38px] py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => setSearch('')}
-                aria-label="Clear search"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
+            {STATUS_TABS.map((tab) => {
+              const active = statusFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStatusFilter(tab.key)}
+                  className="min-h-11 flex-1 whitespace-nowrap px-2 sm:min-h-7 lg:flex-none lg:px-2.5"
+                >
+                  {tab.label}
+                  <span className="ml-1 hidden font-mono text-[11px] tabular-nums text-faint sm:inline">
+                    {statusCounts[tab.key]}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <label htmlFor="qr-sort-select" className="hidden sm:inline text-xs font-medium text-slate-600 whitespace-nowrap">
-              Sort by
-            </label>
+          <div
+            id="catalog-filters"
+            className={`col-span-2 grid grid-cols-2 gap-2 lg:contents ${
+              mobileFiltersOpen ? '' : 'hidden'
+            }`}
+          >
             <select
               id="qr-sort-select"
               aria-label="Sort QR codes"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as QrSortKey)}
-              className="flex-1 md:flex-none px-3 min-h-[44px] sm:min-h-[38px] py-2 text-base sm:text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 cursor-pointer"
+              className="select h-11 w-full pl-2.5 pr-7 lg:h-10 lg:w-auto lg:pl-3 lg:pr-8 lg:max-w-[11rem]"
             >
               {SORT_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -565,74 +639,14 @@ export function ManageQrsPage() {
               ))}
             </select>
 
-            <button
-              type="button"
-              onClick={() => setMobileFiltersOpen((prev) => !prev)}
-              aria-expanded={mobileFiltersOpen}
-              className={`md:hidden inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                mobileFiltersOpen || activeFacetCount > 0
-                  ? 'bg-blue-50 text-blue-700 border-blue-200'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Filters{activeFacetCount > 0 ? ` (${activeFacetCount})` : ''}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Row 2: Status Segments + Customer / Domain / Batch Facet Filters */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
-          <div
-            className="flex items-center gap-1 p-1 bg-slate-100 rounded-md overflow-x-auto no-scrollbar w-full lg:w-auto"
-            role="tablist"
-            aria-label="Filter by status"
-          >
-            {(['all', 'active', 'unassigned', 'disabled'] as const).map((tab) => {
-              const active = statusFilter === tab;
-              const label =
-                tab === 'all'
-                  ? 'All'
-                  : tab === 'active'
-                    ? 'Active'
-                    : tab === 'unassigned'
-                      ? 'Unassigned'
-                      : 'Disabled';
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setStatusFilter(tab)}
-                  className={`flex-1 lg:flex-none px-2.5 min-h-[36px] sm:min-h-[30px] py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {label}{' '}
-                  <span className="font-mono tabular-nums text-[11px] text-slate-400 ml-0.5">
-                    {statusCounts[tab]}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div
-            className={`${
-              mobileFiltersOpen ? 'grid' : 'hidden'
-            } md:grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:flex lg:flex-wrap items-center gap-2 w-full lg:w-auto`}
-          >
             {clientAccounts.length > 0 && (
               <select
                 aria-label="Filter by client account"
                 value={ownerFilter}
                 onChange={(e) => setOwnerFilter(e.target.value)}
-                className="w-full lg:w-auto lg:max-w-[190px] px-2.5 min-h-[42px] sm:min-h-[34px] py-1.5 text-base sm:text-xs bg-white border border-slate-300 rounded-md text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 cursor-pointer"
+                className="select h-11 w-full pl-2.5 pr-7 lg:h-10 lg:w-auto lg:pl-3 lg:pr-8 lg:max-w-[12rem]"
               >
-                <option value="all">All portal owners</option>
+                <option value="all">All owners</option>
                 <option value="unowned">Admin only (unowned)</option>
                 {clientAccounts.map((c) => (
                   <option key={c.id} value={String(c.id)}>
@@ -646,9 +660,9 @@ export function ManageQrsPage() {
               aria-label="Filter by customer"
               value={clientFilter}
               onChange={(e) => setClientFilter(e.target.value)}
-              className="w-full lg:w-auto lg:max-w-[190px] px-2.5 min-h-[42px] sm:min-h-[34px] py-1.5 text-base sm:text-xs bg-white border border-slate-300 rounded-md text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 cursor-pointer"
+              className="select h-11 w-full pl-2.5 pr-7 lg:h-10 lg:w-auto lg:pl-3 lg:pr-8 lg:max-w-[12rem]"
             >
-              <option value="all">All customers ({facets.clients.length})</option>
+              <option value="all">All customers</option>
               {facets.clients.map((c) => (
                 <option key={c.value} value={c.value}>
                   {c.value} ({c.count})
@@ -661,9 +675,9 @@ export function ManageQrsPage() {
               aria-label="Filter by destination domain"
               value={domainFilter}
               onChange={(e) => setDomainFilter(e.target.value)}
-              className="w-full lg:w-auto lg:max-w-[180px] px-2.5 min-h-[42px] sm:min-h-[34px] py-1.5 text-base sm:text-xs bg-white border border-slate-300 rounded-md text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 cursor-pointer"
+              className="select h-11 w-full pl-2.5 pr-7 lg:h-10 lg:w-auto lg:pl-3 lg:pr-8 lg:max-w-[11.5rem]"
             >
-              <option value="all">All link domains</option>
+              <option value="all">All domains</option>
               {facets.domains.map((d) => (
                 <option key={d.value} value={d.value}>
                   {d.value} ({d.count})
@@ -677,7 +691,7 @@ export function ManageQrsPage() {
                 aria-label="Filter by batch"
                 value={batchFilter}
                 onChange={(e) => setBatchFilter(e.target.value)}
-                className="w-full lg:w-auto lg:max-w-[210px] px-2.5 min-h-[42px] sm:min-h-[34px] py-1.5 text-base sm:text-xs bg-white border border-slate-300 rounded-md text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 cursor-pointer"
+                className="select h-11 w-full pl-2.5 pr-7 lg:h-10 lg:w-auto lg:pl-3 lg:pr-8 lg:max-w-[13rem]"
               >
                 <option value="all">All batches</option>
                 {facets.batches.map((b) => (
@@ -689,135 +703,171 @@ export function ManageQrsPage() {
             )}
 
             {hasActiveFilters && (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 onClick={resetFilters}
-                className="w-full sm:w-auto px-2.5 min-h-[40px] sm:min-h-[34px] py-1.5 text-xs font-medium text-blue-700 hover:text-blue-900 hover:bg-blue-50 rounded-md transition-colors whitespace-nowrap cursor-pointer text-center"
+                className="min-h-11 w-full text-muted lg:min-h-10 lg:w-auto"
               >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
                 Clear filters
-              </button>
+              </Button>
             )}
           </div>
         </div>
       </section>
 
-      {/* Contextual Batch Action Bar (visible only when rows are checked) */}
+      {/* Selection bar */}
       {selectedCount > 0 && (
-        <div
+        <section
           role="region"
           aria-label="Batch actions"
-          className="bg-slate-900 text-white rounded-lg p-3.5 sm:px-4 sm:py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+          className="sticky top-14 z-20 rounded-card border border-accent/25 bg-accent-soft p-3.5 sm:px-4 sm:py-3 lg:static"
         >
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <span className="font-semibold font-mono tabular-nums">
-              {selectedCount} selected
-            </span>
-            {filteredLinks.length > selectedCount && (
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
+              <span className="font-mono font-medium tabular-nums text-ink">
+                {selectedCount} selected
+              </span>
+              {filteredLinks.length > selectedCount && (
+                <button
+                  type="button"
+                  onClick={selectAllFiltered}
+                  className="min-h-11 whitespace-nowrap text-[12px] font-medium text-accent hover:underline sm:min-h-8"
+                >
+                  Select all {filteredLinks.length} matching
+                </button>
+              )}
               <button
                 type="button"
-                onClick={selectAllFiltered}
-                className="text-blue-300 hover:text-white underline underline-offset-2 cursor-pointer whitespace-nowrap py-1"
+                onClick={clearSelection}
+                className="min-h-11 min-w-11 whitespace-nowrap px-1 text-[12px] text-muted transition-colors hover:text-ink sm:min-h-8"
               >
-                Select all {filteredLinks.length} matching
+                Clear
               </button>
-            )}
-            <button
-              type="button"
-              onClick={clearSelection}
-              className="text-slate-300 hover:text-white cursor-pointer whitespace-nowrap py-1"
-            >
-              Clear
-            </button>
-          </div>
+            </div>
 
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setBatchError(null);
-                setBatchModal('print');
-              }}
-              disabled={batchSubmitting}
-              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[32px] text-xs font-medium bg-blue-600 text-white rounded-md hover:bg-blue-500 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              Download Cards
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setBatchError(null);
-                setBatchModal('assign');
-              }}
-              disabled={batchSubmitting}
-              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[32px] text-xs font-medium bg-slate-800 text-slate-100 border border-slate-700 rounded-md hover:bg-slate-700 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Tag className="w-3.5 h-3.5" />
-              Assign Customer / Link
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setBatchError(null);
-                setBatchClientId(clientAccounts[0] ? String(clientAccounts[0].id) : '__unowned__');
-                setBatchModal('assign_client');
-              }}
-              disabled={batchSubmitting}
-              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[32px] text-xs font-medium bg-slate-800 text-slate-100 border border-slate-700 rounded-md hover:bg-slate-700 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Users className="w-3.5 h-3.5" />
-              Assign to Client
-            </button>
-            <button
-              type="button"
-              onClick={() => void runBatchAction('enable')}
-              disabled={batchSubmitting}
-              className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[32px] text-xs font-medium bg-slate-800 text-slate-100 border border-slate-700 rounded-md hover:bg-slate-700 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Power className="w-3.5 h-3.5" />
-              Re-enable
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setBatchError(null);
-                setBatchModal('disable');
-              }}
-              disabled={batchSubmitting}
-              className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[32px] text-xs font-medium bg-red-600 text-white rounded-md hover:bg-red-500 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Power className="w-3.5 h-3.5" />
-              Disable Selected
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleExportCsv(Array.from(selectedIds))}
-              disabled={exportingCsv}
-              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 min-h-[40px] sm:min-h-[32px] text-xs font-medium bg-slate-800 text-slate-100 border border-slate-700 rounded-md hover:bg-slate-700 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export CSV
-            </button>
+            <div className="grid grid-cols-[1.35fr_1fr] gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setBatchError(null);
+                  setBatchModal('print');
+                }}
+                disabled={batchSubmitting}
+                className="col-span-2 min-h-11 sm:col-span-1 sm:min-h-8"
+              >
+                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                Download cards
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setBatchError(null);
+                  setBatchClientId(
+                    clientAccounts[0] ? String(clientAccounts[0].id) : '__unowned__'
+                  );
+                  setBatchModal('assign_client');
+                }}
+                disabled={batchSubmitting}
+                className="min-h-11 sm:min-h-8"
+              >
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                Assign to client
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void runBatchAction('enable')}
+                disabled={batchSubmitting}
+                className="min-h-11 sm:min-h-8"
+              >
+                <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                Re-enable
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setBatchError(null);
+                  setBatchModal('assign');
+                }}
+                disabled={batchSubmitting}
+                className="col-span-2 min-h-11 sm:col-span-1 sm:min-h-8"
+              >
+                <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                Assign customer / link
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void handleExportCsv(Array.from(selectedIds))}
+                disabled={exportingCsv}
+                className="min-h-11 text-muted hover:text-ink sm:min-h-8"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Export CSV
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => {
+                  setBatchError(null);
+                  setBatchModal('disable');
+                }}
+                disabled={batchSubmitting}
+                className="min-h-11 sm:min-h-8"
+              >
+                <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                Disable
+              </Button>
+            </div>
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Batches View with Drag-and-Drop Client Credential Dock */}
+      {/* Batches view */}
       {viewMode === 'batches' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <section aria-label="QR code batches" className="lg:col-span-8 space-y-3">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+          <section aria-label="QR code batches" className="space-y-3 lg:col-span-8">
             {loading ? (
-              <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
+              <div className="panel space-y-3 p-4" aria-busy="true">
                 {[0, 1, 2].map((i) => (
-                  <div key={i} className="h-20 bg-slate-100 rounded-md animate-pulse" />
+                  <div key={i} className="skeleton h-24 w-full" />
                 ))}
               </div>
             ) : batchGroups.length === 0 ? (
-              <div className="bg-white border border-slate-200 rounded-lg p-8 sm:p-12 text-center">
-                <p className="text-sm font-medium text-slate-900">No batches match your filters</p>
-                <p className="text-xs text-slate-500 mt-1">
-                  Generate a bulk batch or clear your active search filters.
+              <div className="empty-state">
+                <p className="text-sm font-medium text-ink">
+                  {links.length === 0 ? 'No cards yet' : 'No batches match these filters'}
                 </p>
+                <p className="max-w-md text-[12px] leading-5 text-muted">
+                  {links.length === 0
+                    ? 'Generate a bulk batch, or create a single card, and it will be grouped here.'
+                    : 'Clear a search or filter to see the batches in this catalog.'}
+                </p>
+                {links.length === 0 ? (
+                  <Link
+                    to="/admin/qr/bulk"
+                    className={buttonClass({
+                      variant: 'primary',
+                      size: 'sm',
+                      className: 'mt-1 min-h-11 sm:min-h-8',
+                    })}
+                  >
+                    Bulk generate cards
+                  </Link>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={resetFilters}
+                    className="mt-1 min-h-11 sm:min-h-8"
+                  >
+                    Clear filters
+                  </Button>
+                )}
               </div>
             ) : (
               batchGroups.map((group) => {
@@ -827,7 +877,9 @@ export function ManageQrsPage() {
                   group.items.length > 0 && group.items.every((item) => selectedIds.has(item.id));
                 const ownerSummary = group.mixedOwners
                   ? 'Multiple owners'
-                  : group.ownerClientName ?? 'Admin inventory';
+                  : group.ownerClientName
+                    ? `Owner: ${group.ownerClientName}`
+                    : 'Admin inventory';
 
                 return (
                   <article
@@ -843,129 +895,162 @@ export function ManageQrsPage() {
                       setActiveDrag(payload);
                     }}
                     onDragEnd={() => setActiveDrag(null)}
-                    className="bg-white border border-slate-200 rounded-lg overflow-hidden hover:border-slate-300 transition-colors"
+                    className="panel overflow-hidden transition-colors hover:border-line-strong"
                   >
-                    <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <span
-                          className="mt-0.5 text-slate-400 cursor-grab active:cursor-grabbing shrink-0"
-                          title="Drag this batch onto a client credential"
-                          aria-hidden="true"
-                        >
-                          <GripVertical className="w-4 h-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <h2 className="text-sm font-semibold text-slate-900 truncate">
-                              {group.batchName}
-                            </h2>
-                            {group.batchId && (
-                              <span className="text-xs font-mono text-slate-500">
-                                {group.batchId}
+                    <div className="p-4">
+                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                        <div className="flex min-w-0 items-start gap-2.5">
+                          <span
+                            className="mt-0.5 shrink-0 cursor-grab text-faint active:cursor-grabbing"
+                            title="Drag this batch onto a client"
+                            aria-hidden="true"
+                          >
+                            <GripVertical className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                              <h2 className="truncate text-[15px] font-semibold leading-[1.3] text-ink">
+                                {group.batchName}
+                              </h2>
+                              {group.batchId && (
+                                <span className="mono-id text-[11px] text-faint">
+                                  {group.batchId}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-muted tabular-nums">
+                              <span>
+                                {group.totalCount} {group.totalCount === 1 ? 'card' : 'cards'}
                               </span>
-                            )}
+                              <span aria-hidden="true" className="text-faint">
+                                ·
+                              </span>
+                              <span>{group.activeCount} active</span>
+                              <span aria-hidden="true" className="text-faint">
+                                ·
+                              </span>
+                              <span>{group.unassignedCount} unassigned</span>
+                              <span aria-hidden="true" className="text-faint">
+                                ·
+                              </span>
+                              <span>{group.disabledCount} disabled</span>
+                              {group.totalScans > 0 && (
+                                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                  <span aria-hidden="true" className="text-faint">
+                                    ·
+                                  </span>
+                                  <span>{group.totalScans.toLocaleString()} scans</span>
+                                </span>
+                              )}
+                            </p>
+                            <p className="mt-1 truncate text-[12px] text-faint">{ownerSummary}</p>
                           </div>
-                          <p className="text-xs text-slate-500 font-mono tabular-nums mt-1">
-                            {group.totalCount} {group.totalCount === 1 ? 'QR' : 'QRs'} ·{' '}
-                            {group.activeCount} active · {group.unassignedCount} unassigned ·{' '}
-                            <span className="font-sans text-slate-700 font-medium">
-                              {ownerSummary}
-                            </span>
-                          </p>
                         </div>
-                      </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-6 sm:pl-0">
-                        <button
-                          type="button"
-                          onClick={() => selectBatchItems(group.items)}
-                          className={`px-2.5 min-h-[34px] text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
-                            allBatchChecked
-                              ? 'bg-slate-900 text-white border-slate-900'
-                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                          }`}
-                        >
-                          {allBatchChecked ? 'Selected' : 'Select'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setBatchDownloadLinks(group.items);
-                            setBatchModal('print');
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 min-h-[34px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                          Download
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleBatchExpanded(groupKey)}
-                          aria-expanded={expanded}
-                          className="inline-flex items-center gap-1 px-2.5 min-h-[34px] text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          {expanded ? 'Hide QRs' : 'Show QRs'}
-                          <ChevronDown
-                            className={`w-3.5 h-3.5 transition-transform ${
-                              expanded ? 'rotate-180' : ''
-                            }`}
-                          />
-                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5 pl-6 sm:shrink-0 sm:pl-0">
+                          <Button
+                            variant={allBatchChecked ? 'primary' : 'secondary'}
+                            size="sm"
+                            onClick={() => selectBatchItems(group.items)}
+                            aria-pressed={allBatchChecked}
+                            className="min-h-11 sm:min-h-8"
+                          >
+                            {allBatchChecked ? 'Selected' : 'Select'}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setBatchDownloadLinks(group.items);
+                              setBatchModal('print');
+                            }}
+                            className="min-h-11 sm:min-h-8"
+                          >
+                            <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                            Download
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => toggleBatchExpanded(groupKey)}
+                            aria-expanded={expanded}
+                            className="min-h-11 text-muted hover:text-ink sm:min-h-8"
+                          >
+                            {expanded ? 'Hide cards' : 'Show cards'}
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 transition-transform ${
+                                expanded ? 'rotate-180' : ''
+                              }`}
+                              aria-hidden="true"
+                            />
+                          </Button>
+                        </div>
                       </div>
                     </div>
 
                     {expanded && (
-                      <div className="border-t border-slate-200 divide-y divide-slate-100 bg-slate-50/40">
-                        {group.items.map((item) => (
-                          <div
-                            key={item.id}
-                            draggable
-                            onDragStart={(e) => {
-                              e.stopPropagation();
-                              const payload: QrDragPayload = {
-                                qrIds: [item.id],
-                                label: item.code,
-                              };
-                              serializeQrDrag(e, payload);
-                              setActiveDrag(payload);
-                            }}
-                            onDragEnd={() => setActiveDrag(null)}
-                            className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-white transition-colors"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <GripVertical
-                                className="w-3.5 h-3.5 text-slate-300 cursor-grab shrink-0"
-                                aria-hidden="true"
-                              />
-                              <input
-                                type="checkbox"
-                                checked={selectedIds.has(item.id)}
-                                onChange={() => toggleRowSelection(item.id)}
-                                aria-label={`Select QR ${item.code}`}
-                                className="rounded border-slate-300 text-blue-600 cursor-pointer shrink-0"
-                              />
-                              <span className="font-mono font-semibold text-slate-900 shrink-0">
-                                {item.code}
-                              </span>
-                              <span className="text-slate-600 truncate">
-                                {item.label ?? item.destination_url ?? 'Not assigned yet'}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-3 shrink-0">
-                              <span className="hidden sm:inline text-slate-500">
-                                {item.owner_client_name ?? 'Admin'}
-                              </span>
-                              <StatusText status={item.status} />
-                              <button
-                                type="button"
-                                onClick={() => setInspectingId(item.id)}
-                                className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-50 cursor-pointer"
-                              >
-                                Inspect
-                              </button>
-                            </div>
-                          </div>
-                        ))}
+                      <div className="border-t border-line bg-raised">
+                        <ul className="divide-y divide-line">
+                          {group.items.map((item) => (
+                            <li
+                              key={item.id}
+                              draggable
+                              onDragStart={(e) => {
+                                e.stopPropagation();
+                                const payload: QrDragPayload = {
+                                  qrIds: [item.id],
+                                  label: item.code,
+                                };
+                                serializeQrDrag(e, payload);
+                                setActiveDrag(payload);
+                              }}
+                              onDragEnd={() => setActiveDrag(null)}
+                              className={`flex min-h-12 items-center justify-between gap-3 px-3 py-1.5 transition-colors hover:bg-surface sm:px-4 ${
+                                selectedIds.has(item.id) ? 'bg-active/60' : ''
+                              }`}
+                            >
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span
+                                  className="shrink-0 cursor-grab text-faint active:cursor-grabbing"
+                                  aria-hidden="true"
+                                >
+                                  <GripVertical className="h-3.5 w-3.5" />
+                                </span>
+                                <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center sm:min-h-8 sm:min-w-8">
+                                  <input
+                                    type="checkbox"
+                                    checked={selectedIds.has(item.id)}
+                                    onChange={() => toggleRowSelection(item.id)}
+                                    aria-label={`Select QR ${item.code}`}
+                                    className="h-4 w-4 rounded border-line-strong accent-accent"
+                                  />
+                                </label>
+                                <span className="mono-id shrink-0 text-[12px] font-medium text-ink">
+                                  {item.code}
+                                </span>
+                                <span className="truncate text-[12px] text-muted">
+                                  {item.label ?? item.destination_url ?? 'No destination'}
+                                </span>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                <span className="hidden text-[12px] text-faint sm:inline">
+                                  {item.owner_client_name ?? 'Admin'}
+                                </span>
+                                <StatusText status={item.status} />
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setInspectingId(item.id)}
+                                  aria-label={`Inspect QR ${item.code}`}
+                                  className="min-h-11 min-w-11 px-0 text-muted hover:text-ink sm:min-h-8 sm:min-w-0 sm:px-2.5"
+                                >
+                                  <ChevronRight className="h-4 w-4 sm:hidden" aria-hidden="true" />
+                                  <span className="hidden sm:inline">Inspect</span>
+                                </Button>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
                     )}
                   </article>
@@ -974,7 +1059,7 @@ export function ManageQrsPage() {
             )}
           </section>
 
-          <div className="lg:col-span-4 lg:sticky lg:top-20">
+          <div className="lg:sticky lg:top-20 lg:col-span-4">
             <ClientDropDock
               clients={clientAccounts}
               activeDrag={activeDrag}
@@ -982,465 +1067,465 @@ export function ManageQrsPage() {
                 selectedLinks.length > 0
                   ? {
                       qrIds: selectedLinks.map((l) => l.id),
-                      label: `${selectedLinks.length} selected ${selectedLinks.length === 1 ? 'QR' : 'QRs'}`,
+                      label: `${selectedLinks.length} selected ${
+                        selectedLinks.length === 1 ? 'card' : 'cards'
+                      }`,
                     }
                   : null
               }
               assigningClientId={assigningClientId}
               recentlyAssignedClientId={recentlyAssignedClientId}
               onAssignToClient={handleDropAssignToClient}
-              title="Drop Batch onto Client"
-              subtitle="Drag any batch card on the left and drop it onto a client credential to assign ownership instantly."
+              title="Assign to client"
+              subtitle="Drag a batch from the list onto a client to assign it."
             />
           </div>
         </div>
       ) : (
-        /* Main QR Catalog (Mobile Cards + Desktop Table) */
-        <section
-          aria-label="QR code catalog"
-          className="bg-white border border-slate-200 rounded-lg overflow-hidden"
-        >
-        <div className="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/50 text-xs text-slate-500">
-          <div className="flex items-center gap-3 min-w-0">
-            {pageItems.length > 0 && (
-              <label className="md:hidden inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={allPageSelected}
-                  onChange={togglePageSelection}
-                  aria-label="Select all QR codes on this page"
-                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
-                />
-                Select all
-              </label>
-            )}
-            <span className="font-mono tabular-nums truncate">
-              Showing {filteredLinks.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
-              {Math.min(safePage * PAGE_SIZE, filteredLinks.length)} of {filteredLinks.length}
+        /* Card catalog */
+        <section aria-label="QR code catalog" className="panel overflow-hidden">
+          <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-3 py-1 sm:px-4 sm:py-2">
+            <div className="flex min-w-0 items-center gap-3">
+              {pageItems.length > 0 && (
+                <label className="flex min-h-11 min-w-11 items-center gap-2 text-[12px] text-ink md:hidden">
+                  <input
+                    type="checkbox"
+                    checked={allPageSelected}
+                    onChange={togglePageSelection}
+                    aria-label="Select all QR codes on this page"
+                    className="h-4 w-4 rounded border-line-strong accent-accent"
+                  />
+                  <span>Select all</span>
+                </label>
+              )}
+              <span className="truncate text-[12px] text-muted tabular-nums">
+                Showing {filteredLinks.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
+                {Math.min(safePage * PAGE_SIZE, filteredLinks.length)} of{' '}
+                {filteredLinks.length.toLocaleString()}
+              </span>
+            </div>
+            <span className="hidden shrink-0 text-[12px] text-muted sm:inline">
+              Click any row to inspect
             </span>
           </div>
-          <span className="hidden sm:inline shrink-0">Click any row to inspect analytics &amp; edit</span>
-          <span className="sm:hidden shrink-0">Tap to inspect</span>
-        </div>
 
-        {loading ? (
-          <div className="p-4 sm:p-6 space-y-3">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-16 md:h-11 bg-slate-100 rounded-md animate-pulse" />
-            ))}
-          </div>
-        ) : pageItems.length === 0 ? (
-          <div className="p-8 sm:p-12 text-center">
-            <p className="text-sm font-medium text-slate-900">
-              {links.length === 0
-                ? 'No QR codes created yet'
-                : 'No QR codes match your current filters'}
-            </p>
-            <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-              {links.length === 0
-                ? 'Create your first QR code or generate a print batch to start managing links and scan analytics.'
-                : 'Try clearing a filter or searching by a different code, serial, customer name, or domain.'}
-            </p>
-            <div className="mt-4 flex items-center justify-center gap-2.5">
-              {hasActiveFilters ? (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="px-4 min-h-[44px] sm:min-h-[36px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
-                >
-                  Clear all filters
-                </button>
-              ) : (
-                <Link
-                  to="/admin/qr/new"
-                  className="inline-flex items-center px-4 min-h-[44px] sm:min-h-[36px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700"
-                >
-                  Create your first QR
-                </Link>
-              )}
+          {loading ? (
+            <div className="space-y-2 p-4" aria-busy="true">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div key={i} className="skeleton h-12 w-full" />
+              ))}
             </div>
-          </div>
-        ) : (
-          <>
-            {/* Mobile Card List */}
-            <ul className="md:hidden divide-y divide-slate-200">
-              {pageItems.map((item) => {
-                const isChecked = selectedIds.has(item.id);
-                const isInspecting = inspectingId === item.id;
-                const clientName = extractClientGroup(item);
-                const host = extractDestinationHost(item.destination_url);
-
-                return (
-                  <li
-                    key={item.id}
-                    className={`p-3.5 transition-colors ${
-                      isInspecting ? 'bg-blue-50/70' : isChecked ? 'bg-slate-50' : 'bg-white'
-                    }`}
+          ) : pageItems.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
+              <p className="text-sm font-medium text-ink">
+                {links.length === 0
+                  ? 'No cards yet'
+                  : 'No cards match these filters'}
+              </p>
+              <p className="max-w-md text-[12px] leading-5 text-muted">
+                {links.length === 0
+                  ? 'Create your first card or generate a bulk batch to start managing destinations and scans.'
+                  : 'Try a different code, name, client, or domain — or clear the active filters.'}
+              </p>
+              <div className="mt-2">
+                {hasActiveFilters ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={resetFilters}
+                    className="min-h-11 sm:min-h-8"
                   >
-                    <div className="flex items-start gap-2.5">
-                      <label className="min-h-[44px] min-w-[44px] -ml-2 -mt-2 flex items-center justify-center shrink-0 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => toggleRowSelection(item.id)}
-                          aria-label={`Select QR ${item.code}`}
-                          className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
-                        />
-                      </label>
+                    Clear filters
+                  </Button>
+                ) : (
+                  <Link
+                    to="/admin/qr/new"
+                    className={buttonClass({
+                      variant: 'primary',
+                      size: 'sm',
+                      className: 'min-h-11 sm:min-h-8',
+                    })}
+                  >
+                    Create your first card
+                  </Link>
+                )}
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Mobile list: identity + status, then destination + figures */}
+              <ul className="md:hidden">
+                {pageItems.map((item) => {
+                  const isChecked = selectedIds.has(item.id);
+                  const isInspecting = inspectingId === item.id;
+                  const clientName = extractClientGroup(item);
+                  const owner = item.owner_client_name ?? clientName;
 
-                      <div className="flex-1 min-w-0 space-y-2">
-                        <button
-                          type="button"
-                          onClick={() => setInspectingId(item.id)}
-                          className="w-full text-left space-y-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="font-mono font-semibold text-sm text-slate-900">
-                                {item.code}
-                              </span>
-                              {item.batch_name && (
-                                <span className="text-xs text-slate-500 truncate">
-                                  {item.batch_name}
-                                </span>
-                              )}
-                            </div>
-                            <StatusText status={item.status} />
-                          </div>
-
-                          <p className="text-sm font-medium text-slate-900 truncate">
-                            {item.label ?? 'Untitled card'}
-                          </p>
-                          {(item.owner_client_name || (clientName && clientName !== item.label)) && (
-                            <p className="text-xs text-slate-500 truncate">
-                              {item.owner_client_name
-                                ? `Portal: ${item.owner_client_name}`
-                                : clientName}
-                            </p>
-                          )}
-
-                          {item.destination_url ? (
-                            <p className="font-mono text-xs text-slate-600 truncate">
-                              {host ?? truncateUrl(item.destination_url, 38)}
-                            </p>
-                          ) : (
-                            <p className="text-xs text-slate-400">Not assigned yet</p>
-                          )}
-                        </button>
-
-                        <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                          <div className="text-xs text-slate-500 font-mono tabular-nums min-w-0 truncate">
-                            <span className="font-semibold text-slate-900">
-                              {item.scan_count.toLocaleString()}
-                            </span>{' '}
-                            {item.scan_count === 1 ? 'scan' : 'scans'}
-                            <span className="mx-1.5 text-slate-300">·</span>
-                            <span>{formatDateTime(item.last_scan_at)}</span>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={(e) => void handleCopyRedirect(e, item)}
-                              aria-label={`Copy redirect URL for ${item.code}`}
-                              className="min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer"
-                            >
-                              {copiedId === item.id ? (
-                                <Check className="w-4 h-4 text-emerald-600" />
-                              ) : (
-                                <Copy className="w-4 h-4" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setInspectingId(item.id)}
-                              className="px-3 min-h-[38px] text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer whitespace-nowrap"
-                            >
-                              Inspect
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-
-            {/* Desktop Data Table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                    <th className="py-2.5 pl-4 pr-2 w-10">
-                      <input
-                        type="checkbox"
-                        checked={allPageSelected}
-                        onChange={togglePageSelection}
-                        aria-label="Select all QR codes on this page"
-                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
-                      />
-                    </th>
-                    <th className="py-2.5 px-3">
-                      <button
-                        type="button"
-                        onClick={() => handleSortHeader('code_asc', 'created_desc')}
-                        className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer whitespace-nowrap"
-                      >
-                        QR ID
-                        {renderSortIcon('code_asc')}
-                      </button>
-                    </th>
-                    <th className="py-2.5 px-3">
-                      <button
-                        type="button"
-                        onClick={() => handleSortHeader('client_asc', 'created_desc')}
-                        className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer whitespace-nowrap"
-                      >
-                        Card Name &amp; Owner
-                        {renderSortIcon('client_asc')}
-                      </button>
-                    </th>
-                    <th className="py-2.5 px-3">
-                      <button
-                        type="button"
-                        onClick={() => handleSortHeader('destination_asc', 'created_desc')}
-                        className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer whitespace-nowrap"
-                      >
-                        Destination
-                        {renderSortIcon('destination_asc')}
-                      </button>
-                    </th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Status</th>
-                    <th className="py-2.5 px-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleSortHeader('scans_desc', 'scans_asc')}
-                        className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer whitespace-nowrap ml-auto"
-                      >
-                        Scans
-                        {renderSortIcon('scans_asc', 'scans_desc')}
-                      </button>
-                    </th>
-                    <th className="py-2.5 px-3">
-                      <button
-                        type="button"
-                        onClick={() => handleSortHeader('last_scan_desc', 'created_desc')}
-                        className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer whitespace-nowrap"
-                      >
-                        Last Scan
-                        {renderSortIcon('created_asc', 'last_scan_desc')}
-                      </button>
-                    </th>
-                    <th className="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {pageItems.map((item) => {
-                    const isChecked = selectedIds.has(item.id);
-                    const isInspecting = inspectingId === item.id;
-                    const clientName = extractClientGroup(item);
-                    const host = extractDestinationHost(item.destination_url);
-
-                    return (
-                      <tr
-                        key={item.id}
-                        onClick={() => setInspectingId(item.id)}
-                        className={`transition-colors cursor-pointer ${
-                          isInspecting
-                            ? 'bg-blue-50/70'
-                            : isChecked
-                              ? 'bg-slate-50'
-                              : 'hover:bg-slate-50/80'
-                        }`}
-                      >
-                        <td
-                          className="py-3 pl-4 pr-2 align-middle"
-                          onClick={(e) => e.stopPropagation()}
-                        >
+                  return (
+                    <li
+                      key={item.id}
+                      className={`border-b border-line last:border-b-0 ${
+                        isInspecting ? 'bg-active/60' : isChecked ? 'bg-raised' : ''
+                      }`}
+                    >
+                      <div className="flex items-stretch gap-0.5 px-1.5 py-1.5">
+                        <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center">
                           <input
                             type="checkbox"
                             checked={isChecked}
                             onChange={() => toggleRowSelection(item.id)}
                             aria-label={`Select QR ${item.code}`}
-                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
+                            className="h-4 w-4 rounded border-line-strong accent-accent"
                           />
-                        </td>
+                        </label>
 
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="font-mono font-semibold text-slate-900 text-xs">
-                            {item.code}
-                          </div>
-                          {item.batch_name && (
-                            <div
-                              className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[160px]"
-                              title={item.batch_id ? `${item.batch_name} (${item.batch_id})` : item.batch_name}
+                        <button
+                          type="button"
+                          onClick={() => setInspectingId(item.id)}
+                          className="flex min-w-0 flex-1 flex-col justify-center rounded-control px-1.5 py-1 text-left transition-colors hover:bg-raised"
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className="mono-id shrink-0 text-[12px] font-medium text-ink">
+                              {item.code}
+                            </span>
+                            <span
+                              className="min-w-0 truncate text-[13px] font-medium text-ink"
+                              title={owner ? `${item.label ?? 'Untitled card'} · ${owner}` : undefined}
                             >
-                              {item.batch_name}
-                            </div>
-                          )}
-                        </td>
+                              {item.label ?? 'Untitled card'}
+                            </span>
+                            <span className="ml-auto shrink-0">
+                              <StatusText status={item.status} />
+                            </span>
+                          </span>
+                          <span className="mt-1 flex min-w-0 items-center justify-between gap-2 text-[11px] leading-4">
+                            <span className="min-w-0 truncate font-mono text-muted">
+                              {item.destination_url
+                                ? truncateUrl(item.destination_url, 30)
+                                : 'No destination yet'}
+                            </span>
+                            <span className="shrink-0 whitespace-nowrap text-faint tabular-nums">
+                              <span className="font-mono font-medium text-ink">
+                                {item.scan_count.toLocaleString()}
+                              </span>{' '}
+                              {item.scan_count === 1 ? 'scan' : 'scans'}
+                              <span aria-hidden="true" className="mx-1 text-line-strong">
+                                ·
+                              </span>
+                              {formatDateTime(item.last_scan_at)}
+                            </span>
+                          </span>
+                        </button>
 
-                        <td className="py-3 px-3 max-w-[230px]">
-                          <div className="text-slate-900 font-medium truncate text-sm" title={item.label ?? ''}>
-                            {item.label ?? 'Untitled card'}
-                          </div>
-                          {(item.owner_client_name || clientName) && (
-                            <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                              {item.owner_client_name
-                                ? `Portal: ${item.owner_client_name}`
-                                : clientName}
-                            </div>
-                          )}
-                        </td>
+                        <div className="flex shrink-0 flex-col justify-center gap-0.5 self-center">
+                          <button
+                            type="button"
+                            onClick={(e) => void handleCopyRedirect(e, item)}
+                            aria-label={`Copy redirect URL for ${item.code}`}
+                            title="Copy permanent redirect link"
+                            className="flex h-11 w-11 items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-ink"
+                          >
+                            {copiedId === item.id ? (
+                              <Check className="h-4 w-4 text-positive" aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-4 w-4" aria-hidden="true" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setInspectingId(item.id)}
+                            aria-label={`Inspect QR ${item.code}`}
+                            title="Inspect card"
+                            className="flex h-11 w-11 items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-ink"
+                          >
+                            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
 
-                        <td className="py-3 px-3 max-w-[250px]">
-                          {item.destination_url ? (
-                            <div>
-                              <div
-                                className="font-mono text-xs text-slate-700 truncate"
-                                title={item.destination_url}
-                              >
-                                {truncateUrl(item.destination_url, 38)}
+              {/* Desktop table */}
+              <div className="hidden md:block">
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col" className="w-10 py-2.5 pl-4 pr-2">
+                          <input
+                            type="checkbox"
+                            checked={allPageSelected}
+                            onChange={togglePageSelection}
+                            aria-label="Select all QR codes on this page"
+                            className="h-4 w-4 rounded border-line-strong accent-accent"
+                          />
+                        </th>
+                        <th scope="col" className="py-2.5">
+                          <button
+                            type="button"
+                            onClick={() => handleSortHeader('code_asc', 'created_desc')}
+                            className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap transition-colors hover:text-ink"
+                          >
+                            QR ID
+                            {renderSortIcon(['code_asc', 'asc'])}
+                          </button>
+                        </th>
+                        <th scope="col" className="py-2.5">
+                          <button
+                            type="button"
+                            onClick={() => handleSortHeader('client_asc', 'created_desc')}
+                            className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap transition-colors hover:text-ink"
+                          >
+                            Card name &amp; owner
+                            {renderSortIcon(['client_asc', 'asc'])}
+                          </button>
+                        </th>
+                        <th scope="col" className="py-2.5">
+                          <button
+                            type="button"
+                            onClick={() => handleSortHeader('destination_asc', 'created_desc')}
+                            className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap transition-colors hover:text-ink"
+                          >
+                            Destination
+                            {renderSortIcon(['destination_asc', 'asc'])}
+                          </button>
+                        </th>
+                        <th scope="col" className="py-2.5 whitespace-nowrap">
+                          Status
+                        </th>
+                        <th scope="col" className="py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleSortHeader('scans_desc', 'scans_asc')}
+                            className="ml-auto inline-flex cursor-pointer items-center gap-1 whitespace-nowrap transition-colors hover:text-ink"
+                          >
+                            Scans
+                            {renderSortIcon(['scans_asc', 'asc'], ['scans_desc', 'desc'])}
+                          </button>
+                        </th>
+                        <th scope="col" className="py-2.5">
+                          <button
+                            type="button"
+                            onClick={() => handleSortHeader('last_scan_desc', 'created_desc')}
+                            className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap transition-colors hover:text-ink"
+                          >
+                            Last scan
+                            {renderSortIcon(['last_scan_desc', 'desc'])}
+                          </button>
+                        </th>
+                        <th scope="col" className="py-2.5 pr-4 text-right whitespace-nowrap">
+                          Actions
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pageItems.map((item) => {
+                        const isChecked = selectedIds.has(item.id);
+                        const isInspecting = inspectingId === item.id;
+                        const clientName = extractClientGroup(item);
+                        const host = extractDestinationHost(item.destination_url);
+
+                        return (
+                          <tr
+                            key={item.id}
+                            onClick={() => setInspectingId(item.id)}
+                            className={`cursor-pointer ${
+                              isInspecting ? 'bg-active/60' : isChecked ? 'bg-raised' : ''
+                            }`}
+                          >
+                            <td className="py-2 pl-4 pr-2" onClick={(e) => e.stopPropagation()}>
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => toggleRowSelection(item.id)}
+                                aria-label={`Select QR ${item.code}`}
+                                className="h-4 w-4 rounded border-line-strong accent-accent"
+                              />
+                            </td>
+
+                            <td className="px-3 py-2 whitespace-nowrap">
+                              <div className="mono-id text-[12px] font-medium text-ink">
+                                {item.code}
                               </div>
-                              {host && (
-                                <div className="text-[11px] text-slate-400 font-mono truncate mt-0.5">
-                                  {host}
+                              {item.batch_name && (
+                                <div
+                                  className="mt-0.5 max-w-[10rem] truncate text-[11px] text-faint"
+                                  title={
+                                    item.batch_id
+                                      ? `${item.batch_name} (${item.batch_id})`
+                                      : item.batch_name
+                                  }
+                                >
+                                  {item.batch_name}
                                 </div>
                               )}
-                            </div>
-                          ) : (
-                            <span className="text-xs text-slate-400">Not assigned yet</span>
-                          )}
-                        </td>
+                            </td>
 
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <StatusText status={item.status} />
-                        </td>
-
-                        <td className="py-3 px-3 text-right font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
-                          {item.scan_count.toLocaleString()}
-                        </td>
-
-                        <td className="py-3 px-3 text-xs text-slate-500 whitespace-nowrap font-mono tabular-nums">
-                          {formatDateTime(item.last_scan_at)}
-                        </td>
-
-                        <td
-                          className="py-3 pl-2 pr-4 text-right whitespace-nowrap"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={(e) => void handleCopyRedirect(e, item)}
-                              title="Copy permanent redirect link"
-                              aria-label={`Copy redirect URL for ${item.code}`}
-                              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
-                            >
-                              {copiedId === item.id ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-600" />
-                              ) : (
-                                <Copy className="w-3.5 h-3.5" />
+                            <td className="max-w-[14rem] px-3 py-2">
+                              <div
+                                className="truncate text-[13px] font-medium text-ink"
+                                title={item.label ?? ''}
+                              >
+                                {item.label ?? 'Untitled card'}
+                              </div>
+                              {(item.owner_client_name || clientName) && (
+                                <div className="mt-0.5 truncate text-[11px] text-faint">
+                                  {item.owner_client_name
+                                    ? `Portal: ${item.owner_client_name}`
+                                    : clientName}
+                                </div>
                               )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setInspectingId(item.id)}
-                              className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer whitespace-nowrap"
-                            >
-                              Inspect
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
+                            </td>
 
-        {/* Pagination Footer */}
-        {filteredLinks.length > PAGE_SIZE && (
-          <div className="px-4 py-3 border-t border-slate-200 flex items-center justify-between gap-3 bg-slate-50/40">
-            <span className="text-xs text-slate-500 font-mono tabular-nums">
-              Page {safePage} of {totalPages}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={safePage <= 1}
-                className="inline-flex items-center gap-1 px-3 min-h-[40px] sm:min-h-[32px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-40 cursor-pointer whitespace-nowrap"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                Previous
-              </button>
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={safePage >= totalPages}
-                className="inline-flex items-center gap-1 px-3 min-h-[40px] sm:min-h-[32px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-40 cursor-pointer whitespace-nowrap"
-              >
-                Next
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
+                            <td className="max-w-[16rem] px-3 py-2">
+                              {item.destination_url ? (
+                                <div
+                                  className="mono-id truncate text-[12px] text-muted"
+                                  title={item.destination_url}
+                                >
+                                  {truncateUrl(item.destination_url, 38)}
+                                </div>
+                              ) : (
+                                <span className="text-[12px] text-faint">No destination yet</span>
+                              )}
+                              {host && (
+                                <div className="mt-0.5 truncate text-[11px] text-faint">{host}</div>
+                              )}
+                            </td>
+
+                            <td className="px-3 py-2 whitespace-nowrap">
+                              <StatusText status={item.status} />
+                            </td>
+
+                            <td className="num px-3 py-2 font-mono text-[12px] font-medium text-ink whitespace-nowrap">
+                              {item.scan_count.toLocaleString()}
+                            </td>
+
+                            <td className="px-3 py-2 text-[12px] text-muted whitespace-nowrap tabular-nums">
+                              {formatDateTime(item.last_scan_at)}
+                            </td>
+
+                            <td
+                              className="py-2 pl-2 pr-4 text-right whitespace-nowrap"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="inline-flex items-center justify-end gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={(e) => void handleCopyRedirect(e, item)}
+                                  title="Copy permanent redirect link"
+                                  aria-label={`Copy redirect URL for ${item.code}`}
+                                  className="h-8 w-8 min-h-8 min-w-8 text-muted hover:text-ink"
+                                >
+                                  {copiedId === item.id ? (
+                                    <Check className="h-3.5 w-3.5 text-positive" aria-hidden="true" />
+                                  ) : (
+                                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                  )}
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setInspectingId(item.id)}
+                                  className="text-muted hover:text-ink"
+                                >
+                                  Inspect
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
+
+          {filteredLinks.length > PAGE_SIZE && (
+            <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-2.5 sm:px-4">
+              <span className="text-[12px] text-muted tabular-nums">
+                Page {safePage} of {totalPages}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1}
+                  className="min-h-11 sm:min-h-8"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  Previous
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={safePage >= totalPages}
+                  className="min-h-11 sm:min-h-8"
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </div>
             </div>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
       )}
 
-      {/* Slide-Over / Bottom-Sheet QR Inspector Drawer */}
       <QrInspectorDrawer
         qrId={inspectingId}
         onClose={() => setInspectingId(null)}
         onUpdated={handleSingleUpdated}
       />
 
-      {/* Batch Assign Customer / Destination Modal */}
+      {/* Assign customer / destination */}
       {batchModal === 'assign' && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Assign customer or destination to selected QR codes"
         >
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-black/45"
             onClick={() => !batchSubmitting && setBatchModal(null)}
             aria-hidden="true"
           />
           <form
             onSubmit={handleBatchAssignSubmit}
-            className="relative z-10 w-full sm:max-w-md max-h-[90dvh] overflow-y-auto bg-white border-t sm:border border-slate-200 rounded-t-2xl sm:rounded-lg p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 space-y-4 shadow-xl"
+            className={MODAL_PANEL}
             noValidate
           >
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Assign Customer or Link ({selectedCount} selected)
+              <div className="min-w-0">
+                <h2 className="text-[15px] font-semibold leading-[1.3] text-ink">
+                  Assign customer or link
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Update a shared customer label and/or destination URL across every selected card.
-                  Leave either field blank to keep its current value.
+                <p className="mt-1 text-[12px] leading-5 text-muted">
+                  {selectedCount} {selectedCount === 1 ? 'card' : 'cards'} selected. Update a shared
+                  customer label, a destination URL, or both. Blank fields keep their current value.
                 </p>
               </div>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="icon"
                 onClick={() => setBatchModal(null)}
                 aria-label="Close modal"
-                className="min-h-[40px] min-w-[40px] -mr-2 -mt-1 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
+                className="-mr-2 -mt-1 min-h-11 min-w-11 shrink-0 text-muted sm:min-h-9 sm:min-w-9"
               >
-                <X className="w-4 h-4" />
-              </button>
+                <X className="h-4 w-4" aria-hidden="true" />
+              </Button>
             </div>
 
             <div>
-              <label htmlFor="batch-customer-label" className="block text-xs font-medium text-slate-700 mb-1">
-                Card name (optional)
+              <label htmlFor="batch-customer-label" className="label">
+                Card name <span className="font-normal text-muted">(optional)</span>
               </label>
               <input
                 id="batch-customer-label"
@@ -1449,13 +1534,13 @@ export function ManageQrsPage() {
                 onChange={(e) => setBatchLabel(e.target.value)}
                 placeholder="e.g. Sharma Dental"
                 maxLength={100}
-                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                className="input h-11 sm:h-10"
               />
             </div>
 
             <div>
-              <label htmlFor="batch-dest-url" className="block text-xs font-medium text-slate-700 mb-1">
-                Destination URL — HTTPS only (optional)
+              <label htmlFor="batch-dest-url" className="label">
+                Destination URL <span className="font-normal text-muted">(optional)</span>
               </label>
               <input
                 id="batch-dest-url"
@@ -1463,92 +1548,101 @@ export function ManageQrsPage() {
                 value={batchDestUrl}
                 onChange={(e) => setBatchDestUrl(e.target.value)}
                 placeholder="https://g.page/r/sharma-dental/review"
-                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                className="input h-11 font-mono sm:h-10"
               />
-              <p className="text-[11px] text-slate-500 mt-1">
-                Unassigned cards automatically become Active once a destination link is assigned.
+              <p className="hint">
+                HTTPS only. Unassigned cards become active once a destination is set.
               </p>
             </div>
 
             {batchError && (
-              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2" role="alert">
+              <p
+                className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[12px] text-negative-ink"
+                role="alert"
+              >
                 {batchError}
               </p>
             )}
 
-            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5">
-              <button
-                type="button"
+            <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:items-center sm:justify-end">
+              <Button
+                variant="secondary"
                 onClick={() => setBatchModal(null)}
                 disabled={batchSubmitting}
-                className="w-full sm:w-auto px-3.5 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
+                variant="primary"
                 disabled={batchSubmitting}
-                className="w-full sm:w-auto px-4 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
               >
-                {batchSubmitting ? 'Applying…' : `Apply to ${selectedCount} QR Codes`}
-              </button>
+                {batchSubmitting
+                  ? 'Applying…'
+                  : `Apply to ${selectedCount} ${selectedCount === 1 ? 'card' : 'cards'}`}
+              </Button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Batch Disable (Archive) Confirmation Modal */}
+      {/* Disable confirmation */}
       {batchModal === 'disable' && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Confirm disabling selected QR codes"
         >
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-black/45"
             onClick={() => !batchSubmitting && setBatchModal(null)}
             aria-hidden="true"
           />
-          <div className="relative z-10 w-full sm:max-w-md max-h-[90dvh] overflow-y-auto bg-white border-t sm:border border-slate-200 rounded-t-2xl sm:rounded-lg p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 space-y-4 shadow-xl">
-            <h2 className="text-base font-semibold text-slate-900">
-              Disable {selectedCount} selected {selectedCount === 1 ? 'QR code' : 'QR codes'}?
+          <div className={MODAL_PANEL}>
+            <h2 className="text-[15px] font-semibold leading-[1.3] text-ink">
+              Disable {selectedCount} selected {selectedCount === 1 ? 'card' : 'cards'}?
             </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Scanning these cards will stop redirecting immediately and show an inactive notice.
-              Physical QR records are never permanently deleted — their codes and scan analytics
-              stay safely archived so you can re-enable them anytime.
+            <p className="text-[13px] leading-6 text-muted">
+              Scans stop redirecting immediately and show an inactive notice. The records are
+              kept — codes and scan history stay intact, and you can re-enable a card anytime.
             </p>
 
             {batchError && (
-              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2" role="alert">
+              <p
+                className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[12px] text-negative-ink"
+                role="alert"
+              >
                 {batchError}
               </p>
             )}
 
-            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5">
-              <button
-                type="button"
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+              <Button
+                variant="secondary"
                 onClick={() => setBatchModal(null)}
                 disabled={batchSubmitting}
-                className="w-full sm:w-auto px-3.5 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
               >
                 Cancel
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="danger"
                 onClick={() => void runBatchAction('disable')}
                 disabled={batchSubmitting}
-                className="w-full sm:w-auto px-4 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-white bg-red-600 rounded-md hover:bg-red-700 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
               >
-                {batchSubmitting ? 'Disabling…' : `Disable ${selectedCount} QR Codes`}
-              </button>
+                {batchSubmitting
+                  ? 'Disabling…'
+                  : `Disable ${selectedCount} ${selectedCount === 1 ? 'card' : 'cards'}`}
+              </Button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Batch Template Download Modal */}
       <TemplateDownloadModal
         open={batchModal === 'print'}
         links={batchDownloadLinks ?? selectedLinks}
@@ -1564,98 +1658,105 @@ export function ManageQrsPage() {
         }}
       />
 
-      {/* Batch Assign to Client Account Modal */}
+      {/* Assign to client portal */}
       {batchModal === 'assign_client' && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Assign selected QR codes to a client portal"
         >
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-black/45"
             onClick={() => !batchSubmitting && setBatchModal(null)}
             aria-hidden="true"
           />
-          <div className="relative z-10 w-full sm:max-w-md max-h-[90dvh] overflow-y-auto bg-white border-t sm:border border-slate-200 rounded-t-2xl sm:rounded-lg p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 space-y-4 shadow-xl">
+          <div className={MODAL_PANEL}>
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Assign to Client Portal ({selectedCount} selected)
+              <div className="min-w-0">
+                <h2 className="text-[15px] font-semibold leading-[1.3] text-ink">
+                  Assign to client portal
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Transfer these QR cards to a client account so the buyer can manage their destinations from their own dashboard.
+                <p className="mt-1 text-[12px] leading-5 text-muted">
+                  {selectedCount} {selectedCount === 1 ? 'card' : 'cards'} selected. The client can
+                  manage these destinations from their own dashboard.
                 </p>
               </div>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="icon"
                 onClick={() => setBatchModal(null)}
                 aria-label="Close modal"
-                className="min-h-[40px] min-w-[40px] -mr-2 -mt-1 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
+                className="-mr-2 -mt-1 min-h-11 min-w-11 shrink-0 text-muted sm:min-h-9 sm:min-w-9"
               >
-                <X className="w-4 h-4" />
-              </button>
+                <X className="h-4 w-4" aria-hidden="true" />
+              </Button>
             </div>
 
             {clientAccounts.length === 0 ? (
-              <div className="bg-slate-50 border border-slate-200 rounded-md p-4 text-xs text-slate-600 space-y-2">
+              <div className="rounded-card border border-line bg-raised p-4 text-[12px] leading-5 text-muted">
                 <p>No client accounts exist yet.</p>
                 <Link
                   to="/admin/clients"
-                  className="inline-flex items-center gap-1.5 text-blue-700 font-medium hover:underline"
+                  className="mt-1 inline-flex items-center gap-1 font-medium text-accent hover:underline"
                 >
-                  Create a client account in Clients &rarr;
+                  Create a client account →
                 </Link>
               </div>
             ) : (
               <div>
-                <label htmlFor="batch-client-select" className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="batch-client-select" className="label">
                   Target client account
                 </label>
                 <select
                   id="batch-client-select"
                   value={batchClientId}
                   onChange={(e) => setBatchClientId(e.target.value)}
-                  className="w-full px-3 min-h-[42px] sm:min-h-[38px] text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                  className="select h-11 sm:h-10"
                 >
                   {clientAccounts.map((c) => (
                     <option key={c.id} value={String(c.id)}>
                       {c.name} ({c.email})
                     </option>
                   ))}
-                  <option value="__unowned__">Unassign — Reclaim to Admin inventory</option>
+                  <option value="__unowned__">Unassign — return to admin inventory</option>
                 </select>
               </div>
             )}
 
             {batchError && (
-              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2" role="alert">
+              <p
+                className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[12px] text-negative-ink"
+                role="alert"
+              >
                 {batchError}
               </p>
             )}
 
-            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5">
-              <button
-                type="button"
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+              <Button
+                variant="secondary"
                 onClick={() => setBatchModal(null)}
                 disabled={batchSubmitting}
-                className="w-full sm:w-auto px-3.5 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
               >
                 Cancel
-              </button>
+              </Button>
               {clientAccounts.length > 0 && (
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
                   onClick={() =>
                     void runBatchAction('assign_client', {
                       clientId: batchClientId === '__unowned__' ? null : Number(batchClientId),
                     })
                   }
                   disabled={batchSubmitting}
-                  className="w-full sm:w-auto px-4 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  className="min-h-11 w-full sm:min-h-9 sm:w-auto"
                 >
-                  {batchSubmitting ? 'Updating…' : `Apply to ${selectedCount} QR Codes`}
-                </button>
+                  {batchSubmitting
+                    ? 'Updating…'
+                    : `Assign ${selectedCount} ${selectedCount === 1 ? 'card' : 'cards'}`}
+                </Button>
               )}
             </div>
           </div>

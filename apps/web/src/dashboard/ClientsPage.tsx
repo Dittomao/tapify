@@ -1,23 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
-  CheckCircle2,
   Copy,
   Download,
   Eye,
   EyeOff,
-  Inbox,
-  KeyRound,
-  Layers,
   Plus,
   RefreshCw,
   Search,
   ShieldAlert,
   ShieldCheck,
-  UserPlus,
-  Users,
   X,
-  XCircle,
 } from 'lucide-react';
 import type {
   ClientAccountSummary,
@@ -26,9 +19,13 @@ import type {
   QrRequestStatus,
 } from '@tapify/core';
 import { api } from '../lib/api';
+import { cn } from '../lib/cn';
 import { formatDateTime, truncateUrl } from '../lib/format';
 import { StatusText } from '../components/StatusText';
 import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
+import { Badge } from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
+import { PageHeader } from '../components/ui/PageHeader';
 
 function generateStrongPassword(length = 12): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$';
@@ -41,11 +38,63 @@ function generateStrongPassword(length = 12): string {
   return out;
 }
 
+function formatShortDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+  }).format(date);
+}
+
 interface CreatedCredentials {
   name: string;
   email: string;
   password: string;
   assignedCount: number;
+}
+
+const REQUEST_FILTERS: Array<{ value: QrRequestStatus | 'all'; label: string }> = [
+  { value: 'pending', label: 'Pending' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'rejected', label: 'Declined' },
+  { value: 'all', label: 'All' },
+];
+
+const REQUEST_STATUS_LABELS: Record<QrRequestStatus, string> = {
+  pending: 'Pending',
+  approved: 'Approved',
+  rejected: 'Declined',
+};
+
+function ClientStatusBadge({ status }: { status: ClientAccountSummary['status'] }) {
+  return (
+    <Badge tone={status === 'active' ? 'positive' : 'negative'} dot className="shrink-0">
+      {status === 'active' ? 'Active' : 'Suspended'}
+    </Badge>
+  );
+}
+
+function RequestStatusBadge({ status }: { status: QrRequestStatus }) {
+  if (status === 'approved') {
+    return (
+      <Badge tone="positive" dot className="shrink-0">
+        Approved
+      </Badge>
+    );
+  }
+  if (status === 'rejected') {
+    return (
+      <Badge tone="neutral" dot className="shrink-0">
+        Declined
+      </Badge>
+    );
+  }
+  return (
+    <Badge tone="warning" dot className="shrink-0">
+      Pending review
+    </Badge>
+  );
 }
 
 export function ClientsPage() {
@@ -285,7 +334,7 @@ export function ClientsPage() {
     } else if (initialMode === 'pick') {
       const ids = Array.from(initialPickedIds);
       if (ids.length === 0) {
-        setCreateError('Select at least one QR code or switch initial assignment to None.');
+        setCreateError('Select at least one card or switch initial assignment to None.');
         return;
       }
       payload.initialQrIds = ids;
@@ -302,7 +351,7 @@ export function ClientsPage() {
       });
       setNotice(
         `Created client account for ${res.client.name}${
-          res.assignedQrs.length > 0 ? ` with ${res.assignedQrs.length} assigned QR codes` : ''
+          res.assignedQrs.length > 0 ? ` with ${res.assignedQrs.length} assigned cards` : ''
         }.`
       );
       await loadAll();
@@ -409,7 +458,7 @@ export function ClientsPage() {
       } else {
         const ids = Array.from(assignPickedIds);
         if (ids.length === 0) {
-          throw new Error('Select at least one QR code from inventory.');
+          throw new Error('Select at least one card from inventory.');
         }
         res = await api.assignClientQrs(selectedClient.id, {
           mode: 'ids',
@@ -419,7 +468,7 @@ export function ClientsPage() {
 
       setAssignPickedIds(new Set());
       setDrawerNotice(
-        `Assigned ${res.assignedQrs.length} QR ${res.assignedQrs.length === 1 ? 'code' : 'codes'} to ${selectedClient.name}.`
+        `Assigned ${res.assignedQrs.length} ${res.assignedQrs.length === 1 ? 'card' : 'cards'} to ${selectedClient.name}.`
       );
       await loadAll();
     } catch (err) {
@@ -435,7 +484,7 @@ export function ClientsPage() {
     setDrawerNotice(null);
     try {
       await api.unassignClientQrs(selectedClient.id, [qr.id]);
-      setDrawerNotice(`Reclaimed ${qr.code} back to Admin inventory.`);
+      setDrawerNotice(`Reclaimed ${qr.code} back to admin inventory.`);
       await loadAll();
     } catch (err) {
       setDrawerError(err instanceof Error ? err.message : 'Could not reclaim QR.');
@@ -478,7 +527,7 @@ export function ClientsPage() {
       setReviewingRequest(null);
       setNotice(
         reviewAction === 'approve'
-          ? `Approved request from ${reviewingRequest.client_name} and granted ${res.assignedQrs.length} QR codes.`
+          ? `Approved request from ${reviewingRequest.client_name} and granted ${res.assignedQrs.length} cards.`
           : `Declined request from ${reviewingRequest.client_name}.`
       );
       await loadAll();
@@ -489,56 +538,120 @@ export function ClientsPage() {
     }
   };
 
-  return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">
-            Client Accounts &amp; QR Requests
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Issue dedicated client logins, assign QR batches, and approve or adjust client QR requests.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[42px] sm:min-h-[38px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <UserPlus className="w-3.5 h-3.5" />
-          Create Client Account
-        </button>
-      </div>
+  const activeClientCount = clients.filter((c) => c.status === 'active').length;
+  const countsUnavailable =
+    Boolean(error) && !loading && clients.length === 0 && requests.length === 0;
+  const summaryLine = loading
+    ? 'Loading client accounts, assigned cards, and requests…'
+    : countsUnavailable
+      ? 'Client accounts, cards, and requests are unavailable.'
+      : `${clients.length} client ${clients.length === 1 ? 'account' : 'accounts'} · ${totalAssignedQrs} assigned ${totalAssignedQrs === 1 ? 'card' : 'cards'} · ${pendingRequestCount} pending ${pendingRequestCount === 1 ? 'request' : 'requests'}`;
 
-      {/* KPI Strip */}
-      <section aria-label="Client summary metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs text-slate-500">Client Accounts</p>
-          <p className="text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">
-            {clients.length.toLocaleString()}
-          </p>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs text-slate-500">QRs Assigned to Clients</p>
-          <p className="text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">
-            {totalAssignedQrs.toLocaleString()}
-          </p>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs text-slate-500">Pending QR Requests</p>
-          <p
-            className={`text-2xl font-semibold font-mono tabular-nums mt-1 ${
-              pendingRequestCount > 0 ? 'text-amber-700' : 'text-slate-900'
-            }`}
+  return (
+    <div className="space-y-5 sm:space-y-6">
+      <PageHeader
+        title="Clients"
+        description={summaryLine}
+        actions={
+          <Button
+            variant="primary"
+            onClick={openCreateModal}
+            className="min-h-[44px] sm:min-h-9"
           >
-            {pendingRequestCount.toLocaleString()}
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            New client
+          </Button>
+        }
+      />
+
+      <section aria-label="Client summary metrics" aria-busy={loading} className="kpi-strip">
+        <div className="kpi-cell">
+          <p className="kpi-label">Client accounts</p>
+          <p className="kpi-value">
+            {loading ? (
+              <span className="skeleton inline-block h-7 w-12 align-middle" aria-hidden="true" />
+            ) : countsUnavailable ? (
+              '—'
+            ) : (
+              clients.length.toLocaleString()
+            )}
+          </p>
+          <p className="kpi-note">
+            {loading ? (
+              <span className="skeleton inline-block h-3 w-16 align-middle" aria-hidden="true" />
+            ) : countsUnavailable ? (
+              'Unavailable'
+            ) : (
+              `${activeClientCount} active`
+            )}
           </p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs text-slate-500">Blank Admin Inventory</p>
-          <p className="text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">
-            {unownedBlankQrs.length.toLocaleString()}
+
+        <div className="kpi-cell">
+          <p className="kpi-label">Cards with clients</p>
+          <p className="kpi-value">
+            {loading ? (
+              <span className="skeleton inline-block h-7 w-12 align-middle" aria-hidden="true" />
+            ) : countsUnavailable ? (
+              '—'
+            ) : (
+              totalAssignedQrs.toLocaleString()
+            )}
+          </p>
+          <p className="kpi-note">
+            {loading ? (
+              <span className="skeleton inline-block h-3 w-16 align-middle" aria-hidden="true" />
+            ) : countsUnavailable ? (
+              'Unavailable'
+            ) : (
+              'Assigned across portals'
+            )}
+          </p>
+        </div>
+
+        <div className="kpi-cell">
+          <p className="kpi-label">Pending requests</p>
+          <p className={cn('kpi-value', !countsUnavailable && pendingRequestCount > 0 && 'text-warning')}>
+            {loading ? (
+              <span className="skeleton inline-block h-7 w-12 align-middle" aria-hidden="true" />
+            ) : countsUnavailable ? (
+              '—'
+            ) : (
+              pendingRequestCount.toLocaleString()
+            )}
+          </p>
+          <p className="kpi-note">
+            {loading ? (
+              <span className="skeleton inline-block h-3 w-16 align-middle" aria-hidden="true" />
+            ) : countsUnavailable ? (
+              'Unavailable'
+            ) : pendingRequestCount > 0 ? (
+              'Awaiting review'
+            ) : (
+              'None waiting'
+            )}
+          </p>
+        </div>
+
+        <div className="kpi-cell">
+          <p className="kpi-label">Admin inventory</p>
+          <p className="kpi-value">
+            {loading ? (
+              <span className="skeleton inline-block h-7 w-12 align-middle" aria-hidden="true" />
+            ) : countsUnavailable ? (
+              '—'
+            ) : (
+              unownedBlankQrs.length.toLocaleString()
+            )}
+          </p>
+          <p className="kpi-note">
+            {loading ? (
+              <span className="skeleton inline-block h-3 w-16 align-middle" aria-hidden="true" />
+            ) : countsUnavailable ? (
+              'Unavailable'
+            ) : (
+              'Blank, unassigned cards'
+            )}
           </p>
         </div>
       </section>
@@ -546,357 +659,441 @@ export function ClientsPage() {
       {notice && (
         <div
           role="status"
-          className="bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-emerald-900"
+          className="flex items-start justify-between gap-3 rounded-card border border-positive/30 bg-positive-soft px-4 py-3 text-[13px] leading-5 text-positive-ink"
         >
           <span>{notice}</span>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => setNotice(null)}
             aria-label="Dismiss notice"
-            className="text-emerald-700 hover:text-emerald-950 p-1 cursor-pointer shrink-0"
+            className="-mr-2 -mt-1.5 h-11 w-11 min-h-[44px] shrink-0 text-positive-ink hover:bg-surface sm:h-8 sm:min-h-8 sm:w-8"
           >
-            <X className="w-3.5 h-3.5" />
-          </button>
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
         </div>
       )}
 
       {error && (
-        <div role="alert" className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-card border border-negative/30 bg-negative-soft px-4 py-3 text-[13px] leading-5 text-negative-ink"
+        >
           {error}
         </div>
       )}
 
-      {/* Segmented View Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Clients section tabs"
-          className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-md w-full sm:w-auto"
+      <div
+        role="tablist"
+        aria-label="Clients section tabs"
+        className="flex items-center gap-6 border-b border-line"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'clients'}
+          onClick={() => setActiveTab('clients')}
+          className={cn(
+            '-mb-px inline-flex min-h-[44px] items-center gap-2 border-b-2 px-0.5 text-[13px] font-medium transition-colors',
+            activeTab === 'clients'
+              ? 'border-accent text-ink'
+              : 'border-transparent text-muted hover:text-ink'
+          )}
         >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'clients'}
-            onClick={() => setActiveTab('clients')}
-            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 min-h-[38px] sm:min-h-[32px] text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
-              activeTab === 'clients'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
+          Client accounts
+          <span
+            className={cn(
+              'font-mono text-[11px] tabular-nums',
+              activeTab === 'clients' ? 'text-muted' : 'text-faint'
+            )}
           >
-            <Users className="w-3.5 h-3.5" />
-            <span>Client Accounts</span>
-            <span className="font-mono tabular-nums text-[11px] text-slate-400">
-              {clients.length}
-            </span>
-          </button>
+            {loading || countsUnavailable ? '—' : clients.length}
+          </span>
+        </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'requests'}
-            onClick={() => setActiveTab('requests')}
-            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 min-h-[38px] sm:min-h-[32px] text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
-              activeTab === 'requests'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'requests'}
+          onClick={() => setActiveTab('requests')}
+          className={cn(
+            '-mb-px inline-flex min-h-[44px] items-center gap-2 border-b-2 px-0.5 text-[13px] font-medium transition-colors',
+            activeTab === 'requests'
+              ? 'border-accent text-ink'
+              : 'border-transparent text-muted hover:text-ink'
+          )}
+        >
+          QR requests
+          <span
+            className={cn(
+              'font-mono text-[11px] tabular-nums',
+              pendingRequestCount > 0 && !loading && !countsUnavailable
+                ? 'text-warning'
+                : activeTab === 'requests'
+                  ? 'text-muted'
+                  : 'text-faint'
+            )}
           >
-            <Inbox className="w-3.5 h-3.5" />
-            <span>QR Requests</span>
-            <span
-              className={`font-mono tabular-nums text-[11px] ${
-                pendingRequestCount > 0 ? 'text-amber-700 font-semibold' : 'text-slate-400'
-              }`}
-            >
-              {pendingRequestCount > 0 ? `${pendingRequestCount} pending` : requests.length}
-            </span>
-          </button>
-        </div>
-
-        {activeTab === 'clients' ? (
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={clientSearch}
-              onChange={(e) => setClientSearch(e.target.value)}
-              placeholder="Search client name or email…"
-              aria-label="Search client accounts"
-              className="w-full pl-9 pr-3 min-h-[40px] sm:min-h-[36px] text-base sm:text-xs bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-            />
-          </div>
-        ) : (
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md overflow-x-auto">
-            {(['pending', 'approved', 'rejected', 'all'] as const).map((status) => (
-              <button
-                key={status}
-                type="button"
-                onClick={() => setRequestFilter(status)}
-                className={`px-2.5 min-h-[34px] sm:min-h-[30px] text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
-                  requestFilter === status
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {status === 'pending'
-                  ? 'Pending'
-                  : status === 'approved'
-                    ? 'Approved'
-                    : status === 'rejected'
-                      ? 'Declined'
-                      : 'All'}
-              </button>
-            ))}
-          </div>
-        )}
+            {loading || countsUnavailable
+              ? '—'
+              : pendingRequestCount > 0
+                ? `${pendingRequestCount} pending`
+                : requests.length}
+          </span>
+        </button>
       </div>
 
-      {/* TAB 1: CLIENT ACCOUNTS */}
       {activeTab === 'clients' && (
-        <section aria-label="Client accounts list" className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <section aria-label="Client accounts list" className="panel overflow-hidden">
+          <div className="panel-header items-center">
+            <div className="flex items-baseline gap-2">
+              <h2 className="text-[12px] font-medium text-muted">Client accounts</h2>
+              <span className="text-[11px] tabular-nums text-faint">
+                {loading
+                  ? 'Loading…'
+                  : countsUnavailable
+                    ? 'Unavailable'
+                    : clientSearch.trim()
+                      ? `${filteredClients.length} of ${clients.length}`
+                      : `${clients.length} total`}
+              </span>
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={clientSearch}
+                onChange={(e) => setClientSearch(e.target.value)}
+                placeholder="Search client name or email…"
+                aria-label="Search client accounts"
+                className="input h-11 pl-9 sm:h-10"
+              />
+            </div>
+          </div>
+
           {loading ? (
-            <div className="p-5 space-y-3">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-14 bg-slate-100 rounded-md animate-pulse" />
+            <div className="space-y-2 p-5" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="skeleton h-12" />
               ))}
             </div>
           ) : filteredClients.length === 0 ? (
-            <div className="p-8 sm:p-12 text-center">
-              <p className="text-sm font-medium text-slate-900">
-                {clients.length === 0
-                  ? 'No client accounts created yet'
-                  : 'No clients match your search'}
-              </p>
-              <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                {clients.length === 0
-                  ? 'Create a client account when you sell a batch of QR cards so buyers can manage their own destinations and request extra QRs without calling you.'
-                  : 'Try searching by a different business name or email address.'}
-              </p>
-              {clients.length === 0 && (
-                <button
-                  type="button"
-                  onClick={openCreateModal}
-                  className="mt-4 inline-flex items-center gap-1.5 px-4 min-h-[42px] sm:min-h-[36px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 cursor-pointer"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  Create First Client Account
-                </button>
-              )}
+            <div className="p-5">
+              <div className="empty-state">
+                <p className="text-[14px] font-medium text-ink">
+                  {countsUnavailable
+                    ? 'Client accounts could not be loaded'
+                    : clients.length === 0
+                      ? 'No client accounts yet'
+                      : 'No clients match your search'}
+                </p>
+                <p className="max-w-md text-[13px] leading-5 text-muted">
+                  {countsUnavailable
+                    ? 'Check the error above, then reload the page to try again.'
+                    : clients.length === 0
+                      ? 'Create a client to give a buyer a portal login for their assigned cards.'
+                      : 'Try a different business name or email address.'}
+                </p>
+                {clients.length === 0 && !countsUnavailable && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={openCreateModal}
+                    className="mt-2 min-h-[44px] sm:min-h-8"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    New client
+                  </Button>
+                )}
+              </div>
             </div>
           ) : (
             <>
-              {/* Mobile cards */}
-              <ul className="md:hidden divide-y divide-slate-200">
+              {/* Mobile and tablet list */}
+              <ul className="divide-y divide-line lg:hidden">
                 {filteredClients.map((client) => (
-                  <li key={client.id} className="p-4 space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
+                  <li key={client.id} className="px-5 py-4">
+                    <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 truncate">{client.name}</p>
-                        <p className="text-xs font-mono text-slate-500 truncate">{client.email}</p>
+                        <p className="truncate text-[14px] font-medium text-ink">{client.name}</p>
+                        <p className="mt-0.5 truncate text-[12px] text-muted">{client.email}</p>
                       </div>
-                      <span
-                        className={`text-xs font-medium shrink-0 ${
-                          client.status === 'active' ? 'text-emerald-700' : 'text-red-700'
-                        }`}
+
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openClientDrawer(client)}
+                        aria-label={`Manage ${client.name}`}
+                        className="min-h-[44px] shrink-0 sm:min-h-8"
                       >
-                        {client.status === 'active' ? 'Active' : 'Suspended'}
-                      </span>
+                        Manage
+                      </Button>
                     </div>
-                    <div className="text-xs text-slate-600 font-mono tabular-nums flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span>{client.qr_count} QRs</span>
-                      <span className="text-slate-300">·</span>
-                      <span>{client.active_qr_count} active</span>
-                      <span className="text-slate-300">·</span>
-                      <span>{client.total_scans.toLocaleString()} scans</span>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
+                      <ClientStatusBadge status={client.status} />
+                      <span className="text-faint" aria-hidden="true">
+                        ·
+                      </span>
+                      <span>
+                        <span className="font-mono tabular-nums text-ink">{client.qr_count}</span>{' '}
+                        assigned
+                        <span className="text-faint"> · </span>
+                        <span className="font-mono tabular-nums text-ink">
+                          {client.total_scans.toLocaleString()}
+                        </span>{' '}
+                        scans
+                      </span>
                       {client.pending_requests > 0 && (
                         <>
-                          <span className="text-slate-300">·</span>
-                          <span className="text-amber-700 font-semibold">
-                            {client.pending_requests} pending req
+                          <span className="text-faint" aria-hidden="true">
+                            ·
                           </span>
+                          <span className="text-warning">{client.pending_requests} pending</span>
                         </>
                       )}
-                    </div>
-                    <div className="pt-1 flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openClientDrawer(client)}
-                        className="flex-1 min-h-[40px] px-3 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
-                      >
-                        Manage &amp; Assign QRs
-                      </button>
+                      <span className="text-faint" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="text-faint">Created {formatShortDate(client.created_at)}</span>
                     </div>
                   </li>
                 ))}
               </ul>
 
               {/* Desktop table */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                      <th className="py-2.5 pl-4 pr-3">Client / Login Email</th>
-                      <th className="py-2.5 px-3">Status</th>
-                      <th className="py-2.5 px-3 text-right">Assigned QRs</th>
-                      <th className="py-2.5 px-3 text-right">Total Scans</th>
-                      <th className="py-2.5 px-3 text-right">Requests</th>
-                      <th className="py-2.5 px-3">Created</th>
-                      <th className="py-2.5 pl-3 pr-4 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm">
-                    {filteredClients.map((client) => (
-                      <tr
-                        key={client.id}
-                        onClick={() => openClientDrawer(client)}
-                        className="hover:bg-slate-50/80 transition-colors cursor-pointer"
-                      >
-                        <td className="py-3 pl-4 pr-3">
-                          <div className="font-medium text-slate-900">{client.name}</div>
-                          <div className="text-xs font-mono text-slate-500 mt-0.5">{client.email}</div>
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <span
-                            className={`text-xs font-medium ${
-                              client.status === 'active' ? 'text-emerald-700' : 'text-red-700'
-                            }`}
-                          >
-                            {client.status === 'active' ? 'Active' : 'Suspended'}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                          <span className="font-semibold text-slate-900">
-                            {client.qr_count}
-                          </span>
-                          <span className="text-xs text-slate-400 ml-1">
-                            ({client.active_qr_count} active)
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
-                          {client.total_scans.toLocaleString()}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                          {client.pending_requests > 0 ? (
-                            <span className="text-xs font-semibold text-amber-700">
-                              {client.pending_requests} pending
-                            </span>
-                          ) : (
-                            <span className="text-xs text-slate-400">—</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 text-xs font-mono tabular-nums text-slate-500 whitespace-nowrap">
-                          {formatDateTime(client.created_at)}
-                        </td>
-                        <td
-                          className="py-3 pl-3 pr-4 text-right whitespace-nowrap"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => openClientDrawer(client)}
-                            className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
-                          >
-                            Manage
-                          </button>
-                        </td>
+              <div className="hidden lg:block">
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col" className="pl-5">
+                          Client
+                        </th>
+                        <th scope="col">Status</th>
+                        <th scope="col" className="num">
+                          Assigned cards
+                        </th>
+                        <th scope="col" className="num">
+                          Total scans
+                        </th>
+                        <th scope="col" className="num">
+                          Requests
+                        </th>
+                        <th scope="col">Created</th>
+                        <th scope="col" className="pr-5 text-right">
+                          <span className="sr-only">Actions</span>
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {filteredClients.map((client) => (
+                        <tr
+                          key={client.id}
+                          onClick={() => openClientDrawer(client)}
+                          className="cursor-pointer"
+                        >
+                          <td className="pl-5">
+                            <p className="text-[13px] font-medium text-ink">{client.name}</p>
+                            <p className="mt-0.5 truncate text-[12px] text-muted">{client.email}</p>
+                          </td>
+                          <td className="whitespace-nowrap">
+                            <ClientStatusBadge status={client.status} />
+                          </td>
+                          <td className="num whitespace-nowrap">
+                            <span
+                              aria-hidden="true"
+                              className="font-mono text-[13px] font-medium tabular-nums text-ink"
+                            >
+                              {client.qr_count}
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              className="ml-1.5 text-[11px] tabular-nums text-faint"
+                            >
+                              · {client.active_qr_count} active
+                            </span>
+                            <span className="sr-only">
+                              {client.qr_count} assigned, {client.active_qr_count} active
+                            </span>
+                          </td>
+                          <td className="num whitespace-nowrap">
+                            <span className="font-mono text-[13px] tabular-nums text-ink">
+                              {client.total_scans.toLocaleString()}
+                            </span>
+                          </td>
+                          <td className="num whitespace-nowrap">
+                            {client.pending_requests > 0 ? (
+                              <span className="text-[12px] font-medium text-warning">
+                                {client.pending_requests} pending
+                              </span>
+                            ) : (
+                              <span className="text-[12px] text-faint">—</span>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap">
+                            <span className="text-[12px] tabular-nums text-muted">
+                              {formatDateTime(client.created_at)}
+                            </span>
+                          </td>
+                          <td
+                            className="pl-3 pr-5 text-right whitespace-nowrap"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => openClientDrawer(client)}
+                              aria-label={`Manage ${client.name}`}
+                            >
+                              Manage
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </>
           )}
         </section>
       )}
 
-      {/* TAB 2: QR REQUESTS */}
       {activeTab === 'requests' && (
-        <section aria-label="Client QR requests" className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <section aria-label="Client QR requests" className="panel overflow-hidden">
+          <div className="panel-header items-center">
+            <div className="flex items-baseline gap-2">
+              <h2 className="text-[12px] font-medium text-muted">QR requests</h2>
+              <span className="text-[11px] tabular-nums text-faint">
+                {loading
+                  ? 'Loading…'
+                  : countsUnavailable
+                    ? 'Unavailable'
+                    : `${filteredRequests.length} shown`}
+              </span>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Filter QR requests"
+              className="flex flex-wrap items-center gap-1"
+            >
+              {REQUEST_FILTERS.map((filter) => (
+                <button
+                  key={filter.value}
+                  type="button"
+                  aria-pressed={requestFilter === filter.value}
+                  onClick={() => setRequestFilter(filter.value)}
+                  className={cn(
+                    'inline-flex min-h-[44px] items-center rounded-control px-2.5 text-[12px] font-medium transition-colors sm:min-h-8',
+                    requestFilter === filter.value
+                      ? 'bg-active text-ink'
+                      : 'text-muted hover:bg-raised hover:text-ink'
+                  )}
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {loading ? (
-            <div className="p-5 space-y-3">
+            <div className="space-y-3 p-5" aria-hidden="true">
               {[0, 1].map((i) => (
-                <div key={i} className="h-16 bg-slate-100 rounded-md animate-pulse" />
+                <div key={i} className="skeleton h-20" />
               ))}
             </div>
           ) : filteredRequests.length === 0 ? (
-            <div className="p-8 sm:p-12 text-center">
-              <p className="text-sm font-medium text-slate-900">
-                No {requestFilter === 'all' ? '' : requestFilter} QR requests
-              </p>
-              <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                When clients request additional QR codes from their portal, their requests appear here for your approval.
-              </p>
+            <div className="p-5">
+              <div className="empty-state">
+                <p className="text-[14px] font-medium text-ink">
+                  {countsUnavailable
+                    ? 'QR requests could not be loaded'
+                    : requestFilter === 'all'
+                      ? 'No QR requests yet'
+                      : `No ${REQUEST_STATUS_LABELS[requestFilter].toLowerCase()} requests`}
+                </p>
+                <p className="max-w-md text-[13px] leading-5 text-muted">
+                  {countsUnavailable
+                    ? 'Check the error above, then reload the page to try again.'
+                    : 'When a client requests more cards from their portal, the request appears here for review.'}
+                </p>
+              </div>
             </div>
           ) : (
-            <ul className="divide-y divide-slate-200">
+            <ul className="divide-y divide-line">
               {filteredRequests.map((req) => (
-                <li
-                  key={req.id}
-                  className="p-4 sm:px-5 sm:py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="text-sm font-semibold text-slate-900">{req.client_name}</span>
-                      <span className="text-slate-300" aria-hidden="true">·</span>
-                      <span className="text-xs font-mono text-slate-500">{req.client_email}</span>
-                      <span className="text-slate-300" aria-hidden="true">·</span>
-                      {req.status === 'pending' ? (
-                        <span className="text-xs font-medium text-amber-700">Pending Review</span>
-                      ) : req.status === 'approved' ? (
-                        <span className="text-xs font-medium text-emerald-700 font-mono tabular-nums">
-                          Approved · {req.approved_count ?? req.requested_count} granted
+                <li key={req.id} className="px-5 py-4">
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-[14px] font-medium text-ink">
+                          {req.client_name}
+                        </span>{' '}
+                        <span className="min-w-0 truncate text-[12px] text-muted">
+                          {req.client_email}
+                        </span>{' '}
+                        <RequestStatusBadge status={req.status} />
+                        {req.status === 'approved' && (
+                          <span className="text-[12px] tabular-nums text-muted">
+                            {req.approved_count ?? req.requested_count} granted
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="flex flex-wrap items-baseline gap-x-1.5 text-[13px] text-muted">
+                        <span>Requested</span>
+                        <span className="font-mono text-[13px] font-medium tabular-nums text-ink">
+                          {req.requested_count}
                         </span>
-                      ) : (
-                        <span className="text-xs font-medium text-slate-500">Declined</span>
+                        <span>{req.requested_count === 1 ? 'card' : 'cards'}</span>
+                        <span className="text-faint" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-[12px] tabular-nums text-faint">
+                          {formatDateTime(req.created_at)}
+                        </span>
+                      </p>
+
+                      {req.client_note && (
+                        <p className="max-w-2xl rounded-control border border-line bg-raised px-3 py-2 text-[12px] leading-5 text-muted">
+                          <span className="text-faint">Client note:</span> &ldquo;
+                          {req.client_note}&rdquo;
+                        </p>
+                      )}
+
+                      {req.admin_note && (
+                        <p className="text-[12px] leading-5 text-faint">
+                          Admin note: {req.admin_note}
+                          {req.reviewed_at ? ` · ${formatDateTime(req.reviewed_at)}` : ''}
+                        </p>
                       )}
                     </div>
 
-                    <p className="text-sm text-slate-800">
-                      Requested{' '}
-                      <span className="font-mono font-semibold tabular-nums">
-                        {req.requested_count}
-                      </span>{' '}
-                      QR {req.requested_count === 1 ? 'code' : 'codes'}
-                      <span className="text-xs text-slate-400 font-mono tabular-nums ml-2">
-                        {formatDateTime(req.created_at)}
-                      </span>
-                    </p>
-
-                    {req.client_note && (
-                      <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200/80 rounded px-2.5 py-1.5 max-w-2xl">
-                        Client note: &ldquo;{req.client_note}&rdquo;
-                      </p>
-                    )}
-
-                    {req.admin_note && (
-                      <p className="text-xs text-slate-500">
-                        Admin note: {req.admin_note}
-                        {req.reviewed_at ? ` · ${formatDateTime(req.reviewed_at)}` : ''}
-                      </p>
+                    {req.status === 'pending' && (
+                      <div className="flex shrink-0 flex-col gap-2 sm:flex-row lg:items-center">
+                        <Button
+                          variant="primary"
+                          onClick={() => openReviewModal(req, 'approve')}
+                          className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
+                        >
+                          Approve request
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={() => openReviewModal(req, 'reject')}
+                          className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
+                        >
+                          Decline
+                        </Button>
+                      </div>
                     )}
                   </div>
-
-                  {req.status === 'pending' && (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openReviewModal(req, 'approve')}
-                        className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[42px] sm:min-h-[36px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Approve &amp; Grant QRs
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openReviewModal(req, 'reject')}
-                        className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 min-h-[42px] sm:min-h-[36px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        Decline
-                      </button>
-                    </div>
-                  )}
                 </li>
               ))}
             </ul>
@@ -904,94 +1101,105 @@ export function ClientsPage() {
         </section>
       )}
 
-      {/* CREATE CLIENT ACCOUNT MODAL */}
+      {/* Create client modal */}
       {createOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Create client account"
         >
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-black/40"
             onClick={() => !creating && setCreateOpen(false)}
             aria-hidden="true"
           />
 
-          <div className="relative z-10 w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto bg-white border-t sm:border border-slate-200 rounded-t-2xl sm:rounded-lg p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 shadow-xl">
-            <div className="flex items-start justify-between gap-3 mb-4">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  {createdCredentials ? 'Client Account Ready' : 'Create Client Account'}
+          <div className="relative z-10 max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:max-w-lg sm:rounded-card sm:p-6 sm:pb-6">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold tracking-[-0.01em] text-ink">
+                  {createdCredentials ? 'Client account ready' : 'New client'}
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="mt-1 max-w-[46ch] text-[13px] leading-5 text-muted">
                   {createdCredentials
-                    ? 'Copy these credentials and share them securely with your buyer. The password is only shown once.'
-                    : 'Give a buyer their own portal login to manage only the QR cards assigned to them.'}
+                    ? 'Copy these credentials and share them securely. The password is shown once.'
+                    : 'Create a portal login for a client. They see only the cards assigned to them.'}
                 </p>
               </div>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="icon"
                 onClick={() => setCreateOpen(false)}
                 aria-label="Close modal"
-                className="min-h-[40px] min-w-[40px] -mr-2 -mt-1 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
+                className="-mr-2 -mt-1 h-11 w-11 min-h-[44px] shrink-0 sm:h-9 sm:min-h-9 sm:w-9"
               >
-                <X className="w-4 h-4" />
-              </button>
+                <X className="h-4 w-4" aria-hidden="true" />
+              </Button>
             </div>
 
             {createdCredentials ? (
-              <div className="space-y-4">
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500">Client</span>
-                    <span className="font-semibold text-slate-900">{createdCredentials.name}</span>
+              <div className="mt-5 space-y-4">
+                <dl className="rounded-card border border-line bg-raised p-4 text-[12px]">
+                  <div className="flex items-start justify-between gap-4 border-b border-line pb-2.5">
+                    <dt className="shrink-0 text-muted">Client</dt>
+                    <dd className="min-w-0 break-words text-right font-medium text-ink">
+                      {createdCredentials.name}
+                    </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500">Portal URL</span>
-                    <code className="font-mono text-slate-800">{window.location.origin}/login</code>
+                  <div className="flex items-start justify-between gap-4 border-b border-line py-2.5">
+                    <dt className="shrink-0 text-muted">Portal URL</dt>
+                    <dd className="min-w-0 break-all text-right font-mono text-ink">
+                      {window.location.origin}/login
+                    </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500">Login Email</span>
-                    <code className="font-mono text-slate-900">{createdCredentials.email}</code>
+                  <div className="flex items-start justify-between gap-4 border-b border-line py-2.5">
+                    <dt className="shrink-0 text-muted">Login email</dt>
+                    <dd className="min-w-0 break-all text-right font-mono text-ink">
+                      {createdCredentials.email}
+                    </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500">Password</span>
-                    <code className="font-mono font-semibold text-slate-900">
+                  <div className="flex items-start justify-between gap-4 border-b border-line py-2.5">
+                    <dt className="shrink-0 text-muted">Password</dt>
+                    <dd className="min-w-0 break-all text-right font-mono font-medium text-ink">
                       {createdCredentials.password}
-                    </code>
+                    </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200">
-                    <span className="text-slate-500">Initial QR Batch</span>
-                    <span className="font-mono tabular-nums text-slate-800">
+                  <div className="flex items-start justify-between gap-4 pt-2.5">
+                    <dt className="shrink-0 text-muted">Initial QR batch</dt>
+                    <dd className="text-right font-mono tabular-nums text-ink">
                       {createdCredentials.assignedCount} assigned
-                    </span>
+                    </dd>
                   </div>
-                </div>
+                </dl>
 
-                <div className="flex flex-col sm:flex-row items-center gap-2.5">
-                  <button
-                    type="button"
+                <div className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
+                  <Button
+                    variant="primary"
                     onClick={() => void handleCopyCredentials()}
-                    className="w-full sm:flex-1 inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 cursor-pointer"
+                    className="min-h-[44px] w-full sm:flex-1 sm:min-h-9"
                   >
-                    {copiedCreds ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copiedCreds ? 'Copied Credentials' : 'Copy Login Credentials'}
-                  </button>
-                  <button
-                    type="button"
+                    {copiedCreds ? (
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {copiedCreds ? 'Copied login credentials' : 'Copy login credentials'}
+                  </Button>
+                  <Button
+                    variant="secondary"
                     onClick={() => setCreateOpen(false)}
-                    className="w-full sm:w-auto px-4 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+                    className="min-h-[44px] w-full sm:w-auto sm:min-h-9"
                   >
                     Done
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleCreateClient} className="space-y-4" noValidate>
+              <form onSubmit={handleCreateClient} className="mt-5 space-y-4" noValidate>
                 <div>
-                  <label htmlFor="client-name" className="block text-xs font-medium text-slate-700 mb-1">
-                    Client / Business name
+                  <label htmlFor="client-name" className="label">
+                    Client or business name
                   </label>
                   <input
                     id="client-name"
@@ -1001,12 +1209,12 @@ export function ClientsPage() {
                     onChange={(e) => setNewName(e.target.value)}
                     placeholder="e.g. Sharma Dental Clinic"
                     maxLength={120}
-                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                    className="input h-11 sm:h-10"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="client-email" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="client-email" className="label">
                     Login email
                   </label>
                   <input
@@ -1016,21 +1224,22 @@ export function ClientsPage() {
                     value={newEmail}
                     onChange={(e) => setNewEmail(e.target.value)}
                     placeholder="owner@sharmadental.com"
-                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                    className="input h-11 sm:h-10"
                   />
+                  <p className="hint">The client uses this email to sign in to the portal.</p>
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label htmlFor="client-password" className="block text-xs font-medium text-slate-700">
-                      Portal password (min. 8 characters)
+                  <div className="flex items-baseline justify-between gap-3">
+                    <label htmlFor="client-password" className="label">
+                      Portal password
                     </label>
                     <button
                       type="button"
                       onClick={() => setNewPassword(generateStrongPassword(12))}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline cursor-pointer"
+                      className="-mt-1 inline-flex min-h-[44px] items-center gap-1.5 text-[12px] font-medium text-muted transition-colors hover:text-ink sm:min-h-7"
                     >
-                      <RefreshCw className="w-3 h-3" />
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                       Generate
                     </button>
                   </div>
@@ -1041,22 +1250,27 @@ export function ClientsPage() {
                       required
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      className="w-full pl-3 pr-10 py-2.5 sm:py-2 text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                      className="input h-11 pr-11 font-mono sm:h-10"
                     />
                     <button
                       type="button"
                       onClick={() => setShowNewPassword((v) => !v)}
                       aria-label={showNewPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-control text-muted transition-colors hover:text-ink sm:right-0.5 sm:h-10 sm:w-10"
                     >
-                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {showNewPassword ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
                     </button>
                   </div>
+                  <p className="hint">At least 8 characters.</p>
                 </div>
 
                 <div>
-                  <label htmlFor="client-notes" className="block text-xs font-medium text-slate-700 mb-1">
-                    Internal notes (optional)
+                  <label htmlFor="client-notes" className="label">
+                    Internal notes
                   </label>
                   <input
                     id="client-notes"
@@ -1065,30 +1279,40 @@ export function ClientsPage() {
                     onChange={(e) => setNewNotes(e.target.value)}
                     placeholder="e.g. Bought 10 Google review acrylic stands"
                     maxLength={240}
-                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                    className="input h-11 sm:h-10"
                   />
+                  <p className="hint">Optional. Only admins see this.</p>
                 </div>
 
-                {/* Initial QR Assignment */}
-                <div className="pt-3 border-t border-slate-200 space-y-3">
-                  <p className="text-xs font-semibold text-slate-900">Initial QR Assignment</p>
-                  <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-md">
+                <div className="space-y-3 border-t border-line pt-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="text-[13px] font-semibold text-ink">Initial QR assignment</h3>
+                    <span className="text-[11px] text-faint">Optional</span>
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label="Initial QR assignment"
+                    className="grid grid-cols-3 gap-1 rounded-control border border-line bg-raised p-1"
+                  >
                     {(
                       [
                         { id: 'generate', label: 'Generate new' },
-                        { id: 'pick', label: `Existing (${unownedQrs.length})` },
+                        { id: 'pick', label: `Pick cards (${unownedQrs.length})` },
                         { id: 'none', label: 'None yet' },
                       ] as const
                     ).map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
+                        aria-pressed={initialMode === opt.id}
                         onClick={() => setInitialMode(opt.id)}
-                        className={`px-2 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+                        className={cn(
+                          'inline-flex min-h-[44px] items-center justify-center rounded-[4px] border px-2 text-[12px] font-medium transition-colors sm:min-h-9',
                           initialMode === opt.id
-                            ? 'bg-white text-slate-900 shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
+                            ? 'border-line bg-surface text-ink'
+                            : 'border-transparent text-muted hover:text-ink'
+                        )}
                       >
                         {opt.label}
                       </button>
@@ -1097,8 +1321,8 @@ export function ClientsPage() {
 
                   {initialMode === 'generate' && (
                     <div>
-                      <label htmlFor="init-qr-count" className="block text-xs font-medium text-slate-700 mb-1">
-                        Quantity to generate (1–100)
+                      <label htmlFor="init-qr-count" className="label">
+                        Cards to generate
                       </label>
                       <input
                         id="init-qr-count"
@@ -1107,16 +1331,17 @@ export function ClientsPage() {
                         max={100}
                         value={initialCount}
                         onChange={(e) => setInitialCount(e.target.value)}
-                        className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900"
+                        className="input h-11 font-mono tabular-nums sm:h-10"
                       />
+                      <p className="hint">Between 1 and 100.</p>
                     </div>
                   )}
 
                   {initialMode === 'pick' && (
-                    <div className="max-h-40 overflow-y-auto border border-slate-200 rounded-md divide-y divide-slate-100">
+                    <div className="max-h-44 overflow-y-auto rounded-control border border-line">
                       {unownedQrs.length === 0 ? (
-                        <p className="p-3 text-xs text-slate-500">
-                          No unowned QR codes available. Switch to &ldquo;Generate new&rdquo; instead.
+                        <p className="px-3 py-3 text-[12px] text-muted">
+                          No unassigned cards available. Switch to Generate new instead.
                         </p>
                       ) : (
                         unownedQrs.slice(0, 50).map((q) => {
@@ -1124,9 +1349,9 @@ export function ClientsPage() {
                           return (
                             <label
                               key={q.id}
-                              className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer"
+                              className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 border-b border-line px-3 py-2 text-[12px] transition-colors last:border-b-0 hover:bg-raised"
                             >
-                              <span className="flex items-center gap-2 min-w-0">
+                              <span className="flex min-w-0 items-center gap-2.5">
                                 <input
                                   type="checkbox"
                                   checked={checked}
@@ -1138,10 +1363,10 @@ export function ClientsPage() {
                                       return next;
                                     });
                                   }}
-                                  className="rounded border-slate-300 text-blue-600"
+                                  className="h-4 w-4 shrink-0 rounded-[3px] border-line-strong accent-[var(--accent)]"
                                 />
-                                <span className="font-mono font-semibold text-slate-900">{q.code}</span>
-                                <span className="text-slate-600 truncate">
+                                <span className="font-mono font-medium text-ink">{q.code}</span>
+                                <span className="truncate text-muted">
                                   {q.label ?? q.batch_name ?? 'Unassigned'}
                                 </span>
                               </span>
@@ -1152,30 +1377,40 @@ export function ClientsPage() {
                       )}
                     </div>
                   )}
+
+                  {initialMode === 'none' && (
+                    <p className="hint">
+                      The client starts with no cards. Assign them later from the client drawer.
+                    </p>
+                  )}
                 </div>
 
                 {createError && (
-                  <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2" role="alert">
+                  <p
+                    className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[12px] leading-5 text-negative-ink"
+                    role="alert"
+                  >
                     {createError}
                   </p>
                 )}
 
-                <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5">
-                  <button
-                    type="button"
+                <div className="flex flex-col-reverse items-stretch gap-2.5 pt-1 sm:flex-row sm:items-center sm:justify-end">
+                  <Button
+                    variant="secondary"
                     onClick={() => setCreateOpen(false)}
                     disabled={creating}
-                    className="w-full sm:w-auto px-3.5 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+                    className="min-h-[44px] w-full sm:w-auto sm:min-h-9"
                   >
                     Cancel
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="submit"
+                    variant="primary"
                     disabled={creating}
-                    className="w-full sm:w-auto px-4 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] w-full sm:w-auto sm:min-h-9"
                   >
-                    {creating ? 'Creating…' : 'Create Client Account'}
-                  </button>
+                    {creating ? 'Creating…' : 'Create client'}
+                  </Button>
                 </div>
               </form>
             )}
@@ -1183,261 +1418,316 @@ export function ClientsPage() {
         </div>
       )}
 
-      {/* CLIENT MANAGEMENT SLIDE-OVER DRAWER */}
+      {/* Client management drawer */}
       {selectedClient && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-stretch justify-end"
+          className="fixed inset-0 z-50 flex items-end justify-end sm:items-stretch"
           role="dialog"
           aria-modal="true"
           aria-label={`Manage client ${selectedClient.name}`}
         >
           <div
-            className="fixed inset-0 bg-slate-900/35"
+            className="fixed inset-0 bg-black/40"
             onClick={() => setSelectedClientId(null)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-full sm:max-w-xl bg-white border-t sm:border-t-0 sm:border-l border-slate-200 h-[92dvh] sm:h-full rounded-t-2xl sm:rounded-none flex flex-col shadow-xl">
-            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-lg font-semibold text-slate-900 truncate">
-                    {selectedClient.name}
-                  </h2>
-                  <span className="text-slate-300" aria-hidden="true">·</span>
-                  <span
-                    className={`text-xs font-medium ${
-                      selectedClient.status === 'active' ? 'text-emerald-700' : 'text-red-700'
-                    }`}
-                  >
-                    {selectedClient.status === 'active' ? 'Active' : 'Suspended'}
-                  </span>
-                </div>
-                <p className="text-xs font-mono text-slate-500 mt-0.5 truncate">
-                  {selectedClient.email} · {selectedClient.qr_count} QRs ·{' '}
-                  {selectedClient.total_scans.toLocaleString()} scans
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedClientId(null)}
-                aria-label="Close client drawer"
-                className="min-h-[40px] min-w-[40px] -mr-2 -mt-1 flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-md cursor-pointer shrink-0"
-              >
-                <X className="w-5 h-5 sm:w-4 sm:h-4" />
-              </button>
+
+          <aside className="relative z-10 flex h-[92dvh] w-full flex-col rounded-t-2xl border border-line bg-surface sm:h-full sm:max-w-xl sm:rounded-none sm:border-y-0 sm:border-r-0">
+            <div className="flex shrink-0 justify-center pb-0.5 pt-2.5 sm:hidden" aria-hidden="true">
+              <span className="h-1 w-10 rounded-full bg-line-strong" />
             </div>
 
-            <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-6">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-6 sm:py-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="min-w-0 truncate text-base font-semibold tracking-[-0.01em] text-ink">
+                    {selectedClient.name}
+                  </h2>
+                  <ClientStatusBadge status={selectedClient.status} />
+                </div>
+                <p className="mt-1 truncate text-[12px] text-muted">
+                  <span className="sr-only">
+                    {selectedClient.email}, {selectedClient.qr_count} cards,{' '}
+                    {selectedClient.total_scans.toLocaleString()} scans
+                  </span>
+                  <span aria-hidden="true">
+                    {selectedClient.email}
+                    <span className="mx-1.5 text-faint">·</span>
+                    <span className="tabular-nums">{selectedClient.qr_count} cards</span>
+                    <span className="mx-1.5 text-faint">·</span>
+                    <span className="tabular-nums">
+                      {selectedClient.total_scans.toLocaleString()} scans
+                    </span>
+                  </span>
+                </p>
+              </div>
+
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setSelectedClientId(null)}
+                aria-label="Close client drawer"
+                className="-mr-2 -mt-1 h-11 w-11 min-h-[44px] shrink-0 sm:h-9 sm:min-h-9 sm:w-9"
+              >
+                <X className="h-5 w-5 sm:h-4 sm:w-4" aria-hidden="true" />
+              </Button>
+            </div>
+
+            <div className="flex-1 space-y-6 overflow-y-auto px-4 py-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6">
               {drawerNotice && (
-                <p role="status" className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2">
+                <p
+                  role="status"
+                  className="rounded-control border border-positive/30 bg-positive-soft px-3 py-2 text-[12px] leading-5 text-positive-ink"
+                >
                   {drawerNotice}
                 </p>
               )}
               {drawerError && (
-                <p role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+                <p
+                  role="alert"
+                  className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[12px] leading-5 text-negative-ink"
+                >
                   {drawerError}
                 </p>
               )}
 
-              {/* Assign More QR Codes */}
-              <form
-                onSubmit={handleAssignQrsToClient}
-                className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-slate-900">Assign QR Codes</h3>
-                  <span className="text-[11px] font-mono text-slate-500">
-                    {unownedBlankQrs.length} blank in stock
+              {/* Assign cards */}
+              <section aria-label="Assign cards" className="space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="text-[13px] font-semibold text-ink">Assign cards</h3>
+                  <span className="text-[11px] tabular-nums text-faint">
+                    {unownedBlankQrs.length} blank in inventory
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-1 p-1 bg-slate-200/70 rounded-md">
-                  {(
-                    [
-                      { id: 'generate', label: 'Generate new' },
-                      { id: 'auto_inventory', label: 'Blank stock' },
-                      { id: 'ids', label: 'Pick specific' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setAssignMode(opt.id)}
-                      className={`px-2 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
-                        assignMode === opt.id
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                {assignMode === 'generate' && (
-                  <div>
-                    <label htmlFor="drawer-gen-count" className="block text-xs font-medium text-slate-700 mb-1">
-                      New QRs to generate (1–100)
-                    </label>
-                    <input
-                      id="drawer-gen-count"
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={assignCount}
-                      onChange={(e) => setAssignCount(e.target.value)}
-                      className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900"
-                    />
-                  </div>
-                )}
-
-                {assignMode === 'auto_inventory' && (
-                  <div>
-                    <label htmlFor="drawer-inv-count" className="block text-xs font-medium text-slate-700 mb-1">
-                      Quantity from blank unowned stock ({unownedBlankQrs.length} available)
-                    </label>
-                    <input
-                      id="drawer-inv-count"
-                      type="number"
-                      min={1}
-                      max={Math.max(1, unownedBlankQrs.length)}
-                      value={assignCount}
-                      onChange={(e) => setAssignCount(e.target.value)}
-                      className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900"
-                    />
-                  </div>
-                )}
-
-                {assignMode === 'ids' && (
-                  <div className="space-y-2">
-                    <input
-                      type="search"
-                      value={assignPickSearch}
-                      onChange={(e) => setAssignPickSearch(e.target.value)}
-                      placeholder="Filter unowned QRs by QR ID, batch, or name…"
-                      className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md text-slate-900"
-                    />
-                    <div className="max-h-40 overflow-y-auto bg-white border border-slate-200 rounded-md divide-y divide-slate-100">
-                      {filteredUnownedForPick.length === 0 ? (
-                        <p className="p-3 text-xs text-slate-500">No unowned QR codes match.</p>
-                      ) : (
-                        filteredUnownedForPick.slice(0, 60).map((q) => (
-                          <label
-                            key={q.id}
-                            className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer"
-                          >
-                            <span className="flex items-center gap-2 min-w-0">
-                              <input
-                                type="checkbox"
-                                checked={assignPickedIds.has(q.id)}
-                                onChange={() =>
-                                  setAssignPickedIds((prev) => {
-                                    const next = new Set(prev);
-                                    if (next.has(q.id)) next.delete(q.id);
-                                    else next.add(q.id);
-                                    return next;
-                                  })
-                                }
-                                className="rounded border-slate-300 text-blue-600"
-                              />
-                              <span className="font-mono font-semibold text-slate-900">{q.code}</span>
-                              <span className="text-slate-600 truncate">
-                                {q.label ?? q.batch_name ?? 'Untitled'}
-                              </span>
-                            </span>
-                            <StatusText status={q.status} />
-                          </label>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={assignSubmitting}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 min-h-[42px] sm:min-h-[36px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                <form
+                  onSubmit={handleAssignQrsToClient}
+                  className="space-y-3 rounded-card border border-line bg-raised p-4"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  {assignSubmitting ? 'Assigning…' : 'Assign to Client'}
-                </button>
-              </form>
+                  <div
+                    role="group"
+                    aria-label="Card source"
+                    className="grid grid-cols-3 gap-1 rounded-control border border-line bg-surface p-1"
+                  >
+                    {(
+                      [
+                        { id: 'generate', label: 'Generate new' },
+                        { id: 'auto_inventory', label: 'Inventory' },
+                        { id: 'ids', label: 'Pick codes' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={assignMode === opt.id}
+                        onClick={() => setAssignMode(opt.id)}
+                        className={cn(
+                          'inline-flex min-h-[44px] items-center justify-center rounded-[4px] border px-2 text-[12px] font-medium transition-colors sm:min-h-9',
+                          assignMode === opt.id
+                            ? 'border-line bg-raised text-ink'
+                            : 'border-transparent text-muted hover:text-ink'
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
 
-              {/* Assigned QRs List */}
-              <section className="space-y-2.5">
+                  {assignMode === 'generate' && (
+                    <div>
+                      <label htmlFor="drawer-gen-count" className="label">
+                        New cards to generate
+                      </label>
+                      <input
+                        id="drawer-gen-count"
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={assignCount}
+                        onChange={(e) => setAssignCount(e.target.value)}
+                        className="input h-11 font-mono tabular-nums sm:h-10"
+                      />
+                      <p className="hint">Between 1 and 100.</p>
+                    </div>
+                  )}
+
+                  {assignMode === 'auto_inventory' && (
+                    <div>
+                      <label htmlFor="drawer-inv-count" className="label">
+                        Cards from inventory
+                      </label>
+                      <input
+                        id="drawer-inv-count"
+                        type="number"
+                        min={1}
+                        max={Math.max(1, unownedBlankQrs.length)}
+                        value={assignCount}
+                        onChange={(e) => setAssignCount(e.target.value)}
+                        className="input h-11 font-mono tabular-nums sm:h-10"
+                      />
+                      <p className="hint">
+                        {unownedBlankQrs.length === 1
+                          ? '1 blank card available.'
+                          : `${unownedBlankQrs.length} blank cards available.`}
+                      </p>
+                    </div>
+                  )}
+
+                  {assignMode === 'ids' && (
+                    <div className="space-y-2">
+                      <div className="relative">
+                        <Search
+                          className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="search"
+                          value={assignPickSearch}
+                          onChange={(e) => setAssignPickSearch(e.target.value)}
+                          placeholder="Filter by code, batch, or name…"
+                          aria-label="Filter unowned QR codes"
+                          className="input h-11 pl-9 sm:h-10"
+                        />
+                      </div>
+
+                      <div className="max-h-44 overflow-y-auto rounded-control border border-line bg-surface">
+                        {filteredUnownedForPick.length === 0 ? (
+                          <p className="px-3 py-3 text-[12px] text-muted">
+                            No cards match.
+                          </p>
+                        ) : (
+                          filteredUnownedForPick.slice(0, 60).map((q) => (
+                            <label
+                              key={q.id}
+                              className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 border-b border-line px-3 py-2 text-[12px] transition-colors last:border-b-0 hover:bg-raised"
+                            >
+                              <span className="flex min-w-0 items-center gap-2.5">
+                                <input
+                                  type="checkbox"
+                                  checked={assignPickedIds.has(q.id)}
+                                  onChange={() =>
+                                    setAssignPickedIds((prev) => {
+                                      const next = new Set(prev);
+                                      if (next.has(q.id)) next.delete(q.id);
+                                      else next.add(q.id);
+                                      return next;
+                                    })
+                                  }
+                                  className="h-4 w-4 shrink-0 rounded-[3px] border-line-strong accent-[var(--accent)]"
+                                />
+                                <span className="font-mono font-medium text-ink">{q.code}</span>
+                                <span className="truncate text-muted">
+                                  {q.label ?? q.batch_name ?? 'Untitled'}
+                                </span>
+                              </span>
+                              <StatusText status={q.status} />
+                            </label>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    disabled={assignSubmitting}
+                    className="min-h-[44px] w-full sm:min-h-9"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {assignSubmitting ? 'Assigning…' : 'Assign to client'}
+                  </Button>
+                </form>
+              </section>
+
+              {/* Assigned cards */}
+              <section aria-label="Assigned cards" className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      Assigned QR Codes ({selectedClientQrs.length})
-                    </h3>
+                  <div className="flex items-baseline gap-2">
+                    <h3 className="text-[13px] font-semibold text-ink">Assigned cards</h3>
+                    <span className="text-[11px] tabular-nums text-faint">
+                      {selectedClientQrs.length}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
                     {selectedClientQrs.length > 0 && (
                       <button
                         type="button"
                         onClick={toggleAllDrawerQrs}
-                        className="text-[11px] font-medium text-blue-700 hover:underline cursor-pointer"
+                        className="inline-flex min-h-[44px] items-center px-1 text-[12px] font-medium text-muted transition-colors hover:text-ink sm:min-h-7"
                       >
                         {allDrawerQrsSelected ? 'Clear selection' : 'Select all'}
                       </button>
                     )}
+                    {drawerSelectedLinks.length > 0 && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setDrawerDownloadOpen(true)}
+                        className="min-h-[44px] sm:min-h-8"
+                      >
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        Download cards ({drawerSelectedLinks.length})
+                      </Button>
+                    )}
                   </div>
-                  {drawerSelectedLinks.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setDrawerDownloadOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-3 min-h-[34px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      Download Cards ({drawerSelectedLinks.length})
-                    </button>
-                  )}
                 </div>
+
                 {selectedClientQrs.length === 0 ? (
-                  <p className="text-xs text-slate-500 border border-slate-200 rounded-md p-3.5">
-                    No QR codes assigned yet. Generate or assign a batch above.
+                  <p className="rounded-card border border-dashed border-line-strong px-4 py-3 text-[12px] leading-5 text-muted">
+                    No cards assigned yet. Generate a batch or pick from inventory above.
                   </p>
                 ) : (
-                  <ul className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-60 overflow-y-auto">
+                  <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-card border border-line">
                     {selectedClientQrs.map((q) => {
                       const isChecked = drawerSelectedQrIds.has(q.id);
                       return (
                         <li
                           key={q.id}
-                          className={`px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs transition-colors ${
-                            isChecked ? 'bg-blue-50/40' : ''
-                          }`}
+                          className={cn(
+                            'flex items-start justify-between gap-3 px-3.5 py-3 transition-colors',
+                            isChecked && 'bg-accent-soft'
+                          )}
                         >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={() => toggleDrawerQr(q.id)}
-                              aria-label={`Select assigned QR ${q.code}`}
-                              className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
-                            />
+                          <div className="flex min-w-0 items-start gap-2.5">
+                            <label className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center sm:h-6 sm:w-6">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => toggleDrawerQr(q.id)}
+                                aria-label={`Select assigned QR ${q.code}`}
+                                className="h-4 w-4 rounded-[3px] border-line-strong accent-[var(--accent)]"
+                              />
+                            </label>
+
                             <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-mono font-semibold text-slate-900">{q.code}</span>
-                                {q.batch_name && (
-                                  <>
-                                    <span className="text-slate-300">·</span>
-                                    <span className="text-slate-500 truncate">{q.batch_name}</span>
-                                  </>
-                                )}
-                                <span className="text-slate-300">·</span>
-                                <StatusText status={q.status} />
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-[12px] font-medium text-ink">
+                                  {q.code}
+                                </span>
+                                <span className="shrink-0">
+                                  <StatusText status={q.status} />
+                                </span>
                               </div>
-                              <p className="text-slate-600 truncate mt-0.5">
-                                {q.destination_url ? truncateUrl(q.destination_url, 42) : q.label ?? 'Unassigned'}
+                              <p className="mt-0.5 truncate text-[12px] text-muted">
+                                {q.batch_name ? `${q.batch_name} · ` : ''}
+                                {q.destination_url
+                                  ? truncateUrl(q.destination_url, 42)
+                                  : q.label ?? 'No destination yet'}
                               </p>
                             </div>
                           </div>
-                          <button
-                            type="button"
+
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             onClick={() => void handleReclaimQr(q)}
-                            className="px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-200 rounded hover:bg-slate-50 hover:text-slate-900 cursor-pointer shrink-0"
+                            aria-label={`Reclaim ${q.code}`}
+                            className="-mr-1 min-h-[44px] shrink-0 px-2 text-muted hover:text-negative sm:min-h-7"
                           >
                             Reclaim
-                          </button>
+                          </Button>
                         </li>
                       );
                     })}
@@ -1445,16 +1735,21 @@ export function ClientsPage() {
                 )}
               </section>
 
-              {/* Account Credentials & Status */}
+              {/* Credentials */}
               <form
                 onSubmit={handleSaveClientDetails}
-                className="pt-5 border-t border-slate-200 space-y-3.5"
+                className="space-y-4 border-t border-line pt-5"
               >
-                <h3 className="text-sm font-semibold text-slate-900">Account &amp; Credentials</h3>
+                <div>
+                  <h3 className="text-[13px] font-semibold text-ink">Account and credentials</h3>
+                  <p className="mt-0.5 text-[12px] leading-5 text-muted">
+                    Used by the client to sign in at the portal.
+                  </p>
+                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="edit-client-name" className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="edit-client-name" className="label">
                       Client name
                     </label>
                     <input
@@ -1462,11 +1757,11 @@ export function ClientsPage() {
                       type="text"
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-900"
+                      className="input h-11 sm:h-10"
                     />
                   </div>
                   <div>
-                    <label htmlFor="edit-client-email" className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="edit-client-email" className="label">
                       Login email
                     </label>
                     <input
@@ -1474,13 +1769,13 @@ export function ClientsPage() {
                       type="email"
                       value={editEmail}
                       onChange={(e) => setEditEmail(e.target.value)}
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-900"
+                      className="input h-11 sm:h-10"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label htmlFor="edit-client-notes" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="edit-client-notes" className="label">
                     Internal notes
                   </label>
                   <input
@@ -1488,21 +1783,22 @@ export function ClientsPage() {
                     type="text"
                     value={editNotes}
                     onChange={(e) => setEditNotes(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-900"
+                    className="input h-11 sm:h-10"
                   />
+                  <p className="hint">Only admins see this.</p>
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label htmlFor="reset-client-pw" className="block text-xs font-medium text-slate-700">
-                      Reset password (leave blank to keep current)
+                  <div className="flex items-baseline justify-between gap-3">
+                    <label htmlFor="reset-client-pw" className="label">
+                      Reset password
                     </label>
                     <button
                       type="button"
                       onClick={() => setResetPasswordVal(generateStrongPassword(12))}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline cursor-pointer"
+                      className="-mt-1 inline-flex min-h-[44px] items-center gap-1.5 text-[12px] font-medium text-muted transition-colors hover:text-ink sm:min-h-7"
                     >
-                      <KeyRound className="w-3 h-3" />
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                       Generate new
                     </button>
                   </div>
@@ -1511,94 +1807,101 @@ export function ClientsPage() {
                     type="text"
                     value={resetPasswordVal}
                     onChange={(e) => setResetPasswordVal(e.target.value)}
-                    placeholder="Enter new password (min. 8 characters)"
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900"
+                    placeholder="Leave blank to keep current"
+                    className="input h-11 font-mono sm:h-10"
                   />
+                  <p className="hint">At least 8 characters. The current password is replaced on save.</p>
                 </div>
 
-                <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <button
+                <div className="flex justify-end">
+                  <Button
                     type="submit"
+                    variant="primary"
                     disabled={savingClient}
-                    className="w-full sm:w-auto px-4 min-h-[42px] sm:min-h-[36px] text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                    className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
                   >
-                    {savingClient ? 'Saving…' : 'Save Account Changes'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleClientStatus(selectedClient)}
-                    disabled={savingClient}
-                    className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 min-h-[42px] sm:min-h-[36px] text-xs font-medium rounded-md border transition-colors cursor-pointer ${
-                      selectedClient.status === 'active'
-                        ? 'text-red-700 bg-white border-red-200 hover:bg-red-50'
-                        : 'text-emerald-700 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
-                    }`}
-                  >
-                    {selectedClient.status === 'active' ? (
-                      <>
-                        <ShieldAlert className="w-3.5 h-3.5" />
-                        Suspend Login
-                      </>
-                    ) : (
-                      <>
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        Reactivate Login
-                      </>
-                    )}
-                  </button>
+                    {savingClient ? 'Saving…' : 'Save changes'}
+                  </Button>
                 </div>
               </form>
+
+              {/* Danger zone */}
+              <section aria-label="Danger zone" className="space-y-2 border-t border-line pt-5">
+                <h3 className="text-[13px] font-semibold text-ink">Danger zone</h3>
+                <p className="text-[12px] leading-5 text-muted">
+                  {selectedClient.status === 'active'
+                    ? 'Suspending portal access stops the client from signing in. Printed cards keep redirecting.'
+                    : 'Portal access is suspended. Printed cards still redirect. Reactivate to let the client sign in again.'}
+                </p>
+                <Button
+                  variant={selectedClient.status === 'active' ? 'danger' : 'secondary'}
+                  onClick={() => void handleToggleClientStatus(selectedClient)}
+                  disabled={savingClient}
+                  className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
+                >
+                  {selectedClient.status === 'active' ? (
+                    <>
+                      <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                      Suspend portal access
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      Reactivate portal access
+                    </>
+                  )}
+                </Button>
+              </section>
             </div>
           </aside>
         </div>
       )}
 
-      {/* REVIEW QR REQUEST MODAL (ADMIN DISCRETION QUANTITY) */}
+      {/* Review request modal */}
       {reviewingRequest && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Review client QR request"
         >
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-black/40"
             onClick={() => !reviewSubmitting && setReviewingRequest(null)}
             aria-hidden="true"
           />
+
           <form
             onSubmit={handleSubmitReview}
-            className="relative z-10 w-full sm:max-w-md max-h-[90dvh] overflow-y-auto bg-white border-t sm:border border-slate-200 rounded-t-2xl sm:rounded-lg p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 space-y-4 shadow-xl"
+            className="relative z-10 max-h-[90dvh] w-full space-y-4 overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:max-w-md sm:rounded-card sm:p-6 sm:pb-6"
             noValidate
           >
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  {reviewAction === 'approve'
-                    ? `Approve QR Request — ${reviewingRequest.client_name}`
-                    : `Decline Request — ${reviewingRequest.client_name}`}
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold tracking-[-0.01em] text-ink">
+                  {reviewAction === 'approve' ? 'Approve request' : 'Decline request'}
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Client requested{' '}
-                  <span className="font-mono font-semibold text-slate-800">
+                <p className="mt-1 text-[13px] leading-5 text-muted">
+                  {reviewingRequest.client_name} requested{' '}
+                  <span className="font-mono font-medium tabular-nums text-ink">
                     {reviewingRequest.requested_count}
                   </span>{' '}
-                  QR {reviewingRequest.requested_count === 1 ? 'code' : 'codes'}.
+                  {reviewingRequest.requested_count === 1 ? 'card' : 'cards'}.
                 </p>
               </div>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="icon"
                 onClick={() => setReviewingRequest(null)}
                 aria-label="Close review modal"
-                className="min-h-[40px] min-w-[40px] -mr-2 -mt-1 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
+                className="-mr-2 -mt-1 h-11 w-11 min-h-[44px] shrink-0 sm:h-9 sm:min-h-9 sm:w-9"
               >
-                <X className="w-4 h-4" />
-              </button>
+                <X className="h-4 w-4" aria-hidden="true" />
+              </Button>
             </div>
 
             {reviewingRequest.client_note && (
-              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">
+              <p className="rounded-control border border-line bg-raised px-3 py-2 text-[12px] leading-5 text-muted">
                 &ldquo;{reviewingRequest.client_note}&rdquo;
               </p>
             )}
@@ -1606,8 +1909,8 @@ export function ClientsPage() {
             {reviewAction === 'approve' && (
               <>
                 <div>
-                  <label htmlFor="review-approved-count" className="block text-xs font-medium text-slate-700 mb-1">
-                    Quantity to grant (your discretion)
+                  <label htmlFor="review-approved-count" className="label">
+                    Cards to grant
                   </label>
                   <input
                     id="review-approved-count"
@@ -1617,49 +1920,48 @@ export function ClientsPage() {
                     required
                     value={approvedCountInput}
                     onChange={(e) => setApprovedCountInput(e.target.value)}
-                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                    className="input h-11 font-mono tabular-nums sm:h-10"
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    You can reimburse the exact requested amount, fewer, or more cards.
-                  </p>
+                  <p className="hint">Grant the requested count, or adjust it.</p>
                 </div>
 
                 <div>
-                  <span className="block text-xs font-medium text-slate-700 mb-1.5">
-                    Fulfillment source
-                  </span>
-                  <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-md">
+                  <p className="mb-1.5 text-[13px] font-medium text-ink">Fulfillment source</p>
+                  <div className="grid grid-cols-2 gap-1 rounded-control border border-line bg-raised p-1">
                     <button
                       type="button"
+                      aria-pressed={fulfillMode === 'generate'}
                       onClick={() => setFulfillMode('generate')}
-                      className={`px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+                      className={cn(
+                        'inline-flex min-h-[44px] items-center justify-center rounded-[4px] border px-2 text-[12px] font-medium transition-colors sm:min-h-9',
                         fulfillMode === 'generate'
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
+                          ? 'border-line bg-surface text-ink'
+                          : 'border-transparent text-muted hover:text-ink'
+                      )}
                     >
-                      Generate fresh QRs
+                      Generate new
                     </button>
                     <button
                       type="button"
+                      aria-pressed={fulfillMode === 'existing'}
                       onClick={() => setFulfillMode('existing')}
-                      className={`px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+                      className={cn(
+                        'inline-flex min-h-[44px] items-center justify-center rounded-[4px] border px-2 text-[12px] font-medium transition-colors sm:min-h-9',
                         fulfillMode === 'existing'
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
+                          ? 'border-line bg-surface text-ink'
+                          : 'border-transparent text-muted hover:text-ink'
+                      )}
                     >
-                      Blank stock ({unownedBlankQrs.length})
+                      From inventory ({unownedBlankQrs.length})
                     </button>
                   </div>
                 </div>
-
               </>
             )}
 
             <div>
-              <label htmlFor="review-admin-note" className="block text-xs font-medium text-slate-700 mb-1">
-                Note to client (optional)
+              <label htmlFor="review-admin-note" className="label">
+                Note to client
               </label>
               <input
                 id="review-admin-note"
@@ -1669,50 +1971,46 @@ export function ClientsPage() {
                 placeholder={
                   reviewAction === 'approve'
                     ? 'e.g. Approved 6 cards for your new branch.'
-                    : 'e.g. Please settle current batch invoice first.'
+                    : 'e.g. Please settle the current batch invoice first.'
                 }
                 maxLength={240}
-                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900"
+                className="input h-11 sm:h-10"
               />
+              <p className="hint">Optional.</p>
             </div>
 
             {reviewError && (
-              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2" role="alert">
+              <p
+                className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[12px] leading-5 text-negative-ink"
+                role="alert"
+              >
                 {reviewError}
               </p>
             )}
 
-            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5">
-              <button
-                type="button"
+            <div className="flex flex-col-reverse items-stretch gap-2.5 pt-2 sm:flex-row sm:items-center sm:justify-end">
+              <Button
+                variant="secondary"
                 onClick={() => setReviewingRequest(null)}
                 disabled={reviewSubmitting}
-                className="w-full sm:w-auto px-3.5 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+                className="min-h-[44px] w-full sm:w-auto sm:min-h-9"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
+                variant={reviewAction === 'approve' ? 'primary' : 'danger'}
                 disabled={reviewSubmitting}
-                className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-white rounded-md disabled:opacity-50 cursor-pointer whitespace-nowrap ${
-                  reviewAction === 'approve'
-                    ? 'bg-blue-600 hover:bg-blue-700'
-                    : 'bg-red-600 hover:bg-red-700'
-                }`}
+                className="min-h-[44px] w-full sm:w-auto sm:min-h-9"
               >
-                {reviewAction === 'approve' ? (
-                  <>
-                    <Layers className="w-3.5 h-3.5" />
-                    {reviewSubmitting
-                      ? 'Granting…'
-                      : `Approve & Grant ${approvedCountInput || '0'} QRs`}
-                  </>
-                ) : reviewSubmitting ? (
-                  'Declining…'
-                ) : (
-                  'Decline Request'
-                )}
-              </button>
+                {reviewAction === 'approve'
+                  ? reviewSubmitting
+                    ? 'Granting…'
+                    : `Approve and grant ${approvedCountInput || '0'} cards`
+                  : reviewSubmitting
+                    ? 'Declining…'
+                    : 'Decline request'}
+              </Button>
             </div>
           </form>
         </div>

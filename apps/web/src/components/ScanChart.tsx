@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { DailySeriesPoint } from '@tapify/core';
 import { formatShortDay } from '../lib/format';
 
@@ -8,30 +8,45 @@ interface ScanChartProps {
   subtitle?: string;
 }
 
-function niceMax(value: number): number {
-  if (value <= 4) return 4;
-  const magnitude = 10 ** Math.floor(Math.log10(value));
-  const normalized = value / magnitude;
-  const step = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
-  return step * magnitude;
+/**
+ * Counts get integer tick steps: 0/20/40/60, never 0/12.5/25/37.5.
+ */
+function buildScale(maxScans: number): { axisMax: number; ticks: number[] } {
+  if (maxScans <= 0) {
+    return { axisMax: 2, ticks: [2, 1, 0] };
+  }
+
+  const roughStep = maxScans / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+  const normalized = roughStep / magnitude;
+  const step = Math.max(
+    1,
+    Math.round((normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude)
+  );
+  const axisMax = Math.ceil(maxScans / step) * step;
+  const ticks: number[] = [];
+  for (let value = axisMax; value >= 0; value -= step) {
+    ticks.push(value);
+  }
+  return { axisMax, ticks };
 }
 
 export function ScanChart({ data, title, subtitle }: ScanChartProps) {
+  const chartTitleId = useId();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const totalInRange = data.reduce((sum, point) => sum + point.scans, 0);
   const maxScans = Math.max(0, ...data.map((point) => point.scans));
-  const axisMax = niceMax(maxScans);
-  const ticks = useMemo(() => [axisMax, axisMax * 0.75, axisMax * 0.5, axisMax * 0.25, 0], [axisMax]);
+  const { axisMax, ticks } = useMemo(() => buildScale(maxScans), [maxScans]);
   const activePoint = hoveredIdx !== null ? data[hoveredIdx] : null;
   const first = data[0];
   const middle = data[Math.floor(data.length / 2)];
   const last = data[data.length - 1];
 
   return (
-    <section className="panel" aria-labelledby="scan-chart-title">
+    <section className="panel" aria-labelledby={chartTitleId}>
       <div className="panel-header items-baseline">
         <div className="min-w-0">
-          <h2 id="scan-chart-title" className="panel-title">
+          <h2 id={chartTitleId} className="panel-title">
             {title}
           </h2>
           {subtitle && <p className="panel-desc">{subtitle}</p>}
@@ -69,7 +84,7 @@ export function ScanChart({ data, title, subtitle }: ScanChartProps) {
                   className="absolute right-0 -translate-y-1/2"
                   style={{ top: `${(index / (ticks.length - 1)) * 100}%` }}
                 >
-                  {Number.isInteger(tick) ? tick : tick.toFixed(1)}
+                  {tick}
                 </span>
               ))}
             </div>
@@ -104,7 +119,7 @@ export function ScanChart({ data, title, subtitle }: ScanChartProps) {
                         onBlur={() => setHoveredIdx(null)}
                         onClick={() => setHoveredIdx((current) => (current === index ? null : index))}
                         aria-label={`${formatShortDay(point.day)}: ${point.scans} scans`}
-                        className="group relative flex h-full flex-1 items-end justify-center focus-visible:outline-none"
+                        className="group relative flex h-full flex-1 items-end justify-center"
                       >
                         <span
                           className={`w-full max-w-[30px] rounded-t-[2px] transition-colors duration-150 ${
