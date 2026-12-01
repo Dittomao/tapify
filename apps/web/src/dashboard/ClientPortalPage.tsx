@@ -32,6 +32,7 @@ import { StatusText } from '../components/StatusText';
 import { ScanChart } from '../components/ScanChart';
 import { QrInspectorDrawer } from '../components/QrInspectorDrawer';
 import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
+import { RollingCounter } from '../components/RollingCounter';
 
 interface ClientPortalPageProps {
   clientName: string | null;
@@ -1002,21 +1003,17 @@ export function ClientPortalPage({
                       className="panel-body space-y-4"
                       noValidate
                     >
-                      <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                      <div className="grid gap-4 sm:grid-cols-[14rem_minmax(0,1fr)]">
                         <div>
-                          <label htmlFor="portal-req-count" className="label">
-                            Cards requested
-                          </label>
-                          <input
-                            id="portal-req-count"
-                            type="number"
+                          <p className="label">Cards requested</p>
+                          <RollingCounter
+                            value={Number.isInteger(Number(reqCount)) ? Number(reqCount) : 10}
+                            onChange={(next) => setReqCount(String(next))}
+                            start={10}
                             min={1}
                             max={500}
-                            step={1}
-                            required
-                            value={reqCount}
-                            onChange={(e) => setReqCount(e.target.value)}
-                            className="input min-h-[44px] tabular-nums sm:min-h-10"
+                            label="Cards requested"
+                            corner={10}
                           />
                           <p className="hint">Between 1 and 500.</p>
                         </div>

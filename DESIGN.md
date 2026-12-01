@@ -78,6 +78,8 @@ Use these instead of inventing new ones:
 - `components/StatusText.tsx` — the one status pill for a QR.
 - `components/RedirectRoute.tsx` — the signature Card → /q/CODE → destination strip.
 - `components/ScanChart.tsx` — the one chart. Do not add a second chart library.
+- `components/Generate.tsx` — the Bencho QR-reveal preview (MIT); pass the real QR data URL.
+- `components/RollingCounter.tsx` — the quantity control (bulk runs, client batches, portal requests).
 - CSS classes: `.sheet`, `.panel`, `.panel-header`, `.panel-title`, `.panel-desc`, `.panel-body`,
   `.kpi-strip`, `.kpi-cell`, `.kpi-label`, `.kpi-value`, `.kpi-note`, `.btn*`, `.input`, `.select`,
   `.label`, `.hint`, `.badge*`, `.data-table`, `.table-wrap`, `.num`, `.mono-id`, `.empty-state`,

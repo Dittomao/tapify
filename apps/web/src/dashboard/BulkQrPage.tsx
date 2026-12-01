@@ -30,6 +30,7 @@ import {
   renderCardTemplateDataUrl,
 } from '../lib/cardRenderer';
 import { CardTemplatePicker } from '../components/CardTemplatePicker';
+import { RollingCounter } from '../components/RollingCounter';
 import {
   ClientDropDock,
   serializeQrDrag,
@@ -420,18 +421,15 @@ export function BulkQrPage() {
               </div>
 
               <div className="sm:col-span-4">
-                <label htmlFor="bulk-count" className="label">
-                  Quantity (1–100)
-                </label>
-                <input
-                  id="bulk-count"
-                  type="number"
-                  inputMode="numeric"
+                <p className="label">Quantity (1–100)</p>
+                <RollingCounter
+                  value={countIsValid ? parsedCount : 10}
+                  onChange={(next) => setCount(String(next))}
+                  start={10}
                   min={1}
                   max={100}
-                  value={count}
-                  onChange={(e) => setCount(e.target.value)}
-                  className="input min-h-11 tabular-nums sm:min-h-10"
+                  label="Quantity"
+                  corner={10}
                 />
                 <p className="hint">Each card gets one unique 6-character code.</p>
               </div>

@@ -26,6 +26,7 @@ import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { PageHeader } from '../components/ui/PageHeader';
+import { RollingCounter } from '../components/RollingCounter';
 
 function generateStrongPassword(length = 12): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$';
@@ -1321,17 +1322,15 @@ export function ClientsPage() {
 
                   {initialMode === 'generate' && (
                     <div>
-                      <label htmlFor="init-qr-count" className="label">
-                        Cards to generate
-                      </label>
-                      <input
-                        id="init-qr-count"
-                        type="number"
+                      <p className="label">Cards to generate</p>
+                      <RollingCounter
+                        value={Number.isInteger(Number(initialCount)) ? Number(initialCount) : 10}
+                        onChange={(next) => setInitialCount(String(next))}
+                        start={10}
                         min={1}
                         max={100}
-                        value={initialCount}
-                        onChange={(e) => setInitialCount(e.target.value)}
-                        className="input h-11 font-mono tabular-nums sm:h-10"
+                        label="Cards to generate"
+                        corner={10}
                       />
                       <p className="hint">Between 1 and 100.</p>
                     </div>
@@ -1909,18 +1908,19 @@ export function ClientsPage() {
             {reviewAction === 'approve' && (
               <>
                 <div>
-                  <label htmlFor="review-approved-count" className="label">
-                    Cards to grant
-                  </label>
-                  <input
-                    id="review-approved-count"
-                    type="number"
+                  <p className="label">Cards to grant</p>
+                  <RollingCounter
+                    value={
+                      Number.isInteger(Number(approvedCountInput))
+                        ? Number(approvedCountInput)
+                        : 1
+                    }
+                    onChange={(next) => setApprovedCountInput(String(next))}
+                    start={1}
                     min={1}
                     max={500}
-                    required
-                    value={approvedCountInput}
-                    onChange={(e) => setApprovedCountInput(e.target.value)}
-                    className="input h-11 font-mono tabular-nums sm:h-10"
+                    label="Cards to grant"
+                    corner={10}
                   />
                   <p className="hint">Grant the requested count, or adjust it.</p>
                 </div>
