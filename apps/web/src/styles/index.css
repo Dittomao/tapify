@@ -9,6 +9,14 @@
 }
 
 @font-face {
+  font-family: "Satoshi";
+  src: url("/fonts/satoshi/Satoshi-VariableItalic.woff2") format("woff2");
+  font-weight: 300 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
   font-family: "Tanker";
   src: url("/fonts/tanker/Tanker-Regular.woff2") format("woff2");
   font-weight: 400;
