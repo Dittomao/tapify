@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { DailySeriesPoint } from '@tapify/core';
 import { formatShortDay } from '../lib/format';
 
@@ -8,95 +8,167 @@ interface ScanChartProps {
   subtitle?: string;
 }
 
+/**
+ * Counts get integer tick steps: 0/20/40/60, never 0/12.5/25/37.5.
+ */
+function buildScale(maxScans: number): { axisMax: number; ticks: number[] } {
+  if (maxScans <= 0) {
+    return { axisMax: 2, ticks: [2, 1, 0] };
+  }
+
+  const roughStep = maxScans / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+  const normalized = roughStep / magnitude;
+  const step = Math.max(
+    1,
+    Math.round((normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude)
+  );
+  const axisMax = Math.ceil(maxScans / step) * step;
+  const ticks: number[] = [];
+  for (let value = axisMax; value >= 0; value -= step) {
+    ticks.push(value);
+  }
+  return { axisMax, ticks };
+}
+
 export function ScanChart({ data, title, subtitle }: ScanChartProps) {
+  const chartTitleId = useId();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const maxScans = Math.max(1, ...data.map((d) => d.scans));
-  const totalInRange = data.reduce((sum, d) => sum + d.scans, 0);
+  const totalInRange = data.reduce((sum, point) => sum + point.scans, 0);
+  const maxScans = Math.max(0, ...data.map((point) => point.scans));
+  const { axisMax, ticks } = useMemo(() => buildScale(maxScans), [maxScans]);
   const activePoint = hoveredIdx !== null ? data[hoveredIdx] : null;
+  const first = data[0];
+  const middle = data[Math.floor(data.length / 2)];
+  const last = data[data.length - 1];
 
   return (
-    <section
-      aria-label={title}
-      className="bg-white border border-slate-200 rounded-lg p-4 sm:p-5"
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-2 sm:gap-3 mb-4 sm:mb-5">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
-          {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+    <section className="panel" aria-labelledby={chartTitleId}>
+      <div className="panel-header items-baseline">
+        <div className="min-w-0">
+          <h2 id={chartTitleId} className="panel-title">
+            {title}
+          </h2>
+          {subtitle && <p className="panel-desc">{subtitle}</p>}
         </div>
-        <div className="text-xs text-slate-600 font-mono tabular-nums min-h-[1.25rem]">
+        <p className="ml-auto text-[12px] text-muted" aria-live="polite">
           {activePoint ? (
-            <span>
+            <>
               {formatShortDay(activePoint.day)} ·{' '}
-              <strong className="text-slate-900 font-semibold">{activePoint.scans}</strong>{' '}
+              <span className="font-medium text-ink tabular-nums">{activePoint.scans}</span>{' '}
               {activePoint.scans === 1 ? 'scan' : 'scans'}
-            </span>
+            </>
           ) : (
-            <span>
-              {totalInRange.toLocaleString()} scans across {data.length} days
-            </span>
+            <>
+              <span className="font-medium text-ink tabular-nums">{totalInRange.toLocaleString()}</span>{' '}
+              scans across {data.length} days
+            </>
           )}
-        </div>
+        </p>
       </div>
 
-      {data.length === 0 ? (
-        <div className="h-36 flex items-center justify-center text-sm text-slate-500 border border-dashed border-slate-200 rounded-md">
-          No scan activity recorded yet.
-        </div>
-      ) : (
-        <div className="w-full">
-          <div className="relative h-32 sm:h-36 flex items-end gap-1 sm:gap-2 pt-4 pb-1 border-b border-slate-200">
-            {/* Subtle horizontal reference lines */}
+      <div className="panel-body pt-4">
+        {data.length === 0 ? (
+          <div className="empty-state min-h-[10rem]">
+            <p className="text-sm text-muted">No scan activity recorded yet.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3">
             <div
+              className="relative h-[11.5rem] text-right text-[11px] leading-none text-faint tabular-nums"
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-4 border-t border-slate-100"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-slate-100"
-            />
-
-            {data.map((point, idx) => {
-              const pct = point.scans > 0 ? Math.max(6, Math.round((point.scans / maxScans) * 100)) : 2;
-              const isHovered = hoveredIdx === idx;
-              return (
-                <button
-                  key={point.day}
-                  type="button"
-                  onClick={() => setHoveredIdx((prev) => (prev === idx ? null : idx))}
-                  onMouseEnter={() => setHoveredIdx(idx)}
-                  onMouseLeave={() => setHoveredIdx(null)}
-                  onFocus={() => setHoveredIdx(idx)}
-                  onBlur={() => setHoveredIdx(null)}
-                  aria-label={`${formatShortDay(point.day)}: ${point.scans} scans`}
-                  className="group relative flex-1 h-full flex items-end justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-sm cursor-pointer"
+            >
+              {ticks.map((tick, index) => (
+                <span
+                  key={`${tick}-${index}`}
+                  className="absolute right-0 -translate-y-1/2"
+                  style={{ top: `${(index / (ticks.length - 1)) * 100}%` }}
                 >
-                  <span
-                    style={{ height: `${pct}%` }}
-                    className={`w-full max-w-[32px] rounded-t-sm transition-colors duration-150 ${
-                      point.scans === 0
-                        ? 'bg-slate-200'
-                        : isHovered
-                          ? 'bg-blue-700'
-                          : 'bg-blue-600/85 group-hover:bg-blue-700'
-                    }`}
-                  />
-                </button>
-              );
-            })}
-          </div>
+                  {tick}
+                </span>
+              ))}
+            </div>
 
-          <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 mt-2">
-            <span>{data[0] ? formatShortDay(data[0].day) : ''}</span>
-            <span>
-              {data[Math.floor(data.length / 2)]
-                ? formatShortDay(data[Math.floor(data.length / 2)]!.day)
-                : ''}
-            </span>
-            <span>{data[data.length - 1] ? formatShortDay(data[data.length - 1]!.day) : ''}</span>
+            <div>
+              <div className="relative h-[11.5rem]">
+                {ticks.map((tick, index) => (
+                  <div
+                    key={`grid-${tick}-${index}`}
+                    aria-hidden="true"
+                    className={
+                      index === ticks.length - 1
+                        ? 'absolute inset-x-0 bottom-0 border-t border-line-strong'
+                        : 'absolute inset-x-0 border-t border-chart-grid'
+                    }
+                    style={{ top: `${(index / (ticks.length - 1)) * 100}%` }}
+                  />
+                ))}
+
+                <div className="absolute inset-0 flex items-end gap-[3px] sm:gap-1.5">
+                  {data.map((point, index) => {
+                    const height =
+                      point.scans > 0 ? Math.max(2, (point.scans / axisMax) * 100) : 0;
+                    const isActive = hoveredIdx === index;
+                    return (
+                      <button
+                        key={point.day}
+                        type="button"
+                        onMouseEnter={() => setHoveredIdx(index)}
+                        onMouseLeave={() => setHoveredIdx(null)}
+                        onFocus={() => setHoveredIdx(index)}
+                        onBlur={() => setHoveredIdx(null)}
+                        onClick={() => setHoveredIdx((current) => (current === index ? null : index))}
+                        aria-label={`${formatShortDay(point.day)}: ${point.scans} scans`}
+                        className="group relative flex h-full flex-1 items-end justify-center"
+                      >
+                        <span
+                          className={`w-full max-w-[30px] rounded-t-[2px] transition-colors duration-150 ${
+                            point.scans === 0
+                              ? 'bg-line'
+                              : isActive
+                                ? 'bg-accent'
+                                : 'bg-accent/75 group-hover:bg-accent'
+                          }`}
+                          style={{ height: `${height}%` }}
+                        />
+                        {isActive && (
+                          <span className="pointer-events-none absolute bottom-full mb-1 whitespace-nowrap rounded-[4px] bg-ink px-1.5 py-0.5 text-[10px] font-medium text-canvas">
+                            {point.scans}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="mt-2 flex justify-between text-[11px] text-faint tabular-nums">
+                <span>{first ? formatShortDay(first.day) : ''}</span>
+                <span className="hidden sm:inline">{middle ? formatShortDay(middle.day) : ''}</span>
+                <span>{last ? formatShortDay(last.day) : ''}</span>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
+
+      <table className="sr-only">
+        <caption>{title}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Day</th>
+            <th scope="col">Scans</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((point) => (
+            <tr key={point.day}>
+              <th scope="row">{formatShortDay(point.day)}</th>
+              <td>{point.scans}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

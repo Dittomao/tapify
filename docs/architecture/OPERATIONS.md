@@ -30,10 +30,10 @@ Never commit real values. `.dev.vars.example` contains placeholders only.
 
 ```bash
 # local
-wrangler d1 migrations apply tapify-db --local
+wrangler d1 migrations apply router-db --local
 
 # production, after review
-wrangler d1 migrations apply tapify-db --remote
+wrangler d1 migrations apply router-db --remote
 ```
 
 Rules:
@@ -49,6 +49,7 @@ Rules:
 - Keep at least one off-platform copy.
 - A daily export is enough for this scale.
 - Test restoring an export before relying on it.
+- The JSON backup endpoint contains profile summaries and links but not avatar image bytes. Use a full D1 export when profile pictures must be preserved.
 
 ## Deploy
 

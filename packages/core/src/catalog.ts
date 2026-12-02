@@ -111,7 +111,11 @@ export function collectCatalogFacets(links: readonly QrLink[]): QrCatalogFacets 
     if (client) clients.set(client, (clients.get(client) ?? 0) + 1);
 
     const host = extractDestinationHost(link.destination_url);
-    if (host) domains.set(host, (domains.get(host) ?? 0) + 1);
+    if (link.destination_type === 'profile') {
+      domains.set('__profile__', (domains.get('__profile__') ?? 0) + 1);
+    } else if (host) {
+      domains.set(host, (domains.get(host) ?? 0) + 1);
+    }
 
     const batchKey = extractBatchKey(link);
     if (batchKey) {
@@ -236,8 +240,10 @@ export function filterAndSortQrs(links: readonly QrLink[], query: QrCatalogQuery
 
     if (domain) {
       const linkHost = extractDestinationHost(link.destination_url);
-      if (domain === '__none__') {
-        if (linkHost !== null) return false;
+      if (domain === '__profile__') {
+        if (link.destination_type !== 'profile') return false;
+      } else if (domain === '__none__') {
+        if (linkHost !== null || link.destination_type === 'profile') return false;
       } else if (linkHost !== domain) {
         return false;
       }
@@ -262,6 +268,7 @@ export function filterAndSortQrs(links: readonly QrLink[], query: QrCatalogQuery
         link.label ?? '',
         link.owner_client_name ?? '',
         link.destination_url ?? '',
+        link.destination_type === 'profile' ? `profile page /p/${link.code}` : '',
         extractDestinationHost(link.destination_url) ?? '',
         extractClientGroup(link) ?? '',
         link.status,
@@ -295,8 +302,12 @@ export function filterAndSortQrs(links: readonly QrLink[], query: QrCatalogQuery
         return aLabel.localeCompare(bLabel) || a.id - b.id;
       }
       case 'destination_asc': {
-        const aDest = (a.destination_url ?? '\uffff').toLowerCase();
-        const bDest = (b.destination_url ?? '\uffff').toLowerCase();
+        const destinationOf = (link: QrLink) =>
+          link.destination_type === 'profile'
+            ? `/p/${link.code}`
+            : (link.destination_url ?? '\uffff');
+        const aDest = destinationOf(a).toLowerCase();
+        const bDest = destinationOf(b).toLowerCase();
         return aDest.localeCompare(bDest) || a.id - b.id;
       }
       case 'code_asc':

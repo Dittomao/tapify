@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowDownToLine, Check, UserPlus, Users } from 'lucide-react';
 import type { ClientAccountSummary } from '@tapify/core';
 import { Link } from '../lib/router';
+import { buttonClass } from './ui/Button';
 
 export const QR_DRAG_MIME = 'application/x-tapify-qr-batch';
 
@@ -53,8 +54,8 @@ export function ClientDropDock({
   assigningClientId,
   recentlyAssignedClientId,
   onAssignToClient,
-  title = 'Assign to Client Credential',
-  subtitle = 'Drag a batch or QR card and drop it directly onto a client below.',
+  title = 'Assign to client',
+  subtitle = 'Drag a batch or card and drop it on a client below.',
 }: ClientDropDockProps) {
   const [overClientId, setOverClientId] = useState<number | null>(null);
 
@@ -85,19 +86,16 @@ export function ClientDropDock({
   };
 
   return (
-    <section
-      aria-label="Client credential drop targets"
-      className="bg-white border border-slate-200 rounded-lg p-4 space-y-3"
-    >
+    <section aria-label="Client credential drop targets" className="panel p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
-            <Users className="w-4 h-4 text-slate-500 shrink-0" />
+          <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+            <Users className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
             <span>{title}</span>
           </h3>
           <p
-            className={`text-xs mt-0.5 leading-relaxed min-h-[2.25rem] ${
-              activeDrag ? 'text-blue-700 font-medium' : 'text-slate-500'
+            className={`mt-1 min-h-[2.25rem] text-[12px] leading-5 ${
+              activeDrag ? 'font-medium text-accent' : 'text-muted'
             }`}
           >
             {activeDrag
@@ -109,28 +107,25 @@ export function ClientDropDock({
         </div>
         <Link
           to="/admin/clients"
-          className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap shrink-0"
+          className="shrink-0 text-[12px] font-medium text-accent hover:underline"
         >
           Manage
         </Link>
       </div>
 
       {activeClients.length === 0 ? (
-        <div className="border border-dashed border-slate-300 rounded-md p-4 text-center space-y-2.5 bg-slate-50/50">
-          <p className="text-xs text-slate-600">
-            No active client credentials yet. Create a client login to drag-and-drop QR batches
-            directly to their portal.
+        <div className="mt-3 space-y-2.5 rounded-card border border-dashed border-line-strong bg-raised p-4 text-center">
+          <p className="text-[12px] leading-5 text-muted">
+            No active client credentials yet. Create a client login to assign QR batches to their
+            portal.
           </p>
-          <Link
-            to="/admin/clients"
-            className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[36px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors whitespace-nowrap"
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            Create Client Credential
+          <Link to="/admin/clients" className={buttonClass({ variant: 'primary', size: 'sm' })}>
+            <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+            Create client
           </Link>
         </div>
       ) : (
-        <ul className="space-y-2" role="list">
+        <ul className="mt-3 space-y-2" role="list">
           {activeClients.map((client) => {
             const isOver = overClientId === client.id;
             const isBusy = assigningClientId === client.id;
@@ -145,37 +140,37 @@ export function ClientDropDock({
                 onDragEnter={(e) => handleDragOver(e, client.id)}
                 onDragLeave={(e) => handleDragLeave(e, client.id)}
                 onDrop={(e) => handleDrop(e, client)}
-                className={`rounded-md border p-3 transition-all ${
+                className={`rounded-control border p-3 transition-colors ${
                   isOver
-                    ? 'border-blue-600 border-dashed bg-blue-50/80 ring-2 ring-blue-600/20'
+                    ? 'border-dashed border-accent bg-accent-soft'
                     : activeDrag
-                      ? 'border-dashed border-slate-300 bg-slate-50/60 hover:border-blue-400'
+                      ? 'border-dashed border-line-strong bg-raised hover:border-accent'
                       : isJustAssigned
-                        ? 'border-emerald-300 bg-emerald-50/50'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
+                        ? 'border-positive/40 bg-positive-soft'
+                        : 'border-line bg-surface hover:border-line-strong'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2.5">
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-900 truncate">{client.name}</p>
-                    <p className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                    <p className="truncate text-[13px] font-medium text-ink">{client.name}</p>
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-muted">
                       {client.email}
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[11px] font-mono tabular-nums text-slate-600 whitespace-nowrap">
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="whitespace-nowrap font-mono text-[11px] text-muted tabular-nums">
                       {client.qr_count} {client.qr_count === 1 ? 'QR' : 'QRs'}
                     </span>
 
                     {isOver ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 whitespace-nowrap">
-                        <ArrowDownToLine className="w-3.5 h-3.5" />
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-accent">
+                        <ArrowDownToLine className="h-3.5 w-3.5" aria-hidden="true" />
                         Drop here
                       </span>
                     ) : isJustAssigned ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 whitespace-nowrap">
-                        <Check className="w-3.5 h-3.5" />
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-positive">
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
                         Assigned
                       </span>
                     ) : hasQuickAssign && quickAssignPayload ? (
@@ -183,7 +178,7 @@ export function ClientDropDock({
                         type="button"
                         disabled={isBusy}
                         onClick={() => void onAssignToClient(client, quickAssignPayload)}
-                        className="px-2.5 min-h-[32px] text-[11px] font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                        className={buttonClass({ variant: 'secondary', size: 'sm', className: 'min-h-11 sm:min-h-8' })}
                         aria-label={`Assign ${quickAssignPayload.label} to ${client.name}`}
                       >
                         {isBusy ? 'Assigning…' : 'Assign'}
@@ -193,7 +188,7 @@ export function ClientDropDock({
                 </div>
 
                 {isOver && activeDrag && (
-                  <p className="mt-2 pt-2 border-t border-blue-200/80 text-[11px] font-medium text-blue-800">
+                  <p className="mt-2 border-t border-line pt-2 text-[11px] font-medium text-accent-ink">
                     Release to assign {activeDrag.qrIds.length}{' '}
                     {activeDrag.qrIds.length === 1 ? 'QR code' : 'QR codes'} to {client.name}
                   </p>

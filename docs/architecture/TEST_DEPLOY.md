@@ -40,7 +40,7 @@ npx wrangler whoami
 Run:
 
 ```bash
-npx wrangler d1 create tapify-db
+npx wrangler d1 create router-db
 ```
 
 Copy the `database_id` printed in the terminal, open `wrangler.toml`, and replace `REPLACE_WITH_YOUR_CLOUDFLARE_D1_DATABASE_ID` with your real ID.
@@ -48,7 +48,7 @@ Copy the `database_id` printed in the terminal, open `wrangler.toml`, and replac
 Then create the database tables:
 
 ```bash
-npx wrangler d1 migrations apply tapify-db --remote
+npx wrangler d1 migrations apply router-db --remote
 ```
 
 ---

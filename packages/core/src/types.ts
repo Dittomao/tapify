@@ -1,8 +1,77 @@
 export type QrStatus = 'unassigned' | 'active' | 'disabled';
 export type RedirectMode = 'direct' | 'landing';
+export type DestinationType = 'redirect' | 'profile';
 export type UserRole = 'admin' | 'client';
 export type ClientStatus = 'active' | 'disabled';
 export type QrRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export type ProfileLinkKind =
+  | 'instagram'
+  | 'youtube'
+  | 'tiktok'
+  | 'x'
+  | 'facebook'
+  | 'google_review'
+  | 'whatsapp'
+  | 'email'
+  | 'website'
+  | 'phone'
+  | 'custom';
+
+export interface ProfileLink {
+  id: number;
+  profile_id: number;
+  kind: ProfileLinkKind;
+  label: string | null;
+  url: string;
+  position: number;
+  visible: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProfileSummary {
+  id: number;
+  qr_id: number;
+  display_name: string;
+  headline: string | null;
+  bio: string | null;
+  has_avatar: boolean;
+  avatar_updated_at: string | null;
+  links: ProfileLink[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProfileLinkInput {
+  kind: ProfileLinkKind;
+  label?: string | null;
+  url: string;
+}
+
+export interface ProfileInput {
+  displayName: string;
+  headline?: string | null;
+  bio?: string | null;
+  avatarDataUrl?: string | null;
+  links: ProfileLinkInput[];
+}
+
+export interface NormalizedProfileLink {
+  kind: ProfileLinkKind;
+  label: string;
+  url: string;
+  position: number;
+  visible: boolean;
+}
+
+export interface NormalizedProfile {
+  displayName: string;
+  headline: string | null;
+  bio: string | null;
+  avatar: { mime: string; data: string } | null;
+  links: NormalizedProfileLink[];
+}
 
 export interface QrLink {
   id: number;
@@ -10,6 +79,7 @@ export interface QrLink {
   serial: string | null;
   label: string | null;
   destination_url: string | null;
+  destination_type: DestinationType;
   status: QrStatus;
   redirect_mode: RedirectMode;
   scan_count: number;
@@ -81,6 +151,8 @@ export interface QrChange {
   new_url: string | null;
   changed_by: string | null;
   changed_at: string;
+  change_kind?: 'destination' | 'profile';
+  detail?: string | null;
 }
 
 export interface DailySeriesPoint {
@@ -100,6 +172,7 @@ export interface QrDetailResponse {
   qr: QrLink;
   analytics: QrAnalyticsSummary;
   changes: QrChange[];
+  profile?: ProfileSummary | null;
 }
 
 export interface OverviewResponse {
@@ -122,6 +195,12 @@ export interface OverviewResponse {
 export type RedirectDecision =
   | {
       kind: 'redirect';
+      status: 302;
+      location: string;
+      headers: Record<string, string>;
+    }
+  | {
+      kind: 'profile';
       status: 302;
       location: string;
       headers: Record<string, string>;

@@ -169,7 +169,7 @@ test('Cloudflare Worker fetch handler returns 302 no-store and defers scan write
   );
   assert.equal(backupRes.status, 200);
   const backup = (await backupRes.json()) as { schemaVersion: string };
-  assert.equal(backup.schemaVersion, '0001_init');
+  assert.equal(backup.schemaVersion, '0004_profile_pages');
 });
 
 test('Cloudflare Worker auto-detects qr-test.*.workers.dev origin when PUBLIC_BASE_URL is omitted', async () => {
@@ -441,3 +441,134 @@ test('Cloudflare Worker supports client login, strict portal isolation, and admi
 
 
 
+
+test('Cloudflare Worker activates and serves a hosted profile end to end', async () => {
+  const store = new TapifyStore({ seed: true });
+  const auth = new AdminAuthManager({});
+  const worker = createWorkerHandler(() => store, auth);
+  const waitUntilPromises: Promise<unknown>[] = [];
+  const ctx = {
+    waitUntil(p: Promise<unknown>) {
+      waitUntilPromises.push(p);
+    },
+  };
+  const env = {
+    DB: {} as D1DatabaseLike,
+    PUBLIC_BASE_URL: 'https://go.tapify.app',
+  } as WorkerEnv;
+  const { token } = await auth.claimAdmin('worker-profile@tapify.test', 'WorkerProfile2026!');
+  const avatarDataUrl =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+  const activateRes = await worker.fetch(
+    new Request('https://go.tapify.app/api/activate/9M4P2X', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'profile',
+        label: 'Worker Kora',
+        profile: {
+          displayName: 'Worker Kora',
+          headline: 'Edge test',
+          avatarDataUrl,
+          links: [
+            { kind: 'instagram', label: 'Instagram', url: 'https://instagram.com/worker-kora' },
+            { kind: 'email', label: 'Email', url: 'worker@kora.test' },
+          ],
+        },
+      }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(activateRes.status, 200);
+  const activated = (await activateRes.json()) as {
+    destinationType: string;
+    profileUrl: string;
+    qr: { destination_type: string; status: string };
+  };
+  assert.equal(activated.destinationType, 'profile');
+  assert.equal(activated.qr.destination_type, 'profile');
+  assert.equal(activated.qr.status, 'active');
+  assert.equal(activated.profileUrl, 'https://go.tapify.app/p/9M4P2X');
+
+  const scanRes = await worker.fetch(
+    new Request('https://go.tapify.app/q/9M4P2X'),
+    env,
+    ctx
+  );
+  assert.equal(scanRes.status, 302);
+  assert.equal(scanRes.headers.get('location'), 'https://go.tapify.app/p/9M4P2X');
+  assert.equal(scanRes.headers.get('cache-control'), 'no-store, no-cache, must-revalidate');
+  assert.equal(waitUntilPromises.length, 1);
+  await Promise.all(waitUntilPromises);
+  assert.equal((await store.getByCode('9M4P2X'))?.scan_count, 1);
+
+  const headScan = await worker.fetch(
+    new Request('https://go.tapify.app/q/9M4P2X', { method: 'HEAD' }),
+    env,
+    ctx
+  );
+  assert.equal(headScan.status, 302);
+  assert.equal(headScan.headers.get('location'), 'https://go.tapify.app/p/9M4P2X');
+  assert.equal(waitUntilPromises.length, 1);
+
+  const pageRes = await worker.fetch(
+    new Request('https://go.tapify.app/p/9M4P2X'),
+    env,
+    ctx
+  );
+  assert.equal(pageRes.status, 200);
+  assert.equal(pageRes.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.equal(pageRes.headers.get('x-content-type-options'), 'nosniff');
+  const html = await pageRes.text();
+  assert.ok(html.includes('<meta property="og:title" content="Worker Kora · Tapify">'));
+  assert.ok(html.includes('https://go.tapify.app/p/9M4P2X/avatar?v='));
+  assert.ok(html.includes('https://instagram.com/worker-kora'));
+
+  const headPage = await worker.fetch(
+    new Request('https://go.tapify.app/p/9M4P2X', { method: 'HEAD' }),
+    env,
+    ctx
+  );
+  assert.equal(headPage.status, 200);
+  assert.equal(headPage.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.equal((await headPage.text()).length, 0);
+
+  const avatarRes = await worker.fetch(
+    new Request('https://go.tapify.app/p/9M4P2X/avatar'),
+    env,
+    ctx
+  );
+  assert.equal(avatarRes.status, 200);
+  assert.equal(avatarRes.headers.get('content-type'), 'image/png');
+  assert.equal(avatarRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.ok((await avatarRes.arrayBuffer()).byteLength > 0);
+
+  const headAvatar = await worker.fetch(
+    new Request('https://go.tapify.app/p/9M4P2X/avatar', { method: 'HEAD' }),
+    env,
+    ctx
+  );
+  assert.equal(headAvatar.status, 200);
+  assert.equal(headAvatar.headers.get('content-type'), 'image/png');
+  assert.equal((await headAvatar.arrayBuffer()).byteLength, 0);
+
+  // Label-only admin edits preserve profile mode.
+  const labelRes = await worker.fetch(
+    new Request('https://go.tapify.app/api/admin/qr/6', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ label: 'Renamed Kora' }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(labelRes.status, 200);
+  const labelDetail = (await labelRes.json()) as { qr: { destination_type: string; label: string } };
+  assert.equal(labelDetail.qr.destination_type, 'profile');
+  assert.equal(labelDetail.qr.label, 'Renamed Kora');
+});

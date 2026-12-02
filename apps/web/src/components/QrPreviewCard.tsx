@@ -14,6 +14,8 @@ import {
   renderCardTemplateDataUrl,
 } from '../lib/cardRenderer';
 import { CardTemplatePicker } from './CardTemplatePicker';
+import { Button, buttonClass } from './ui/Button';
+import { Generate } from './Generate';
 
 interface QrPreviewCardProps {
   qrId?: number;
@@ -155,163 +157,172 @@ export function QrPreviewCard({
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-4 sm:p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-slate-900">
-          {selectedTemplate ? 'Print-Ready Card' : 'Encoded Redirect QR'}
-        </h2>
-        <span className="text-xs font-mono text-slate-500 tabular-nums">
-          ECC {ecLevel} · {selectedTemplate ? `${selectedTemplate.naturalWidth}×${selectedTemplate.naturalHeight}px` : '4-mod quiet zone'}
+    <div className="panel">
+      <div className="panel-header items-center">
+        <div>
+          <h2 className="panel-title">
+            {selectedTemplate ? 'Print-ready card' : 'Redirect QR'}
+          </h2>
+          <p className="panel-desc">
+            The printed code stays the same when you change the destination.
+          </p>
+        </div>
+        <span className="font-mono text-[11px] text-muted tabular-nums">
+          ECC {ecLevel} · {selectedTemplate ? `${selectedTemplate.naturalWidth}×${selectedTemplate.naturalHeight}px` : '4-module quiet zone'}
         </span>
       </div>
 
-      {/* Physical Card Template Picker */}
-      <div className="space-y-1.5">
-        <p className="text-xs font-medium text-slate-600">Card template</p>
-        <CardTemplatePicker value={templateId} onChange={handleTemplateChange} compact />
-      </div>
+      <div className="panel-body space-y-4">
+        <div className="space-y-1.5">
+          <p className="text-[12px] font-medium text-muted">Card template</p>
+          <CardTemplatePicker value={templateId} onChange={handleTemplateChange} compact />
+        </div>
 
-      {/* Live Composited Card or Plain QR Preview */}
-      <div className="flex justify-center bg-slate-50 border border-slate-200 rounded-md p-3 sm:p-4">
-        {previewUri ? (
-          <img
-            src={previewUri}
-            alt={
-              selectedTemplate
-                ? `${selectedTemplate.name} with QR code encoding ${redirectUrl}`
-                : `QR code encoding ${redirectUrl}`
-            }
-            referrerPolicy="no-referrer"
-            className={
-              selectedTemplate
-                ? 'w-full max-w-[300px] h-auto rounded-md border border-slate-200/80 shadow-xs bg-white'
-                : 'w-48 sm:w-52 h-auto max-w-full bg-white rounded-sm'
-            }
-          />
-        ) : (
-          <div className="w-full max-w-[280px] aspect-square bg-slate-100 rounded-md flex items-center justify-center text-xs text-slate-500">
-            {renderingPreview ? 'Applying QR to card…' : 'Generating preview…'}
+        <div className="flex justify-center py-1">
+          {previewUri ? (
+            <Generate
+              src={previewUri}
+              alt={
+                selectedTemplate
+                  ? `${selectedTemplate.name} with QR code encoding ${redirectUrl}`
+                  : `QR code encoding ${redirectUrl}`
+              }
+              variant="qr"
+              initialMade
+              auto
+              pace={2}
+              ripple={30}
+              corner={8}
+              actionLabel="Preview again"
+              className="w-full max-w-[300px]"
+            />
+          ) : (
+            <div className="flex aspect-square w-full max-w-[280px] items-center justify-center rounded-card border border-line bg-surface text-xs text-muted">
+              {renderingPreview ? 'Applying QR to card…' : 'Generating preview…'}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <p className="mb-1.5 text-[12px] font-medium text-muted">
+            Permanent address encoded in the QR
+          </p>
+          <div className="flex items-center gap-2 rounded-control border border-line bg-raised px-3 py-2">
+            <code
+              className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink"
+              title={redirectUrl}
+            >
+              {redirectUrl}
+            </code>
+            <button
+              type="button"
+              onClick={handleCopy}
+              aria-label="Copy permanent redirect URL"
+              className="btn btn-ghost btn-sm shrink-0 px-1.5 text-muted hover:text-ink"
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-positive" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between gap-3 border-t border-line pt-4 sm:flex-row sm:flex-wrap sm:items-center">
+          <div
+            className="segmented w-full sm:w-auto"
+            role="group"
+            aria-label="Error correction level"
+          >
+            <button
+              type="button"
+              onClick={() => setEcLevel('Q')}
+              aria-pressed={ecLevel === 'Q'}
+              className={`min-h-[38px] flex-1 sm:min-h-[30px] ${ecLevel === 'Q' ? 'bg-surface text-ink shadow-none' : ''}`}
+            >
+              Level Q (25%)
+            </button>
+            <button
+              type="button"
+              onClick={() => setEcLevel('H')}
+              aria-pressed={ecLevel === 'H'}
+              className={`min-h-[38px] flex-1 sm:min-h-[30px] ${ecLevel === 'H' ? 'bg-surface text-ink shadow-none' : ''}`}
+            >
+              Level H (30%)
+            </button>
+          </div>
+
+          <label className="inline-flex cursor-pointer select-none items-center gap-2.5 py-1 text-[13px] text-ink">
+            <input
+              type="checkbox"
+              checked={includeCaption}
+              onChange={(e) => setIncludeCaption(e.target.checked)}
+              className="h-4 w-4 rounded-[3px] border-line-strong accent-[var(--accent)]"
+            />
+            {selectedTemplate ? 'Stamp QR ID on card' : 'Print QR ID caption'}
+          </label>
+        </div>
+
+        {showDownloads && qrId && (
+          <div className="space-y-2.5 border-t border-line pt-4">
+            {selectedTemplate && (
+              <Button
+                variant="primary"
+                onClick={handleDownloadCard}
+                disabled={downloading !== null}
+                className="min-h-[44px] w-full sm:min-h-10"
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" />
+                {downloading === 'card'
+                  ? 'Rendering print card…'
+                  : `Download ${selectedTemplate.shortName} card (PNG)`}
+              </Button>
+            )}
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <Button
+                variant={selectedTemplate ? 'secondary' : 'primary'}
+                onClick={handleDownloadSvg}
+                disabled={downloading !== null}
+                className="min-h-[44px] sm:min-h-9"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                {downloading === 'svg' ? 'Exporting…' : 'QR only (SVG)'}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={handleDownloadPng}
+                disabled={downloading !== null}
+                className="min-h-[44px] sm:min-h-9"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                {downloading === 'png' ? 'Exporting…' : 'QR only (PNG)'}
+              </Button>
+            </div>
+
+            <a
+              href={`/q/${encodeURIComponent(code)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClass({
+                variant: 'ghost',
+                className: 'min-h-[44px] w-full sm:min-h-9',
+              })}
+            >
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              Test redirect (/q/{code})
+            </a>
+
+            {downloadError && (
+              <p className="text-[12px] text-negative" role="alert">
+                {downloadError}
+              </p>
+            )}
           </div>
         )}
       </div>
-
-      <div>
-        <p className="text-xs text-slate-500 mb-1">Permanent redirect address (encoded in QR)</p>
-        <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">
-          <code className="text-xs font-mono text-slate-800 truncate flex-1 min-w-0" title={redirectUrl}>
-            {redirectUrl}
-          </code>
-          <button
-            type="button"
-            onClick={handleCopy}
-            aria-label="Copy permanent redirect URL"
-            className="inline-flex items-center gap-1 px-1.5 py-1 text-xs font-medium text-slate-700 hover:text-blue-700 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-            {copied ? 'Copied' : 'Copy'}
-          </button>
-        </div>
-      </div>
-
-      <div className="pt-3.5 border-t border-slate-100 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
-        <div
-          className="flex items-center gap-1 p-1 bg-slate-100 rounded-md w-full sm:w-auto"
-          role="group"
-          aria-label="Error correction level"
-        >
-          <button
-            type="button"
-            onClick={() => setEcLevel('Q')}
-            className={`flex-1 sm:flex-none px-2.5 min-h-[38px] sm:min-h-[30px] py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
-              ecLevel === 'Q'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Level Q (25%)
-          </button>
-          <button
-            type="button"
-            onClick={() => setEcLevel('H')}
-            className={`flex-1 sm:flex-none px-2.5 min-h-[38px] sm:min-h-[30px] py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
-              ecLevel === 'H'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Level H (30%)
-          </button>
-        </div>
-
-        <label className="inline-flex items-center gap-2.5 py-1 text-xs text-slate-700 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={includeCaption}
-            onChange={(e) => setIncludeCaption(e.target.checked)}
-            className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-          />
-          {selectedTemplate ? 'Stamp QR ID on card' : 'Print QR ID caption'}
-        </label>
-      </div>
-
-      {showDownloads && qrId && (
-        <div className="pt-3.5 border-t border-slate-100 space-y-2.5">
-          {selectedTemplate && (
-            <button
-              type="button"
-              onClick={handleDownloadCard}
-              disabled={downloading !== null}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 min-h-[44px] sm:min-h-[40px] text-xs font-medium rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              {downloading === 'card'
-                ? 'Rendering print card…'
-                : `Download ${selectedTemplate.shortName} Card (PNG)`}
-            </button>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={handleDownloadSvg}
-              disabled={downloading !== null}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-[38px] text-xs font-medium rounded-md disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer ${
-                selectedTemplate
-                  ? 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
-                  : 'bg-slate-900 text-white hover:bg-slate-800'
-              }`}
-            >
-              <Download className="w-3.5 h-3.5" />
-              {downloading === 'svg' ? 'Exporting…' : 'QR Only (SVG)'}
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadPng}
-              disabled={downloading !== null}
-              className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-[38px] text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              {downloading === 'png' ? 'Exporting…' : 'QR Only (PNG)'}
-            </button>
-          </div>
-
-          <a
-            href={`/q/${encodeURIComponent(code)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] sm:min-h-[38px] text-xs font-medium rounded-md border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors whitespace-nowrap"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            Test Redirect (/q/{code})
-          </a>
-
-          {downloadError && (
-            <p className="text-xs text-red-600" role="alert">
-              {downloadError}
-            </p>
-          )}
-        </div>
-      )}
     </div>
   );
 }

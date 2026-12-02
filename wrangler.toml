@@ -3,9 +3,9 @@
 #
 # Quick deploy on a separate free Cloudflare account:
 #   1. npx wrangler logout && npx wrangler login   (sign into your NEW Cloudflare account)
-#   2. npx wrangler d1 create tapify-db
+#   2. npx wrangler d1 create router-db
 #   3. Paste the returned database_id below
-#   4. npx wrangler d1 migrations apply tapify-db --remote
+#   4. npx wrangler d1 migrations apply router-db --remote
 #   5. npx wrangler secret put AUTH_SECRET
 #   6. npx wrangler secret put ADMIN_EMAIL
 #   7. npx wrangler secret put ADMIN_PASSWORD_HASH  (run: node scripts/hash-password.mjs)
@@ -23,7 +23,7 @@ workers_dev = true
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/q/*", "/api/*", "/health"]
+run_worker_first = ["/q/*", "/p/*", "/api/*", "/health"]
 
 [[d1_databases]]
 binding = "DB"

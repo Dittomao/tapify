@@ -14,6 +14,8 @@ import {
   renderCardTemplateDataUrl,
 } from '../lib/cardRenderer';
 import { CardTemplatePicker } from './CardTemplatePicker';
+import { Button } from './ui/Button';
+import { Generate } from './Generate';
 
 interface TemplateDownloadModalProps {
   open: boolean;
@@ -133,36 +135,36 @@ export function TemplateDownloadModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Choose card template to download selected QR codes"
     >
       <div
-        className="fixed inset-0 bg-slate-900/40"
+        className="fixed inset-0 bg-black/40"
         onClick={() => !downloading && onClose()}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full sm:max-w-xl max-h-[92dvh] overflow-y-auto bg-white border-t sm:border border-slate-200 rounded-t-2xl sm:rounded-lg p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 space-y-4 shadow-xl">
+      <div className="relative z-10 max-h-[92dvh] w-full space-y-5 overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:max-w-xl sm:rounded-card sm:p-6 sm:pb-6">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Download QR Cards ({links.length} {isSingle ? 'selected' : 'selected'})
+            <h2 className="text-base font-semibold tracking-[-0.01em] text-ink">
+              Download QR cards
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Choose the physical card template below.{' '}
+            <p className="mt-1 text-[13px] leading-5 text-muted">
+              Choose a physical card template.{' '}
               {isSingle
-                ? 'Your selected QR code will download as a print-ready PNG.'
-                : 'All selected QR codes will download together in one print-ready ZIP.'}
+                ? 'One print-ready PNG will be downloaded.'
+                : 'All selected cards download as one ZIP with print-ready PNGs, SVGs and a manifest.'}
             </p>
           </div>
           <button
             type="button"
             onClick={() => !downloading && onClose()}
             aria-label="Close download modal"
-            className="min-h-[40px] min-w-[40px] -mr-2 -mt-1 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
+            className="btn btn-ghost btn-icon -mr-2 -mt-1 shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -177,47 +179,52 @@ export function TemplateDownloadModal({
           includePlainOption={false}
         />
 
-        {/* Live preview + options */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center bg-slate-50 border border-slate-200 rounded-lg p-3.5">
-          <div className="sm:col-span-5 flex justify-center">
+        <div className="grid grid-cols-1 items-center gap-4 rounded-card border border-line bg-raised p-4 sm:grid-cols-12">
+          <div className="flex justify-center sm:col-span-5">
             {previewUri ? (
-              <img
+              <Generate
                 src={previewUri}
                 alt={`Preview of ${sampleLink?.code ?? 'QR'} on ${selectedTemplate?.shortName ?? 'template'}`}
-                referrerPolicy="no-referrer"
-                className="w-40 sm:w-full max-w-[180px] h-auto bg-white rounded border border-slate-200/80"
+                variant="qr"
+                initialMade
+                auto
+                pace={2}
+                ripple={30}
+                corner={8}
+                actionLabel="Preview again"
+                className="w-40 max-w-[180px] sm:w-full"
               />
             ) : (
-              <div className="w-40 sm:w-full max-w-[180px] aspect-square bg-slate-200/60 rounded animate-pulse" />
+              <div className="skeleton aspect-square w-40 max-w-[180px] sm:w-full" />
             )}
           </div>
 
-          <div className="sm:col-span-7 space-y-3">
+          <div className="space-y-3 sm:col-span-7">
             <div>
-              <p className="text-xs font-semibold text-slate-900">
-                {selectedTemplate?.name ?? 'Card Template'}
+              <p className="text-[13px] font-medium text-ink">
+                {selectedTemplate?.name ?? 'Card template'}
               </p>
-              <p className="text-[11px] font-mono text-slate-500 mt-0.5">
+              <p className="mt-0.5 font-mono text-[11px] text-muted">
                 {isSingle
                   ? `1 PNG · QR ID ${sampleLink?.code ?? ''}`
                   : `${links.length} PNG cards + SVGs + manifest.csv`}
               </p>
             </div>
 
-            <div className="text-[11px] text-slate-600 font-mono bg-white border border-slate-200 rounded px-2.5 py-2 max-h-20 overflow-y-auto">
+            <p className="max-h-20 overflow-y-auto rounded-[4px] border border-line bg-surface px-2.5 py-2 font-mono text-[11px] leading-5 text-muted">
               {links
                 .slice(0, 8)
                 .map((item) => item.code)
                 .join(', ')}
               {links.length > 8 ? ` +${links.length - 8} more` : ''}
-            </div>
+            </p>
 
-            <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+            <label className="inline-flex cursor-pointer select-none items-center gap-2 text-[13px] text-ink">
               <input
                 type="checkbox"
                 checked={includeStamp}
                 onChange={(e) => setIncludeStamp(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 shrink-0"
+                className="h-4 w-4 shrink-0 rounded-[3px] border-line-strong accent-[var(--accent)]"
               />
               Stamp QR ID on card
             </label>
@@ -225,35 +232,38 @@ export function TemplateDownloadModal({
         </div>
 
         {error && (
-          <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2" role="alert">
+          <p
+            className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[13px] text-negative-ink"
+            role="alert"
+          >
             {error}
           </p>
         )}
 
-        <div className="pt-1 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5">
-          <button
-            type="button"
+        <div className="flex flex-col-reverse items-stretch justify-end gap-2.5 pt-1 sm:flex-row sm:items-center">
+          <Button
+            variant="secondary"
             onClick={onClose}
             disabled={downloading}
-            className="w-full sm:w-auto px-3.5 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+            className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
           >
             Cancel
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="primary"
             onClick={() => void handleDownload()}
             disabled={downloading}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] sm:min-h-[38px] text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
             {downloading && progress
               ? isSingle
                 ? 'Rendering PNG…'
                 : `Rendering ${progress.done}/${progress.total}…`
               : isSingle
-                ? 'Download Card PNG'
-                : `Download ${links.length} Cards (ZIP)`}
-          </button>
+                ? 'Download card PNG'
+                : `Download ${links.length} cards (ZIP)`}
+          </Button>
         </div>
       </div>
     </div>

@@ -14,12 +14,14 @@
 └──────────────┘       └─────────────┬────────────┘       └──────────────┘
                                       │
                                       v
-                            ┌──────────────────┐
-                            │  D1 (SQLite)     │
-                            │  qr_links        │
-                            │  qr_daily_stats  │
-                            │  qr_changes      │
-                            └──────────────────┘
+                            ┌──────────────────────┐
+                            │  D1 (SQLite)         │
+                            │  qr_links            │
+                            │  profiles            │
+                            │  profile_links       │
+                            │  qr_daily_stats      │
+                            │  qr_changes          │
+                            └──────────────────────┘
 ```
 
 One Cloudflare Worker serves:
@@ -27,6 +29,7 @@ One Cloudflare Worker serves:
 - the React dashboard (static assets),
 - the admin API (`/api/*`),
 - the public redirect (`/q/:code`),
+- the hosted profile page and avatar (`/p/:code`, `/p/:code/avatar`),
 - the first-scan activation page.
 
 Keeping the dashboard and API on the same origin avoids cross-domain cookie problems.
@@ -35,15 +38,25 @@ Keeping the dashboard and API on the same origin avoids cross-domain cookie prob
 
 1. Request: `GET /q/7K2M9Q`.
 2. Validate the code format.
-3. Query D1: `SELECT destination_url, status FROM qr_links WHERE code = ?`.
-4. If `active` and the URL is valid:
+3. Query D1: `SELECT destination_url, destination_type, status FROM qr_links WHERE code = ?`.
+4. If `active`, `destination_type = 'redirect'` and the URL is valid:
    - increment counters asynchronously,
    - return `302` with `Location: <destination>`,
    - set `Cache-Control: no-store, no-cache, must-revalidate`.
-5. If `unassigned`: redirect to `/activate/7K2M9Q` (or render the activation page).
-6. If `disabled` or unknown: render a friendly fallback page.
+5. If `active` and `destination_type = 'profile'`: increment counters and return `302` with `Location: /p/7K2M9Q`.
+6. If `unassigned`: redirect to `/activate/7K2M9Q` (or render the activation page).
+7. If `disabled` or unknown: render a friendly fallback page.
 
 **Never use 301.** A 301 is cached by browsers and phones; the edit would not take effect.
+
+## Hosted profile path
+
+1. Request: `GET /p/7K2M9Q`.
+2. Look up the QR and require `status = active` and `destination_type = 'profile'`.
+3. Load `profiles` and ordered `profile_links`.
+4. Render HTML on the server with Open Graph/Twitter tags, the profile card list and social icons.
+5. `GET /p/7K2M9Q/avatar` serves the stored image (or the bundled default when none is set).
+6. Direct profile views are not counted; the scan is counted on `/q/7K2M9Q`.
 
 ## Dashboard path
 
@@ -51,8 +64,8 @@ Keeping the dashboard and API on the same origin avoids cross-domain cookie prob
 - `/admin` — overview and QR list.
 - `/admin/qr/new` — create one QR.
 - `/admin/qr/bulk` — create many.
-- `/admin/qr/:id` — edit, analytics, download, disable.
-- `/activate/:code` — first-scan setup (admin login required).
+- `/admin/qr/:id` — edit redirect or profile content, analytics, download, disable.
+- `/activate/:code` — first-scan setup (open to the first scanner; redirect or profile).
 
 ## Auth
 

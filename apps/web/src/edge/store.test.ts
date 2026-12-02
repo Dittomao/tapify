@@ -47,7 +47,7 @@ test('store enforces one destination per QR, audit trail, backup export, and no-
 
   // Export portable backup
   const backup = await store.exportBackup();
-  assert.equal(backup.schemaVersion, '0001_init');
+  assert.equal(backup.schemaVersion, '0004_profile_pages');
   assert.equal(backup.tables.qr_links.length, 1);
   assert.equal(backup.tables.qr_daily_stats.length, 1);
   assert.equal(backup.tables.qr_changes.length, 2);
@@ -146,7 +146,7 @@ test('HTTP /health, /q/:code 302 no-store, and authenticated /api/admin/backup.j
       schemaVersion: string;
       tables: { qr_links: unknown[] };
     };
-    assert.equal(backupJson.schemaVersion, '0001_init');
+    assert.equal(backupJson.schemaVersion, '0004_profile_pages');
     assert.equal(backupJson.tables.qr_links.length, 7);
   } finally {
     server.closeAllConnections();
@@ -229,6 +229,267 @@ test('Unauthenticated first-scan activation maps unassigned QR once, redirects i
       body: JSON.stringify({ destinationUrl: 'https://example.com/unauthorized' }),
     });
     assert.equal(adminEditRes.status, 401);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('Hosted profile mode activates without login, redirects /q to /p, renders OG tags, and stays admin-only after activation', async () => {
+  const store = new TapifyStore({ seed: true });
+  const auth = new AdminAuthManager({});
+  const app = createTapifyApp(store, auth);
+  const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const { port } = server.address() as AddressInfo;
+  const base = `http://127.0.0.1:${port}`;
+
+  // A near-limit data URL that is larger than Express's old 100kb JSON cap.
+  // Validation only needs a syntactically valid image data URL here.
+  const avatarDataUrl = `data:image/png;base64,${'A'.repeat(200_000)}`;
+
+  const profile = {
+    displayName: 'Kora Coffee Roasters',
+    headline: 'Specialty roasters & single-origin coffee',
+    bio: 'DUMBO, Brooklyn. Open daily 7am-6pm.',
+    avatarDataUrl,
+    links: [
+      { kind: 'google_review', label: 'Leave a review', url: 'https://g.page/r/kora/review' },
+      { kind: 'instagram', label: 'Instagram', url: 'https://instagram.com/koracoffee' },
+      { kind: 'whatsapp', label: 'WhatsApp', url: '+1 555 123 4567' },
+      { kind: 'email', label: 'Email us', url: 'hello@koracoffee.test' },
+    ],
+  };
+
+  try {
+    // Invalid input is rejected before activation.
+    const invalidRes = await fetch(`${base}/api/activate/9M4P2X`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'profile', profile: { displayName: '', links: [] } }),
+    });
+    assert.equal(invalidRes.status, 400);
+
+    // Unauthenticated first scan can activate a profile page.
+    const activateRes = await fetch(`${base}/api/activate/9M4P2X`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'profile', label: 'Kora Coffee', profile }),
+    });
+    assert.equal(activateRes.status, 200);
+    const activated = (await activateRes.json()) as {
+      qr: { code: string; status: string; destination_type: string };
+      destinationType: string;
+      profileUrl: string;
+    };
+    assert.equal(activated.qr.status, 'active');
+    assert.equal(activated.qr.destination_type, 'profile');
+    assert.equal(activated.destinationType, 'profile');
+    assert.ok(activated.profileUrl.endsWith('/p/9M4P2X'));
+
+    // HEAD probes resolve without counting a scan.
+    const headScan = await fetch(`${base}/q/9M4P2X`, { method: 'HEAD', redirect: 'manual' });
+    assert.equal(headScan.status, 302);
+    assert.equal(headScan.headers.get('location'), '/p/9M4P2X');
+    assert.equal((await store.getByCode('9M4P2X'))?.scan_count, 0);
+    const headPage = await fetch(`${base}/p/9M4P2X`, { method: 'HEAD' });
+    assert.equal(headPage.status, 200);
+    assert.equal(headPage.headers.get('content-type'), 'text/html; charset=utf-8');
+    assert.equal((await headPage.text()).length, 0);
+
+    // The printed route redirects to the canonical profile page and counts the scan.
+    const scanRes = await fetch(`${base}/q/9M4P2X`, { redirect: 'manual' });
+    assert.equal(scanRes.status, 302);
+    assert.equal(scanRes.headers.get('location'), '/p/9M4P2X');
+    assert.equal(scanRes.headers.get('cache-control'), 'no-store, no-cache, must-revalidate');
+
+    const profileRes = await fetch(`${base}/p/9M4P2X`);
+    assert.equal(profileRes.status, 200);
+    assert.equal(profileRes.headers.get('cache-control'), 'no-store, no-cache, must-revalidate');
+    assert.equal(profileRes.headers.get('x-content-type-options'), 'nosniff');
+    const html = await profileRes.text();
+    assert.match(html, /<meta property="og:title" content="Kora Coffee Roasters · Tapify">/);
+    assert.match(html, /<meta property="og:description"/);
+    assert.match(html, /https:\/\/instagram\.com\/koracoffee/);
+    assert.match(html, /https:\/\/wa\.me\/15551234567/);
+    assert.match(html, /mailto:hello@koracoffee\.test/);
+
+    // Direct profile views do not inflate scan counts.
+    const record = await store.getByCode('9M4P2X');
+    assert.ok(record);
+    assert.equal(record.scan_count, 1);
+    await fetch(`${base}/p/9M4P2X`);
+    assert.equal((await store.getByCode('9M4P2X'))?.scan_count, 1);
+
+    // Avatar bytes are served from D1.
+    const avatarRes = await fetch(`${base}/p/9M4P2X/avatar`);
+    assert.equal(avatarRes.status, 200);
+    assert.equal(avatarRes.headers.get('content-type'), 'image/png');
+    assert.equal(avatarRes.headers.get('cache-control'), 'public, max-age=300');
+    assert.equal(avatarRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.ok((await avatarRes.arrayBuffer()).byteLength > 0);
+
+    // Public re-activation is blocked after the first scan.
+    const repeatRes = await fetch(`${base}/api/activate/9M4P2X`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'profile', profile }),
+    });
+    assert.equal(repeatRes.status, 409);
+
+    // Only the admin can edit after activation.
+    const clientWrite = await fetch(`${base}/api/client/qr/${record.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label: 'Hijacked' }),
+    });
+    assert.equal(clientWrite.status, 401);
+
+    // Admin can switch the same card back to redirect and then to profile.
+    const { token } = await auth.claimAdmin('profile-mode@tapify.test', 'ProfilePass2026!');
+    const adminHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    };
+    const toRedirect = await fetch(`${base}/api/admin/qr/${record.id}`, {
+      method: 'PATCH',
+      headers: adminHeaders,
+      body: JSON.stringify({ mode: 'redirect', destinationUrl: 'https://example.com/kora-menu' }),
+    });
+    assert.equal(toRedirect.status, 200);
+    const redirectDetail = (await toRedirect.json()) as {
+      qr: { destination_type: string; destination_url: string };
+    };
+    assert.equal(redirectDetail.qr.destination_type, 'redirect');
+    assert.equal(redirectDetail.qr.destination_url, 'https://example.com/kora-menu');
+    const redirectScan = await fetch(`${base}/q/9M4P2X`, { redirect: 'manual' });
+    assert.equal(redirectScan.headers.get('location'), 'https://example.com/kora-menu');
+
+    const backToProfile = await fetch(`${base}/api/admin/qr/${record.id}`, {
+      method: 'PATCH',
+      headers: adminHeaders,
+      body: JSON.stringify({ mode: 'profile', profile }),
+    });
+    assert.equal(backToProfile.status, 200);
+    const profileDetail = (await backToProfile.json()) as {
+      qr: { destination_type: string };
+      profile: { display_name: string; links: unknown[] } | null;
+    };
+    assert.equal(profileDetail.qr.destination_type, 'profile');
+    assert.equal(profileDetail.profile?.display_name, 'Kora Coffee Roasters');
+    assert.equal(profileDetail.profile?.links.length, 4);
+
+    // A label-only edit must not silently switch the card back to redirect mode.
+    const labelOnly = await fetch(`${base}/api/admin/qr/${record.id}`, {
+      method: 'PATCH',
+      headers: adminHeaders,
+      body: JSON.stringify({ label: 'Kora Coffee Roasters' }),
+    });
+    assert.equal(labelOnly.status, 200);
+    const labelOnlyDetail = (await labelOnly.json()) as { qr: { destination_type: string } };
+    assert.equal(labelOnlyDetail.qr.destination_type, 'profile');
+
+    // Disabled profile pages return 410 instead of leaking content.
+    const disabled = await fetch(`${base}/api/admin/qr/${record.id}/status`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ status: 'disabled' }),
+    });
+    assert.equal(disabled.status, 200);
+    assert.equal((await fetch(`${base}/p/9M4P2X`)).status, 410);
+
+    // Reset must clear the previous owner's content before a new first scan.
+    const reset = await fetch(`${base}/api/admin/qr/${record.id}/status`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ status: 'unassigned' }),
+    });
+    assert.equal(reset.status, 200);
+    assert.equal((await fetch(`${base}/p/9M4P2X`)).status, 404);
+    assert.equal((await fetch(`${base}/p/9M4P2X/avatar`)).status, 404);
+
+    const secondProfile = {
+      displayName: 'Second Owner',
+      links: [{ kind: 'website', label: 'New site', url: 'https://second.example.com' }],
+    };
+    const reactivate = await fetch(`${base}/api/activate/9M4P2X`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'profile', profile: secondProfile }),
+    });
+    assert.equal(reactivate.status, 200);
+    const secondSaved = await store.getProfileByCode('9M4P2X');
+    assert.ok(secondSaved);
+    assert.equal(secondSaved.display_name, 'Second Owner');
+    assert.equal(secondSaved.links.length, 1);
+    assert.equal(secondSaved.has_avatar, false);
+    assert.equal((await fetch(`${base}/p/9M4P2X/avatar`)).status, 404);
+
+    // A reset card activated as a redirect also drops the old profile.
+    const resetAgain = await fetch(`${base}/api/admin/qr/${record.id}/status`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ status: 'unassigned' }),
+    });
+    assert.equal(resetAgain.status, 200);
+    const redirectActivate = await fetch(`${base}/api/activate/9M4P2X`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'redirect', destinationUrl: 'https://example.com/fresh' }),
+    });
+    assert.equal(redirectActivate.status, 200);
+    const freshDetail = await store.getDetail(record.id);
+    assert.equal(freshDetail?.qr.destination_type, 'redirect');
+    assert.equal(freshDetail?.profile, null);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('Concurrent first scans cannot both activate the same profile card', async () => {
+  const store = new TapifyStore({ seed: true });
+  const auth = new AdminAuthManager({});
+  const app = createTapifyApp(store, auth);
+  const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const { port } = server.address() as AddressInfo;
+  const base = `http://127.0.0.1:${port}`;
+
+  const body = JSON.stringify({
+    mode: 'profile',
+    label: 'Race winner',
+    profile: {
+      displayName: 'Race winner',
+      links: [{ kind: 'website', label: 'Website', url: 'https://example.com' }],
+    },
+  });
+
+  try {
+    const [first, second] = await Promise.all([
+      fetch(`${base}/api/activate/7K2M9Q`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      }),
+      fetch(`${base}/api/activate/7K2M9Q`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      }),
+    ]);
+
+    assert.deepEqual([first.status, second.status].sort(), [200, 409]);
+    const record = await store.getByCode('7K2M9Q');
+    assert.ok(record);
+    assert.equal(record.status, 'active');
+    assert.equal(record.destination_type, 'profile');
+    const profile = await store.getProfileByCode('7K2M9Q');
+    assert.ok(profile);
+    assert.equal(profile.links.length, 1);
+    assert.equal(profile.display_name, 'Race winner');
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -352,7 +613,7 @@ test('Client portal enforces strict tenant isolation, blocks QR creation, suppor
       true
     );
 
-    // 6. Client A can edit their own QR destination and gets 404 on Client B's QR
+    // 6. Client A cannot edit an activated card; Client B's card stays hidden
     const ownQrId = createdA.assignedQrs[0]!.id;
     const ownEditRes = await fetch(`${base}/api/client/qr/${ownQrId}`, {
       method: 'PATCH',
@@ -365,12 +626,17 @@ test('Client portal enforces strict tenant isolation, blocks QR creation, suppor
         destinationUrl: 'https://g.page/r/sharma-dental/review',
       }),
     });
-    assert.equal(ownEditRes.status, 200);
-    const ownEdited = (await ownEditRes.json()) as {
-      qr: { status: string; destination_url: string; label: string };
-    };
-    assert.equal(ownEdited.qr.status, 'active');
-    assert.equal(ownEdited.qr.destination_url, 'https://g.page/r/sharma-dental/review');
+    assert.equal(ownEditRes.status, 403);
+
+    const ownStatusRes = await fetch(`${base}/api/client/qr/${ownQrId}/status`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${clientAuth.token}`,
+      },
+      body: JSON.stringify({ status: 'disabled' }),
+    });
+    assert.equal(ownStatusRes.status, 403);
 
     const crossTenantEdit = await fetch(`${base}/api/client/qr/${createdB.assignedQrs[0]!.id}`, {
       method: 'PATCH',

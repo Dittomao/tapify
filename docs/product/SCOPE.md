@@ -27,9 +27,21 @@ The server looks up `<code>` in D1, finds the current destination, and returns a
 - `GET /q/:code` looks up the code and redirects.
 - `302 Found` + `Cache-Control: no-store` (never 301).
 - Unassigned QR → activation page.
-- Active QR → destination.
+- Active redirect QR → destination URL.
+- Active profile QR → hosted profile page at `/p/<code>`.
 - Disabled QR → friendly inactive page.
 - Unknown code → not-found page.
+
+### Hosted profile page
+
+- A QR can use a hosted profile page instead of one external URL.
+- Profile content: optional picture, display name, optional headline, optional bio.
+- Up to 12 links, ordered: Instagram, YouTube, TikTok, X, Facebook, Google review, WhatsApp, email, website, phone and custom links.
+- Links are normalized to safe `https:`, `mailto:` or `tel:` URLs.
+- `/p/<code>` is server-rendered with Open Graph and Twitter metadata for link previews.
+- A bundled default avatar and preview image are used when no picture is uploaded.
+- Link cards and social icons are shown on the page; Tapify branding sits in the footer.
+- Scans are counted on `/q/<code>`, never on direct `/p/<code>` views.
 
 ### Admin dashboard
 
@@ -37,16 +49,19 @@ The server looks up `<code>` in D1, finds the current destination, and returns a
 - Search by code, serial or label.
 - Create, edit, disable and re-enable QR codes.
 - Change the destination in real time.
+- Switch a card between redirect and profile mode.
+- Edit profile content and upload/replace the profile picture.
 - Copy the redirect URL.
 - Download the QR image.
 
 ### First-scan activation
 
 - An unassigned QR opens a neutral "not active yet" page.
-- The admin logs in.
-- The admin sets the destination and presses **Activate QR code**.
-- After activation, the scan route redirects and never shows the edit form.
-- Later edits happen only in `/admin`.
+- Setup is open to the first scanner; no login or password is required.
+- The scanner chooses one mode: redirect URL or hosted profile page.
+- Submitting activates the card; later scans use the selected mode.
+- After activation, the public route never shows an edit form.
+- Later edits happen only in `/admin`; client portal logins are read-only.
 
 ### Bulk generation
 
@@ -68,16 +83,17 @@ The server looks up `<code>` in D1, finds the current destination, and returns a
 - PDF/PNG card sheet generation
 - Physical inventory
 - Manufacturing statuses
-- Customer profile pages with multiple links
 - NFC writing and diagnostics
 - Reseller accounts and rewards
 - Online payments
+- Per-link click analytics (only QR scans are counted)
 
 ## Product rules
 
-1. One QR = one destination.
+1. One QR = one active destination type: a redirect URL or a hosted profile page.
 2. The QR always encodes the redirect URL, never the final destination.
 3. A QR is never deleted; it is disabled.
-4. The admin can edit after activation only through the dashboard.
-5. The final domain must be chosen before printing physical cards.
-6. Test on a subdomain; do not print test-domain cards unless that subdomain will stay alive forever.
+4. First-scan activation is open to whoever scans an unassigned card.
+5. After activation, only the admin can edit; client portal logins are read-only.
+6. The final domain must be chosen before printing physical cards.
+7. Test on a subdomain; do not print test-domain cards unless that subdomain will stay alive forever.

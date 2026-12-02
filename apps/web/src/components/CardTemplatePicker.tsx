@@ -14,11 +14,7 @@ export function CardTemplatePicker({
   includePlainOption = true,
   compact = false,
 }: CardTemplatePickerProps) {
-  const gridCols = includePlainOption
-    ? compact
-      ? 'grid-cols-2 sm:grid-cols-4'
-      : 'grid-cols-2 sm:grid-cols-4'
-    : 'grid-cols-3';
+  const gridCols = includePlainOption ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3';
 
   return (
     <div
@@ -35,24 +31,25 @@ export function CardTemplatePicker({
             role="radio"
             aria-checked={selected}
             onClick={() => onChange(tpl.id)}
-            className={`group flex flex-col items-center text-left rounded-md border p-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+            title={tpl.name}
+            className={`group flex flex-col items-center rounded-control border p-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
               selected
-                ? 'border-blue-600 bg-blue-50/50 ring-1 ring-blue-600/25'
-                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                ? 'border-accent bg-accent-soft'
+                : 'border-line bg-surface hover:border-line-strong hover:bg-raised'
             }`}
           >
-            <div className="w-full aspect-square rounded-sm overflow-hidden bg-slate-100 border border-slate-200/80">
+            <div className="aspect-square w-full overflow-hidden rounded-[3px] border border-line bg-raised">
               <img
                 src={tpl.imageUrl}
                 alt={tpl.name}
                 referrerPolicy="no-referrer"
                 loading="lazy"
-                className="w-full h-full object-cover"
+                className="h-full w-full object-cover"
               />
             </div>
             <span
-              className={`mt-1.5 text-[11px] font-medium leading-tight text-center truncate w-full px-0.5 ${
-                selected ? 'text-blue-800' : 'text-slate-700'
+              className={`mt-1.5 w-full truncate px-0.5 text-center text-[11px] font-medium leading-tight ${
+                selected ? 'text-accent-ink' : 'text-ink'
               }`}
             >
               {tpl.shortName}
@@ -67,19 +64,19 @@ export function CardTemplatePicker({
           role="radio"
           aria-checked={value === 'none'}
           onClick={() => onChange('none')}
-          className={`group flex flex-col items-center text-left rounded-md border p-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+          className={`group flex flex-col items-center rounded-control border p-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
             value === 'none'
-              ? 'border-blue-600 bg-blue-50/50 ring-1 ring-blue-600/25'
-              : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+              ? 'border-accent bg-accent-soft'
+              : 'border-line bg-surface hover:border-line-strong hover:bg-raised'
           }`}
         >
-          <div className="w-full aspect-square rounded-sm bg-slate-50 border border-slate-200/80 flex flex-col items-center justify-center text-slate-500">
-            <QrCode className={compact ? 'w-6 h-6 text-slate-700' : 'w-8 h-8 text-slate-700'} />
-            <span className="text-[10px] font-mono text-slate-400 mt-1">QR only</span>
+          <div className="flex aspect-square w-full flex-col items-center justify-center rounded-[3px] border border-line bg-raised text-muted">
+            <QrCode className={compact ? 'h-6 w-6 text-ink' : 'h-8 w-8 text-ink'} aria-hidden="true" />
+            <span className="mt-1 font-mono text-[10px] text-faint">QR only</span>
           </div>
           <span
-            className={`mt-1.5 text-[11px] font-medium leading-tight text-center truncate w-full px-0.5 ${
-              value === 'none' ? 'text-blue-800' : 'text-slate-700'
+            className={`mt-1.5 w-full truncate px-0.5 text-center text-[11px] font-medium leading-tight ${
+              value === 'none' ? 'text-accent-ink' : 'text-ink'
             }`}
           >
             Plain QR

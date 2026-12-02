@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { QrCode } from 'lucide-react';
 import { api, type AuthSessionResponse } from '../lib/api';
+import { PublicShell } from '../components/PublicShell';
+import { Button } from '../components/ui/Button';
 
 interface LoginPageProps {
   configured: boolean;
@@ -53,123 +54,153 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
   };
 
   return (
-    <div className="min-h-[100dvh] bg-slate-50 flex flex-col justify-center px-4 py-8 sm:py-12">
-      <div className="w-full max-w-md mx-auto">
-        <div className="flex items-center gap-2.5 mb-6">
-          <span className="w-9 h-9 rounded-md bg-slate-900 text-white flex items-center justify-center">
-            <QrCode className="w-5 h-5" />
-          </span>
-          <div>
-            <span
-              className="text-lg font-bold tracking-tight text-slate-900 block leading-tight"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              Tapify
-            </span>
-            <span className="text-xs text-slate-500">QR Redirect Bridge</span>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-lg p-5 sm:p-7">
-          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
-            {configured ? 'Sign in to Tapify' : 'Set up admin account'}
-          </h1>
-          <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
-            {configured
-              ? 'Sign in with your administrator or client portal credentials to manage QR redirect destinations and analytics.'
-              : 'Create the main admin login for this Tapify workspace. Once claimed, this setup screen locks automatically.'}
+    <PublicShell className="max-w-5xl self-start lg:self-center">
+      <div className="grid items-center gap-6 lg:grid-cols-12 lg:gap-12 xl:gap-16">
+        <aside className="mx-auto flex w-full max-w-md flex-col lg:col-span-5 lg:mx-0 lg:max-w-none">
+          <p className="font-display text-[1.25rem] leading-[1.3] text-ink sm:text-[1.375rem] lg:text-[1.5rem] lg:leading-[1.25]">
+            <span className="block">One printed code.</span>
+            <span className="block">One destination you can change.</span>
           </p>
 
-          {notice && (
-            <p className="mt-4 text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-md px-3 py-2.5">
-              {notice}
-            </p>
-          )}
-
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
-            <div>
-              <label htmlFor="admin-email" className="block text-xs font-medium text-slate-700 mb-1.5">
-                {configured ? 'Email address' : 'Admin email'}
-              </label>
-              <input
-                id="admin-email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
-                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-              />
+          <div className="mt-5 rounded-control border border-line bg-raised px-4 py-3 lg:mt-8">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12px] text-muted">
+              <span>Card</span>
+              <span className="mono-id font-medium text-ink">K8R4N2</span>
+              <span className="text-faint" aria-hidden="true">
+                →
+              </span>
+              <span className="sr-only">redirects to</span>
+              <span className="mono-id font-medium text-accent">/q/K8R4N2</span>
+              <span className="text-faint" aria-hidden="true">
+                →
+              </span>
+              <span className="sr-only">redirects to</span>
+              <span className="mono-id text-muted">destination</span>
             </div>
+          </div>
 
-            <div>
-              <label htmlFor="admin-password" className="block text-xs font-medium text-slate-700 mb-1.5">
-                {configured ? 'Password' : 'Create password (min. 8 characters)'}
-              </label>
-              <input
-                id="admin-password"
-                name="password"
-                type="password"
-                autoComplete={configured ? 'current-password' : 'new-password'}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={configured ? 'Enter password' : 'At least 8 characters'}
-                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-              />
-            </div>
+          <ul className="mt-10 hidden border-t border-line text-[12px] leading-relaxed text-muted lg:block">
+            <li className="border-b border-line py-2.5 font-mono text-[12px] tracking-[-0.01em]">
+              302 · no-store
+            </li>
+            <li className="border-b border-line py-2.5">Cards are inactive until assigned</li>
+            <li className="py-2.5">The printed code never changes.</li>
+          </ul>
+        </aside>
 
-            {!configured && (
-              <div>
-                <label
-                  htmlFor="admin-confirm-password"
-                  className="block text-xs font-medium text-slate-700 mb-1.5"
-                >
-                  Confirm password
-                </label>
-                <input
-                  id="admin-confirm-password"
-                  name="confirmPassword"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter password"
-                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                />
-              </div>
-            )}
-
-            {error && (
-              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2" role="alert">
-                {error}
+        <div className="mx-auto w-full max-w-md lg:col-span-7 lg:mx-0 lg:max-w-none">
+          <div className="panel overflow-hidden">
+            <div className="px-6 pb-6 pt-7 sm:px-8 sm:pb-8 sm:pt-9">
+              <h1 className="text-[1.75rem] leading-[1.1] text-ink">
+                {configured ? 'Sign in' : 'Set up admin account'}
+              </h1>
+              <p className="mt-2 text-[14px] leading-relaxed text-muted">
+                {configured
+                  ? 'Sign in to manage card destinations and review scans.'
+                  : 'Create the workspace’s first admin account — setup closes once it exists.'}
               </p>
-            )}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full px-4 min-h-[44px] py-2.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer"
-            >
-              {submitting
-                ? configured
-                  ? 'Signing in…'
-                  : 'Setting up account…'
-                : configured
-                  ? 'Sign in'
-                  : 'Claim admin account'}
-            </button>
-          </form>
+              {notice && (
+                <p className="mt-5 rounded-control border border-accent/20 bg-accent-soft px-3.5 py-3 text-[13px] leading-relaxed text-ink">
+                  {notice}
+                </p>
+              )}
+
+              <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
+                <div>
+                  <label htmlFor="admin-email" className="label">
+                    {configured ? 'Email address' : 'Admin email'}
+                  </label>
+                  <input
+                    id="admin-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@company.com"
+                    className="input min-h-11 sm:min-h-10"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="admin-password" className="label">
+                    {configured ? 'Password' : 'Create password'}
+                  </label>
+                  <input
+                    id="admin-password"
+                    name="password"
+                    type="password"
+                    autoComplete={configured ? 'current-password' : 'new-password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={configured ? 'Enter password' : 'Choose a password'}
+                    aria-describedby={!configured ? 'admin-password-hint' : undefined}
+                    className="input min-h-11 sm:min-h-10"
+                  />
+                  {!configured && (
+                    <p id="admin-password-hint" className="hint">
+                      Use at least 8 characters.
+                    </p>
+                  )}
+                </div>
+
+                {!configured && (
+                  <div>
+                    <label htmlFor="admin-confirm-password" className="label">
+                      Confirm password
+                    </label>
+                    <input
+                      id="admin-confirm-password"
+                      name="confirmPassword"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Re-enter password"
+                      className="input min-h-11 sm:min-h-10"
+                    />
+                  </div>
+                )}
+
+                {error && (
+                  <p
+                    role="alert"
+                    className="rounded-control border border-negative/30 bg-negative-soft px-3.5 py-2.5 text-[13px] leading-5 text-negative-ink"
+                  >
+                    {error}
+                  </p>
+                )}
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  className="min-h-11 w-full sm:min-h-10"
+                  disabled={submitting}
+                >
+                  {submitting
+                    ? configured
+                      ? 'Signing in…'
+                      : 'Setting up account…'
+                    : configured
+                      ? 'Sign in'
+                      : 'Claim admin account'}
+                </Button>
+              </form>
+            </div>
+
+            <p className="border-t border-line bg-raised px-6 py-3.5 text-[12px] leading-relaxed text-muted sm:px-8">
+              {configured
+                ? 'Only the dashboard can change a card destination.'
+                : 'The first account becomes the workspace admin.'}
+            </p>
+          </div>
         </div>
-
-        <p className="text-xs text-slate-500 mt-5 text-center leading-relaxed">
-          Every printed QR encodes a permanent <code className="font-mono text-slate-700">/q/code</code>{' '}
-          route with 302 no-store forwarding.
-        </p>
       </div>
-    </div>
+    </PublicShell>
   );
 }

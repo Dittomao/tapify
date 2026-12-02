@@ -17,9 +17,12 @@ import {
   groupQrsByBatch,
   isTemporaryTestOrigin,
   isValidCode,
-  NO_STORE_HEADERS,
+  MAX_PROFILE_LINKS,
   normalizeCode,
+  normalizeProfileLink,
+  NO_STORE_HEADERS,
   validateDestinationUrl,
+  validateProfileInput,
 } from './index';
 import type { QrLink } from './types';
 
@@ -30,6 +33,7 @@ function makeLink(overrides: Partial<QrLink> = {}): QrLink {
     serial: 'TPF-0001',
     label: 'Sharma Dental — Front Desk',
     destination_url: 'https://g.page/r/sharma-dental/review',
+    destination_type: 'redirect',
     status: 'active',
     redirect_mode: 'direct',
     scan_count: 10,
@@ -109,6 +113,19 @@ test('buildRedirectUrl encodes redirect bridge path and CSV protects against for
   const csv = formatQrManifestCsv([makeLink({ label: 'Acme, Inc.' })], 'https://go.tapify.app');
   assert.ok(csv.includes('"Acme, Inc."'));
   assert.ok(csv.includes('https://go.tapify.app/q/7K2M9Q'));
+
+  const profileCsv = formatQrManifestCsv(
+    [
+      makeLink({
+        code: 'PROF1',
+        destination_url: null,
+        destination_type: 'profile',
+      }),
+    ],
+    'https://go.tapify.app/'
+  );
+  assert.ok(profileCsv.includes('https://go.tapify.app/p/PROF1'));
+  assert.ok(profileCsv.includes('profile'));
 });
 
 test('isTemporaryTestOrigin flags workers.dev and local preview hosts while allowing custom domains', () => {
@@ -254,4 +271,145 @@ test('batch grouping correlates bulk QR codes by batch_id, tracks owners, and su
   assert.ok(csv.includes('BCH-4K9M'));
   assert.ok(csv.includes('Downtown Promo'));
   assert.ok(csv.includes('Maya Salon'));
+});
+
+test('profile validation normalizes links, enforces limits, and rejects unsafe input', () => {
+  const website = validateProfileInput({
+    displayName: '  Kora Coffee  ',
+    headline: '  Roasters  ',
+    bio: '  Open daily  ',
+    links: [{ kind: 'website', url: 'https://koracoffee.test' }],
+  });
+  assert.equal(website.valid, true);
+  if (!website.valid) return;
+  assert.equal(website.value.displayName, 'Kora Coffee');
+  assert.equal(website.value.headline, 'Roasters');
+  assert.equal(website.value.bio, 'Open daily');
+  assert.equal(website.value.links[0]?.label, 'Website');
+  assert.equal(website.value.links[0]?.position, 0);
+  assert.equal(website.value.links[0]?.visible, true);
+
+  const email = validateProfileInput({
+    displayName: 'Kora',
+    links: [{ kind: 'email', url: 'mailto:Hello@Kora.Test' }],
+  });
+  assert.equal(email.valid, true);
+  if (email.valid) assert.equal(email.value.links[0]?.url, 'mailto:Hello@Kora.Test');
+
+  const phone = validateProfileInput({
+    displayName: 'Kora',
+    links: [{ kind: 'phone', url: 'tel: +1 (555) 123-4567' }],
+  });
+  assert.equal(phone.valid, true);
+  if (phone.valid) assert.equal(phone.value.links[0]?.url, 'tel:+15551234567');
+
+  const whatsappNumber = validateProfileInput({
+    displayName: 'Kora',
+    links: [{ kind: 'whatsapp', url: '+1 555 123 4567' }],
+  });
+  assert.equal(whatsappNumber.valid, true);
+  if (whatsappNumber.valid) {
+    assert.equal(whatsappNumber.value.links[0]?.url, 'https://wa.me/15551234567');
+  }
+
+  const whatsappUrl = normalizeProfileLink('whatsapp', 'https://wa.me/15551234567');
+  assert.equal(whatsappUrl.valid, true);
+  if (whatsappUrl.valid) assert.equal(whatsappUrl.url, 'https://wa.me/15551234567');
+
+  for (const unsafe of [
+    'javascript:alert(1)',
+    'data:text/html,hello',
+    'file:///etc/passwd',
+    'http://koracoffee.test',
+    'ftp://koracoffee.test',
+  ]) {
+    const result = normalizeProfileLink('website', unsafe);
+    assert.equal(result.valid, false, unsafe);
+  }
+
+  const unsafeInstagram = normalizeProfileLink('instagram', 'javascript:alert(1)');
+  assert.equal(unsafeInstagram.valid, false);
+
+  const missingName = validateProfileInput({
+    displayName: '   ',
+    links: [{ kind: 'website', url: 'https://example.com' }],
+  });
+  assert.equal(missingName.valid, false);
+
+  const noLinks = validateProfileInput({ displayName: 'Kora', links: [] });
+  assert.equal(noLinks.valid, false);
+
+  const tooManyLinks = validateProfileInput({
+    displayName: 'Kora',
+    links: Array.from({ length: MAX_PROFILE_LINKS + 1 }, () => ({
+      kind: 'website' as const,
+      url: 'https://example.com',
+    })),
+  });
+  assert.equal(tooManyLinks.valid, false);
+
+  const invalidAvatar = validateProfileInput({
+    displayName: 'Kora',
+    avatarDataUrl: 'data:text/html;base64,PGgxPmhpPC9oMT4=',
+    links: [{ kind: 'website', url: 'https://example.com' }],
+  });
+  assert.equal(invalidAvatar.valid, false);
+
+  const oversizedAvatar = validateProfileInput({
+    displayName: 'Kora',
+    avatarDataUrl: `data:image/png;base64,${'A'.repeat(400_000)}`,
+    links: [{ kind: 'website', url: 'https://example.com' }],
+  });
+  assert.equal(oversizedAvatar.valid, false);
+
+  const tooLong = validateProfileInput({
+    displayName: 'A'.repeat(81),
+    headline: 'H'.repeat(121),
+    bio: 'B'.repeat(281),
+    links: [{ kind: 'website', label: 'L'.repeat(61), url: 'https://example.com' }],
+  });
+  assert.equal(tooLong.valid, false);
+  if (!tooLong.valid) assert.ok(tooLong.errors.length >= 4);
+});
+
+test('catalog treats hosted profile cards as real destinations in search and filters', () => {
+  const profile = makeLink({
+    id: 30,
+    code: 'PROF30',
+    label: 'Kora Profile',
+    destination_url: null,
+    destination_type: 'profile',
+    status: 'active',
+  });
+  const redirect = makeLink({ id: 31, code: 'REDIR1' });
+  const unassigned = makeLink({
+    id: 32,
+    code: 'EMPTY1',
+    destination_url: null,
+    destination_type: 'redirect',
+    status: 'unassigned',
+  });
+  const links = [profile, redirect, unassigned];
+
+  const profileFacet = collectCatalogFacets(links).domains.find(
+    (domain) => domain.value === '__profile__'
+  );
+  assert.equal(profileFacet?.count, 1);
+
+  assert.deepEqual(
+    filterAndSortQrs(links, { domain: '__profile__' }).map((link) => link.code),
+    ['PROF30']
+  );
+  assert.deepEqual(
+    filterAndSortQrs(links, { domain: '__none__' }).map((link) => link.code),
+    ['EMPTY1']
+  );
+  assert.deepEqual(
+    filterAndSortQrs(links, { q: 'profile page' }).map((link) => link.code),
+    ['PROF30']
+  );
+  assert.deepEqual(
+    filterAndSortQrs(links, { q: '/p/prof30' }).map((link) => link.code),
+    ['PROF30']
+  );
 });

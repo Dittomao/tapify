@@ -1,19 +1,19 @@
 # Tapify — Current Context
 
-**Last updated:** 2026-11-28
-**Status:** context committed; application scaffold next
+**Last updated:** 2026-12-02
+**Status:** redirect bridge, dashboard, client portal and hosted profile pages implemented
 **Repository:** `Dittomao/tapify` (private)
 
 ## What we are building
 
-A **QR redirect bridge** with an admin dashboard.
+A **QR redirect bridge** with an admin dashboard and an optional hosted profile page.
 
 1. The admin creates a QR code (one at a time or in bulk).
 2. The QR encodes a permanent URL: `https://<domain>/q/<code>`.
 3. The QR is printed on a physical card by the owner, outside this dashboard.
-4. On first scan, the QR opens an admin activation page. The admin logs in, sets the destination, and activates it.
-5. Every later scan returns a **302** redirect to the configured destination.
-6. The admin can edit the destination later from `/admin`. The printed QR never changes.
+4. On first scan, the QR opens a public activation page. The first scanner chooses one destination type: a redirect URL or a hosted profile page, and activates the card.
+5. Every later scan returns a **302** redirect: either to the configured destination URL, or to `/p/<code>` for a profile card.
+6. After activation, only the admin can edit the destination or profile from `/admin`. The printed QR never changes.
 
 ## The one-sentence model
 
@@ -29,8 +29,10 @@ The QR is a street address. The dashboard is the forwarding address book. The de
 | Dashboard | React + TypeScript + Vite |
 | Redirect status | **302 Found**, never 301 |
 | Caching | `Cache-Control: no-store` |
-| Mapping | One QR = one destination URL |
-| Activation | First scan → admin login → set destination → activate |
+| Mapping | One QR = one active destination type: redirect URL or hosted profile page |
+| Activation | First scan → public setup (redirect or profile) → active |
+| Profile pages | Hosted at `/p/<code>` with avatar, name, bio and up to 12 links; server-rendered OG previews |
+| Profile edits | Admin only after activation; clients are read-only |
 | Later edits | Only `/admin`, never through the public scan route |
 | QR generation | Dashboard generates SVG/PNG; single + bulk |
 | Analytics | Total scans, last scan, daily counts per QR |
@@ -43,7 +45,6 @@ The QR is a street address. The dashboard is the forwarding address book. The de
 - Card design studio
 - PDF/PNG card sheet generation
 - Physical inventory or manufacturing statuses
-- Customer profile pages with multiple links
 - NFC writing / diagnostics
 - Reseller accounts and rewards
 - Online payments
@@ -54,22 +55,17 @@ These can return later as separate features. Do not add them without a new decis
 
 1. Final domain name (short, permanent, owned by the owner).
 2. Expected scans per day (free-tier sizing).
-3. Whether the first-scan activation uses a full admin login or a single long passphrase.
-4. Whether a branded one-button landing page is ever needed; current default is direct 302.
-5. Whether bulk destination assignment by CSV is needed after printing.
+3. Whether a branded one-button landing page is ever needed; redirect cards use a direct 302, profile cards use `/p/<code>`.
+4. Whether bulk destination assignment by CSV is needed after printing.
+5. Whether per-link click analytics should be added later.
 
 ## Next tasks
 
-1. Scaffold the React dashboard and Cloudflare Worker.
-2. Implement `qr_links` + D1 migration and local database.
-3. Implement `/q/:code` redirect with 302 + `no-store`.
-4. Implement admin login and session.
-5. Implement create/edit/disable QR and SVG/PNG download.
-6. Implement bulk QR creation + ZIP/CSV.
-7. Implement first-scan activation.
-8. Implement scan counters and daily analytics.
-9. Deploy to a test subdomain.
-10. Print one physical test card and verify the whole loop.
+1. Apply migration `0004_profile_pages.sql` to the production D1 database.
+2. Deploy the Worker with `/p/*` in `run_worker_first` and verify OG previews on a test subdomain.
+3. Print one physical test card and verify redirect, profile and first-scan setup end to end.
+4. Decide the final domain before printing production cards.
+5. Consider per-link analytics only after the profile feature is live.
 
 ## Source-of-truth documents
 

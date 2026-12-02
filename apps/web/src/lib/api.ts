@@ -2,6 +2,7 @@ import type {
   ClientAccountSummary,
   ClientStatus,
   OverviewResponse,
+  ProfileInput,
   QrDetailResponse,
   QrLink,
   QrRequestRecord,
@@ -32,6 +33,8 @@ export interface PublicQrResponse {
   code: string;
   serial: string | null;
   status: QrStatus | 'not_found';
+  destinationType?: 'redirect' | 'profile';
+  profileUrl?: string;
   redirectUrl?: string;
 }
 
@@ -168,11 +171,20 @@ export const api = {
   },
 
   activateQr: (code: string, destinationUrl: string, label?: string) =>
-    requestJson<{ qr: QrLink; redirectUrl: string }>(
+    requestJson<{ qr: QrLink; redirectUrl: string; destinationType?: string }>(
       `/api/activate/${encodeURIComponent(code)}`,
       {
         method: 'POST',
-        body: JSON.stringify({ destinationUrl, label }),
+        body: JSON.stringify({ mode: 'redirect', destinationUrl, label }),
+      }
+    ),
+
+  activateProfile: (code: string, profile: ProfileInput, label?: string) =>
+    requestJson<{ qr: QrLink; profileUrl: string; redirectUrl: string; destinationType?: string }>(
+      `/api/activate/${encodeURIComponent(code)}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ mode: 'profile', profile, label }),
       }
     ),
 
@@ -210,10 +222,24 @@ export const api = {
 
   getQrDetail: (id: number) => requestJson<QrDetailWithOrigin>(`/api/admin/qr/${id}`),
 
-  updateQr: (id: number, patch: { label?: string; serial?: string; destinationUrl?: string }) =>
+  updateQr: (
+    id: number,
+    patch: {
+      label?: string;
+      serial?: string;
+      destinationUrl?: string;
+      destinationType?: 'redirect' | 'profile';
+    }
+  ) =>
     requestJson<QrDetailWithOrigin>(`/api/admin/qr/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
+    }),
+
+  saveQrProfile: (id: number, profile: ProfileInput, label?: string) =>
+    requestJson<QrDetailWithOrigin>(`/api/admin/qr/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ mode: 'profile', profile, label }),
     }),
 
   updateQrStatus: (id: number, status: QrStatus) =>
