@@ -1,5 +1,7 @@
 # Roadmap
 
+> **Implementation status (2026-12-02):** Phases 0–4 and the test deployment path are implemented, and the hosted profile mode from ADR 0006 is live. The checkboxes below are the original plan and are kept for history.
+
 ## Phase 0 — Context and repository
 
 - [x] Commit product research, decisions and data model.
@@ -29,12 +31,12 @@
 ## Phase 3 — First-scan activation
 
 - [ ] Neutral unassigned page.
-- [ ] Admin login from the scan page.
-- [ ] Destination form and Activate button.
-- [ ] After activation, no edit form on the public route.
+- [ ] Open first-scan setup (no password) with redirect or profile mode.
+- [ ] Destination form, profile editor and Activate button.
+- [ ] After activation, no edit form on the public route; clients are read-only.
 - [ ] Audit log for activation and changes.
 
-**Exit test:** scan an unassigned code, log in, activate it, scan again, land on the destination.
+**Exit test:** scan an unassigned code, choose redirect or profile, activate it, scan again, land on the destination.
 
 ## Phase 4 — Analytics
 
@@ -57,6 +59,6 @@
 
 - [ ] NFC copy link (same URL).
 - [ ] Google Maps → review link helper.
-- [ ] Branded one-button landing page.
+- [ ] Per-link click analytics on hosted profiles.
 - [ ] Bulk destination assignment by CSV.
 - [ ] Reseller accounts.
