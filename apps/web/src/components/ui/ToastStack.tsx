@@ -3,14 +3,15 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { motion, useReducedMotion } from 'framer-motion';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import './ToastStack.css';
 
@@ -56,7 +57,11 @@ type ToastAction =
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 const MAX_VISIBLE = 3;
-const MAX_RENDERED = MAX_VISIBLE + 3;
+/** The block's own row: 64px tall, 10px apart, 14px of each tucked card showing. */
+const TOAST_H = 64;
+const TOAST_GAP = 10;
+const PEEK = 14;
+const TOAST_SPRING = { type: 'spring', stiffness: 380, damping: 34, mass: 1 } as const;
 const MAX_ANNOUNCEMENTS = 4;
 const DEFAULT_DURATION_MS = 5000;
 /** Keep in sync with the exit transition in ToastStack.css. */
@@ -187,8 +192,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [pageHidden, setPageHidden] = useState(
     () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
   );
+  const still = useReducedMotion();
 
-  const listRef = useRef<HTMLOListElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const exitTimers = useRef(new Map<string, number>());
   const returnFocus = useRef(new Map<string, HTMLElement>());
   const focusIntent = useRef<{ toastId: string; returnTo: HTMLElement | null } | null>(
@@ -240,13 +246,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setFocusExpanded(false);
   }, [toasts.length]);
 
-  // The list is bottom-anchored; keep the newest card in view when it outgrows the viewport.
-  useLayoutEffect(() => {
-    const list = listRef.current;
-    if (!list) return;
-    list.scrollTop = list.scrollHeight;
-  }, [expanded, toasts.length]);
-
   const markFocusIntentIfNeeded = useCallback((id: string) => {
     const list = listRef.current;
     if (!list) return;
@@ -280,7 +279,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     if (
       active instanceof HTMLElement &&
       active.isConnected &&
-      active.closest('.tap-toast-list')
+      active.closest('.tst-dock')
     ) {
       return;
     }
@@ -294,7 +293,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
     const list = listRef.current;
     const closes = list?.querySelectorAll<HTMLButtonElement>(
-      '.tap-toast-slot:not([inert]) .tap-toast-close'
+      '.tst-toast:not([inert]) .tst-x'
     );
     const nextClose = closes && closes.length > 0 ? closes[closes.length - 1] : null;
 
@@ -314,7 +313,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       if (
         activeElement instanceof HTMLElement &&
         activeElement !== document.body &&
-        !activeElement.closest('.tap-toast-list')
+        !activeElement.closest('.tst-dock')
       ) {
         returnFocus.current.set(id, activeElement);
       }
@@ -373,24 +372,38 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(() => ({ toast, dismiss, clear }), [clear, dismiss, toast]);
 
-  // Depth counts active cards newer than this one, so removing the front card
-  // promotes the card above it while the exiting card collapses in place.
+  // Newest first: the front of the stack is the most recent toast. Depth is
+  // how many active cards are newer, so removing the front promotes the one
+  // above it while an exiting card keeps its place and slides away.
+  const frontFirst = [...toasts].reverse();
+  const shownToasts = frontFirst.slice(0, MAX_VISIBLE + 1);
+  const activeCount = frontFirst.filter((item) => !item.exiting).length;
+  const count = Math.max(1, Math.min(MAX_VISIBLE, activeCount));
+  const listH = count * TOAST_H + (count - 1) * TOAST_GAP;
+  const stackH = TOAST_H + (count - 1) * PEEK;
+
   const depthById = new Map<string, number>();
   let newerActive = 0;
-  for (let index = toasts.length - 1; index >= 0; index -= 1) {
-    const item = toasts[index];
-    if (!item) continue;
+  for (const item of frontFirst) {
     depthById.set(item.id, Math.min(newerActive, MAX_VISIBLE - 1));
     if (!item.exiting) newerActive += 1;
   }
 
+  const place = (depth: number) => {
+    if (expanded) {
+      return {
+        y: (count - 1 - Math.min(depth, count - 1)) * (TOAST_H + TOAST_GAP),
+        scale: 1,
+      };
+    }
+    const d = Math.min(depth, count - 1);
+    const top = (listH - stackH) / 2;
+    return { y: top + (count - 1 - d) * PEEK, scale: 1 - d * 0.05 };
+  };
+
   const portalRoot = typeof document === 'undefined' ? null : document.body;
   const politeAnnouncements = announcements.filter((item) => !item.assertive);
   const assertiveAnnouncements = announcements.filter((item) => item.assertive);
-  // Keep a burst from mounting hundreds of transient exit slots. The newest
-  // cards (active + the three closest exiting) are always the ones rendered.
-  const visibleToasts =
-    toasts.length > MAX_RENDERED ? toasts.slice(-MAX_RENDERED) : toasts;
 
   return (
     <ToastContext.Provider value={value}>
@@ -432,102 +445,117 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               ))}
             </div>
 
-            {visibleToasts.length > 0 && (
-              <ol
-                ref={listRef}
-                className="tap-toast-list"
-                aria-label="Notifications"
-                data-expanded={expanded ? 'true' : undefined}
-                onPointerEnter={(event) => {
-                  if (event.pointerType !== 'touch') setPointerExpanded(true);
-                }}
-                onPointerLeave={(event) => {
-                  if (event.pointerType !== 'touch') setPointerExpanded(false);
-                }}
-                onFocusCapture={(event) => {
-                  if (
-                    event.target instanceof HTMLElement &&
-                    event.target.matches(':focus-visible')
-                  ) {
-                    setFocusExpanded(true);
+            {shownToasts.length > 0 && (
+              <div className="tst-dock">
+                <div
+                  ref={listRef}
+                  className="tst"
+                  role="region"
+                  aria-label="Notifications"
+                  data-open={expanded || undefined}
+                  style={
+                    { height: listH, '--tst-r': '20px' } as CSSProperties
                   }
-                }}
-                onBlurCapture={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                    setFocusExpanded(false);
-                  }
-                }}
-              >
-                {visibleToasts.map((item) => {
-                  const depth = depthById.get(item.id) ?? 0;
-                  const collapsed = !expanded && depth > 0 && !item.exiting;
-                  const Icon = TONE_ICONS[item.tone];
-                  const spokenTone = TONE_SPOKEN[item.tone];
-                  const titleId = `${item.id}-title`;
+                  onPointerEnter={(event) => {
+                    if (event.pointerType !== 'touch') setPointerExpanded(true);
+                  }}
+                  onPointerLeave={(event) => {
+                    if (event.pointerType !== 'touch') setPointerExpanded(false);
+                  }}
+                  onFocusCapture={(event) => {
+                    if (
+                      event.target instanceof HTMLElement &&
+                      event.target.matches(':focus-visible')
+                    ) {
+                      setFocusExpanded(true);
+                    }
+                  }}
+                  onBlurCapture={(event) => {
+                    if (
+                      !event.currentTarget.contains(event.relatedTarget as Node | null)
+                    ) {
+                      setFocusExpanded(false);
+                    }
+                  }}
+                >
+                  {shownToasts.map((item) => {
+                    const depth = depthById.get(item.id) ?? 0;
+                    const front = depth === 0;
+                    const collapsed = !expanded && !front && !item.exiting;
+                    const Icon = TONE_ICONS[item.tone];
+                    const spokenTone = TONE_SPOKEN[item.tone];
+                    const titleId = `${item.id}-title`;
+                    const position = place(depth);
+                    const interactive = expanded || front;
 
-                  return (
-                    <li
-                      key={item.id}
-                      className="tap-toast-slot"
-                      data-toast-id={item.id}
-                      data-depth={depth}
-                      data-collapsed={collapsed ? 'true' : undefined}
-                      data-exiting={item.exiting ? 'true' : undefined}
-                      inert={item.exiting || collapsed ? true : undefined}
-                    >
-                      <div className="tap-toast-fold">
-                        <div
-                          className="tap-toast-card"
-                          data-tone={item.tone}
-                          role="group"
-                          aria-labelledby={titleId}
-                        >
-                          <Icon
-                            className="tap-toast-icon"
-                            size={16}
-                            strokeWidth={2}
-                            aria-hidden="true"
-                          />
-                          <div className="tap-toast-copy">
-                            <p className="tap-toast-title" id={titleId}>
-                              {spokenTone && (
-                                <span className="tap-toast-sr-only">{spokenTone}: </span>
-                              )}
-                              {item.title}
-                            </p>
-                            {item.description && (
-                              <p className="tap-toast-description">{item.description}</p>
+                    return (
+                      <motion.div
+                        key={item.id}
+                        className="tst-toast"
+                        data-kind={item.tone === 'neutral' ? 'info' : item.tone}
+                        data-front={front || undefined}
+                        data-toast-id={item.id}
+                        style={{ height: TOAST_H, zIndex: MAX_VISIBLE - depth }}
+                        initial={{ y: place(0).y + 24, scale: 1, opacity: 0, x: 0 }}
+                        animate={
+                          item.exiting
+                            ? { y: position.y, scale: position.scale, opacity: 0, x: 60 }
+                            : { y: position.y, scale: position.scale, opacity: 1, x: 0 }
+                        }
+                        transition={
+                          still
+                            ? { duration: 0 }
+                            : item.exiting
+                              ? { duration: EXIT_MS / 1000, ease: [0.4, 0, 1, 1] }
+                              : TOAST_SPRING
+                        }
+                        role="group"
+                        aria-labelledby={titleId}
+                        aria-hidden={collapsed ? true : undefined}
+                        inert={collapsed ? true : undefined}
+                      >
+                        <span className="tst-icon">
+                          <Icon size={18} strokeWidth={2} aria-hidden="true" />
+                        </span>
+                        <span className="tst-text">
+                          <b id={titleId}>
+                            {spokenTone && (
+                              <span className="tap-toast-sr-only">{spokenTone}: </span>
                             )}
-                            {item.action && (
-                              <button
-                                type="button"
-                                className="tap-toast-action"
-                                onClick={() => {
-                                  try {
-                                    item.action?.onClick();
-                                  } finally {
-                                    dismiss(item.id);
-                                  }
-                                }}
-                              >
-                                {item.action.label}
-                              </button>
-                            )}
-                          </div>
+                            {item.title}
+                          </b>
+                          {item.description && <span>{item.description}</span>}
+                        </span>
+                        {item.action && (
                           <button
                             type="button"
-                            className="tap-toast-close"
-                            aria-label={`Dismiss notification: ${item.title}`}
-                            onClick={() => dismiss(item.id)}
+                            className="tst-act"
+                            tabIndex={interactive ? 0 : -1}
+                            onClick={() => {
+                              try {
+                                item.action?.onClick();
+                              } finally {
+                                dismiss(item.id);
+                              }
+                            }}
                           >
-                            <X size={14} strokeWidth={2} aria-hidden="true" />
+                            {item.action.label}
                           </button>
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
+                        )}
+                        <button
+                          type="button"
+                          className="tst-x"
+                          aria-label={`Dismiss notification: ${item.title}`}
+                          tabIndex={interactive ? 0 : -1}
+                          onClick={() => dismiss(item.id)}
+                        >
+                          <X size={16} strokeWidth={2} aria-hidden="true" />
+                        </button>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </>,
           portalRoot
