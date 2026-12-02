@@ -198,6 +198,7 @@ export function createWorkerHandler(
           headers: {
             'Content-Type': avatar.mime,
             'Cache-Control': 'public, max-age=300',
+            'X-Content-Type-Options': 'nosniff',
           },
         });
       }
@@ -238,7 +239,11 @@ export function createWorkerHandler(
           }),
           {
             status: 200,
-            headers: { 'Content-Type': 'text/html; charset=utf-8', ...NO_STORE_HEADERS },
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'X-Content-Type-Options': 'nosniff',
+              ...NO_STORE_HEADERS,
+            },
           }
         );
       }

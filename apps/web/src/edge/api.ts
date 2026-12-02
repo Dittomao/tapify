@@ -342,6 +342,7 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
     }
     res.setHeader('Content-Type', avatar.mime);
     res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.send(Buffer.from(avatar.data, 'base64'));
   });
 
@@ -368,6 +369,7 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
     }
     res
       .status(200)
+      .set('X-Content-Type-Options', 'nosniff')
       .type('html')
       .send(
         renderProfilePage(profile, {

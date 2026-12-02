@@ -3,12 +3,12 @@
 **Tapify is a QR redirect bridge and admin dashboard.** One printed QR code points to a permanent Tapify URL. The dashboard decides where that URL currently sends the visitor. Change the destination anytime without reprinting the card.
 
 ```
-QR / card  →  tapify domain /q/CODE  →  D1 lookup  →  302  →  destination URL or /p/CODE
+QR / card  ->  tapify domain /q/CODE  ->  D1 lookup  ->  302  ->  destination URL or /p/CODE
 ```
 
 ## Current status
 
-This repository starts as a **context-first scaffold**. The product research, decisions, data model, and project rules are committed. The application code is the next phase.
+The application is implemented: React dashboard, Express local preview, Cloudflare Worker + D1 production path, redirect bridge, hosted profile pages, client portal and analytics. Use `pnpm dev` for the local preview and `pnpm check` before opening a PR.
 
 - **In scope:** QR creation (single + bulk), QR image download, redirect bridge, admin login, destination mapping, hosted profile pages, first-scan activation, per-QR analytics.
 - **Out of scope for now:** card design, printing/PDF, physical inventory, NFC writing, reseller program, per-link analytics.
