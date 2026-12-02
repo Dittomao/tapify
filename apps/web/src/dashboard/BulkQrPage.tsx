@@ -434,7 +434,7 @@ export function BulkQrPage() {
               </div>
 
               <div className="sm:col-span-4">
-                <p className="label">Quantity (1â€“100)</p>
+                <p className="label">Quantity (1–100)</p>
                 <RollingCounter
                   value={countIsValid ? parsedCount : 10}
                   onChange={(next) => setCount(String(next))}

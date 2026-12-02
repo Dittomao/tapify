@@ -201,6 +201,21 @@
   filter: none;
 }
 
+/* a field the form has locked reads as locked */
+.lbi:has(.lbi-field:disabled) .lbi-box {
+  opacity: 0.55;
+}
+
+.lbi:has(.lbi-field:disabled) .lbi-label,
+.lbi-field:disabled,
+.lbi-eye:disabled {
+  cursor: not-allowed;
+}
+
+.lbi-eye:disabled {
+  opacity: 0.4;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lbi-ring path,
   .lbi-gap,

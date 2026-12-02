@@ -212,6 +212,7 @@ export function LabelInput({
             type="button"
             data-show={show}
             tabIndex={-1}
+            disabled={disabled}
             /* keep focus in the field: the eye is a toggle on
                what you are typing, not somewhere to go */
             onPointerDown={(e) => e.preventDefault()}

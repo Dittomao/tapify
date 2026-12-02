@@ -250,6 +250,16 @@ export function RollingCounter({
     else run();
   };
 
+  /* Tapify: the bench block owned its number. A controlled parent that
+     resets it (a form clearing, a batch starting over) must move the
+     digits too, or the field and the form disagree. */
+  useEffect(() => {
+    if (controlledValue === undefined) return;
+    const next = clamp(controlledValue, min, max);
+    if (next !== val.current) bump(next - val.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [controlledValue, min, max]);
+
   /* ── holding a button ──────────────────────────────────── */
   const hold = useRef({ t: 0, since: 0 });
   const release = () => {
