@@ -36,6 +36,14 @@ wrangler d1 migrations apply router-db --local
 wrangler d1 migrations apply router-db --remote
 ```
 
+Production deploys run pending migrations automatically. The Workers Builds deploy command is:
+
+```bash
+npx wrangler d1 migrations apply router-db --remote --force && npx wrangler deploy
+```
+
+Keep that deploy command configured in the Worker's dashboard build settings. A failed migration stops the deploy before the new Worker version is released.
+
 Rules:
 
 - `migrations/` is append-only.
