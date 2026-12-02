@@ -1,0 +1,83 @@
+.tap-card-mix {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.tap-card-mix-track {
+  display: flex;
+  box-sizing: border-box;
+  block-size: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background-color: var(--line);
+}
+
+.tap-card-mix-compact .tap-card-mix-track {
+  block-size: 4px;
+}
+
+.tap-card-mix-segment {
+  flex: none;
+  width: var(--tap-card-mix-width);
+  background-color: var(--tap-card-mix-color);
+}
+
+.tap-card-mix-active {
+  --tap-card-mix-color: var(--positive);
+}
+
+.tap-card-mix-unassigned {
+  --tap-card-mix-color: var(--warning);
+}
+
+.tap-card-mix-disabled {
+  --tap-card-mix-color: var(--faint);
+}
+
+.tap-card-mix-legend {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.tap-card-mix-legend-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  overflow-wrap: anywhere;
+}
+
+.tap-card-mix-dot {
+  flex: none;
+  align-self: center;
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+  border-radius: 50%;
+  background-color: var(--tap-card-mix-color);
+}
+
+.tap-card-mix-count {
+  margin-inline-start: auto;
+  color: var(--ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tap-card-mix-segment {
+    transition: width 160ms var(--chatcn-ease-out-soft, ease-out);
+  }
+
+  @starting-style {
+    .tap-card-mix-segment {
+      width: 0%;
+    }
+  }
+}

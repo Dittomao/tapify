@@ -24,6 +24,7 @@ import { formatDateTime, truncateUrl } from '../lib/format';
 import { StatusText } from '../components/StatusText';
 import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
 import { Badge } from '../components/ui/Badge';
+import { RollingStat } from '../components/ui/RollingStat';
 import { Button } from '../components/ui/Button';
 import { PageHeader } from '../components/ui/PageHeader';
 import { RollingCounter } from '../components/RollingCounter';
@@ -574,7 +575,7 @@ export function ClientsPage() {
             ) : countsUnavailable ? (
               '—'
             ) : (
-              clients.length.toLocaleString()
+              <RollingStat value={clients.length} animateOnMount ariaLabel="Client accounts" />
             )}
           </p>
           <p className="kpi-note">
@@ -596,7 +597,7 @@ export function ClientsPage() {
             ) : countsUnavailable ? (
               '—'
             ) : (
-              totalAssignedQrs.toLocaleString()
+              <RollingStat value={totalAssignedQrs} animateOnMount ariaLabel="Cards with clients" />
             )}
           </p>
           <p className="kpi-note">
@@ -618,7 +619,7 @@ export function ClientsPage() {
             ) : countsUnavailable ? (
               '—'
             ) : (
-              pendingRequestCount.toLocaleString()
+              <RollingStat value={pendingRequestCount} animateOnMount ariaLabel="Pending requests" />
             )}
           </p>
           <p className="kpi-note">
@@ -642,7 +643,7 @@ export function ClientsPage() {
             ) : countsUnavailable ? (
               '—'
             ) : (
-              unownedBlankQrs.length.toLocaleString()
+              <RollingStat value={unownedBlankQrs.length} animateOnMount ariaLabel="Admin inventory" />
             )}
           </p>
           <p className="kpi-note">

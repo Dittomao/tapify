@@ -1,0 +1,151 @@
+.code-confirm-input {
+  min-inline-size: 0;
+}
+
+.code-confirm-input__field {
+  --code-confirm-step: calc(100cqi / var(--code-confirm-length));
+  --code-confirm-focus: var(--focus);
+
+  position: relative;
+  inline-size: 100%;
+  max-inline-size: calc(var(--code-confirm-length) * 3.25rem);
+  container-type: inline-size;
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+}
+
+.code-confirm-input__input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  opacity: 0;
+  font: inherit;
+  font-size: 1rem;
+  text-align: start;
+  /* Each native character advance spans one track, including the gap. */
+  letter-spacing: calc(var(--code-confirm-step) - 1ch);
+  cursor: text;
+}
+
+.code-confirm-input__input:disabled {
+  cursor: not-allowed;
+}
+
+.code-confirm-input__cells {
+  display: grid;
+  grid-template-columns: repeat(var(--code-confirm-length), minmax(0, 1fr));
+  pointer-events: none;
+  user-select: none;
+}
+
+.code-confirm-input__cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-block-size: 2.75rem;
+  aspect-ratio: 1;
+  margin-inline-end: min(0.5rem, calc(var(--code-confirm-step) * 0.14));
+  border: 1px solid color-mix(in srgb, var(--faint) 80%, var(--line-strong));
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: clamp(0.875rem, calc(var(--code-confirm-step) * 0.48), 1.125rem);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.code-confirm-input__cell[data-filled] {
+  background: var(--active);
+}
+
+.code-confirm-input__field[data-disabled] .code-confirm-input__cell {
+  border-color: var(--line-strong);
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.code-confirm-input__field[data-invalid] {
+  --code-confirm-focus: var(--negative);
+}
+
+.code-confirm-input__field[data-invalid] .code-confirm-input__cell {
+  border-color: var(--negative);
+  background: var(--negative-soft);
+  color: var(--negative-ink);
+}
+
+.code-confirm-input__field:focus-within .code-confirm-input__cell[data-selected] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.code-confirm-input__field:focus-within .code-confirm-input__cell[data-active] {
+  border-color: var(--code-confirm-focus);
+  outline: 2px solid var(--code-confirm-focus);
+  outline-offset: 1px;
+}
+
+.code-confirm-input__field:focus-within .code-confirm-input__cell[data-caret]::after {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: 1px;
+  block-size: 1em;
+  background: var(--code-confirm-focus);
+  transform: translate(-50%, -50%);
+  content: '';
+}
+
+.code-confirm-input__cell[data-filled][data-caret='before'] {
+  --code-confirm-caret-position: max(1px, calc(50% - 0.5ch - 0.125rem));
+}
+
+.code-confirm-input__cell[data-caret='after'] {
+  --code-confirm-caret-position: min(calc(100% - 1px), calc(50% + 0.5ch + 0.125rem));
+}
+
+.code-confirm-input__field:focus-within .code-confirm-input__cell[data-caret]::after {
+  inset-inline-start: var(--code-confirm-caret-position, 50%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .code-confirm-input__character {
+    animation: code-confirm-fill 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  @keyframes code-confirm-fill {
+    from {
+      opacity: 0.72;
+      transform: scale(0.94);
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .code-confirm-input__cell {
+    border-color: CanvasText;
+  }
+
+  .code-confirm-input__field[data-invalid] .code-confirm-input__cell {
+    border-style: dashed;
+  }
+
+  .code-confirm-input__field:focus-within .code-confirm-input__cell[data-active] {
+    outline-color: Highlight;
+  }
+
+  .code-confirm-input__field:focus-within .code-confirm-input__cell[data-selected] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .code-confirm-input__field:focus-within .code-confirm-input__cell[data-caret]::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}

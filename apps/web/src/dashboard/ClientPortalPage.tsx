@@ -27,7 +27,9 @@ import { BrandMark } from '../components/BrandMark';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { Badge, type BadgeTone } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import { CardMixBar } from '../components/ui/CardMixBar';
 import { PageHeader } from '../components/ui/PageHeader';
+import { RollingStat } from '../components/ui/RollingStat';
 import { StatusText } from '../components/StatusText';
 import { ScanChart } from '../components/ScanChart';
 import { QrInspectorDrawer } from '../components/QrInspectorDrawer';
@@ -482,10 +484,21 @@ export function ClientPortalPage({
                         </>
                       ) : (
                         <>
-                          <p className="kpi-value">{statusCounts.all.toLocaleString()}</p>
+                          <p className="kpi-value">
+                            <RollingStat value={statusCounts.all} animateOnMount ariaLabel="Assigned cards" />
+                          </p>
                           <p className="kpi-note">
                             {statusCounts.disabled.toLocaleString()} disabled
                           </p>
+                          <CardMixBar
+                            className="mt-2"
+                            counts={{
+                              active: statusCounts.active,
+                              unassigned: statusCounts.unassigned,
+                              disabled: statusCounts.disabled,
+                            }}
+                            total={statusCounts.all}
+                          />
                         </>
                       )}
                     </div>
@@ -499,7 +512,9 @@ export function ClientPortalPage({
                         </>
                       ) : (
                         <>
-                          <p className="kpi-value">{statusCounts.active.toLocaleString()}</p>
+                          <p className="kpi-value">
+                            <RollingStat value={statusCounts.active} animateOnMount ariaLabel="Active cards" />
+                          </p>
                           <p className="kpi-note">
                             {statusCounts.unassigned.toLocaleString()} unassigned
                           </p>
@@ -517,7 +532,7 @@ export function ClientPortalPage({
                       ) : (
                         <>
                           <p className="kpi-value">
-                            {(overview?.scans.today ?? 0).toLocaleString()}
+                            <RollingStat value={overview?.scans.today ?? 0} animateOnMount ariaLabel="Scans today" />
                           </p>
                           <p className="kpi-note">
                             {(overview?.scans.total ?? 0).toLocaleString()} all time
@@ -536,7 +551,7 @@ export function ClientPortalPage({
                       ) : (
                         <>
                           <p className="kpi-value">
-                            {(overview?.scans.last30Days ?? 0).toLocaleString()}
+                            <RollingStat value={overview?.scans.last30Days ?? 0} animateOnMount ariaLabel="30-day scans" />
                           </p>
                           <p className="kpi-note">
                             {(overview?.scans.last7Days ?? 0).toLocaleString()} in the last 7 days

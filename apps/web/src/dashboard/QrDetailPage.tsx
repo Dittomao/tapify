@@ -18,7 +18,10 @@ import { RedirectRoute } from '../components/RedirectRoute';
 import { ScanChart } from '../components/ScanChart';
 import { StatusText } from '../components/StatusText';
 import { Button, buttonClass } from '../components/ui/Button';
+import { CodeConfirmInput } from '../components/ui/CodeConfirmInput';
 import { PageHeader } from '../components/ui/PageHeader';
+import { RollingStat } from '../components/ui/RollingStat';
+import { useToast } from '../components/ui/ToastStack';
 
 interface QrDetailPageProps {
   qrId: number;
@@ -66,6 +69,7 @@ const STATUS_CONFIRMATION: Record<
 
 export function QrDetailPage({ qrId }: QrDetailPageProps) {
   const { navigate } = useRouter();
+  const { toast } = useToast();
   const [detail, setDetail] = useState<QrDetailWithOrigin | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -174,7 +178,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
             : mode === 'profile'
               ? 'Profile page saved. The next scan opens the updated page immediately.'
               : 'Mapping saved. The next scan of this QR uses the updated destination immediately.';
-      setFeedback({ type: 'success', message: successMessage });
+      toast({ title: 'Card saved', description: successMessage, tone: 'success' });
     } catch (err) {
       setFeedback({
         type: 'error',
@@ -201,7 +205,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
         disabled: 'QR code is now Disabled. Visitors see a neutral inactive page.',
         unassigned: 'QR code reset to Unassigned. Next scan opens first-scan activation.',
       };
-      setFeedback({ type: 'success', message: labels[target] });
+      toast({ title: 'Status updated', description: labels[target], tone: 'success' });
     } catch (err) {
       setFeedback({
         type: 'error',
@@ -218,6 +222,11 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
     setDeleteError(null);
     try {
       await api.deleteQr(qrId);
+      toast({
+        title: 'Card deleted',
+        description: `${detail.qr.code} and its profile were permanently removed.`,
+        tone: 'success',
+      });
       navigate('/admin/manage', { replace: true });
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : 'Could not delete this card.');
@@ -705,19 +714,27 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
           <section className="kpi-strip" aria-label="Scan totals for this card">
             <div className="kpi-cell">
               <p className="kpi-label">Today</p>
-              <p className="kpi-value">{analytics.today.toLocaleString()}</p>
+              <p className="kpi-value">
+                <RollingStat value={analytics.today} animateOnMount ariaLabel="Scans today" />
+              </p>
             </div>
             <div className="kpi-cell">
               <p className="kpi-label">Last 7 days</p>
-              <p className="kpi-value">{analytics.last7Days.toLocaleString()}</p>
+              <p className="kpi-value">
+                <RollingStat value={analytics.last7Days} animateOnMount ariaLabel="Scans in the last 7 days" />
+              </p>
             </div>
             <div className="kpi-cell">
               <p className="kpi-label">Last 30 days</p>
-              <p className="kpi-value">{analytics.last30Days.toLocaleString()}</p>
+              <p className="kpi-value">
+                <RollingStat value={analytics.last30Days} animateOnMount ariaLabel="Scans in the last 30 days" />
+              </p>
             </div>
             <div className="kpi-cell">
               <p className="kpi-label">Lifetime</p>
-              <p className="kpi-value">{analytics.total.toLocaleString()}</p>
+              <p className="kpi-value">
+                <RollingStat value={analytics.total} animateOnMount ariaLabel="Lifetime scans" />
+              </p>
               <p className="kpi-note">
                 {qr.last_scan_at ? `Last scan ${formatDateTime(qr.last_scan_at)}` : 'No scans yet'}
               </p>
@@ -800,25 +817,21 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
           </div>
         </div>
         <div className="panel-body space-y-4">
-          <p className="max-w-[65ch] text-[13px] leading-6 text-muted">
+          <p id="delete-confirm-help" className="max-w-[65ch] text-[13px] leading-6 text-muted">
             Deleting removes the QR record, hosted profile, links and analytics. Any printed copy of{' '}
             <span className="mono-id text-ink">{qr.code}</span> will stop working. The deletion is
             recorded in the audit log; disabling the card is safer if it may still be in use.
           </p>
           <div className="max-w-sm">
-            <label htmlFor="delete-confirm" className="label">
-              Type <span className="mono-id text-ink">{qr.code}</span> to confirm
-            </label>
-            <input
+            <CodeConfirmInput
               id="delete-confirm"
-              type="text"
+              label={`Type ${qr.code} to confirm`}
               value={deleteConfirm}
-              onChange={(event) => setDeleteConfirm(event.target.value)}
-              placeholder={qr.code}
-              autoComplete="off"
-              spellCheck={false}
+              onChange={setDeleteConfirm}
+              length={qr.code.length}
+              describedBy="delete-confirm-help"
+              invalid={Boolean(deleteError)}
               disabled={deleting}
-              className="input h-11 font-mono uppercase sm:h-10"
             />
           </div>
           {deleteError && (

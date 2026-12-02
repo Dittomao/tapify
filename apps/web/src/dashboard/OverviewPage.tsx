@@ -7,7 +7,6 @@ import {
   ExternalLink,
   Plus,
   Search,
-  X,
 } from 'lucide-react';
 import { buildRedirectUrl, type QrLink, type QrStatus } from '@tapify/core';
 import { api, type OverviewWithOrigin } from '../lib/api';
@@ -17,8 +16,11 @@ import { cn } from '../lib/cn';
 import { ScanChart } from '../components/ScanChart';
 import { StatusText } from '../components/StatusText';
 import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
+import { CardMixBar } from '../components/ui/CardMixBar';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Button, buttonClass } from '../components/ui/Button';
+import { RollingStat } from '../components/ui/RollingStat';
+import { useToast } from '../components/ui/ToastStack';
 
 type StatusFilter = 'all' | QrStatus;
 
@@ -27,6 +29,7 @@ function countLabel(count: number, singular: string, plural: string): string {
 }
 
 export function OverviewPage() {
+  const { toast } = useToast();
   const [overview, setOverview] = useState<OverviewWithOrigin | null>(null);
   const [items, setItems] = useState<QrLink[]>([]);
   const [publicBaseUrl, setPublicBaseUrl] = useState<string>(window.location.origin);
@@ -39,7 +42,6 @@ export function OverviewPage() {
   const [exportingBackup, setExportingBackup] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
-  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
 
   const loadData = useCallback(async (q: string, status: StatusFilter) => {
     try {
@@ -83,6 +85,11 @@ export function OverviewPage() {
     setExportingCsv(true);
     try {
       await api.downloadCsv();
+      toast({
+        title: 'CSV exported',
+        description: 'The card list is in your downloads.',
+        tone: 'success',
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'CSV export failed.');
     } finally {
@@ -94,6 +101,11 @@ export function OverviewPage() {
     setExportingBackup(true);
     try {
       await api.downloadBackupJson();
+      toast({
+        title: 'Backup downloaded',
+        description: 'The JSON backup includes cards, profiles and deletion records.',
+        tone: 'success',
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Backup export failed.');
     } finally {
@@ -242,23 +254,6 @@ export function OverviewPage() {
         }
       />
 
-      {downloadNotice && (
-        <div
-          role="status"
-          className="flex items-start justify-between gap-3 rounded-card border border-line bg-positive-soft px-4 py-2.5 text-[13px] leading-5 text-positive-ink"
-        >
-          <p className="min-w-0">{downloadNotice}</p>
-          <button
-            type="button"
-            onClick={() => setDownloadNotice(null)}
-            aria-label="Dismiss notice"
-            className="-my-1 -mr-1 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control text-positive-ink/80 transition-colors hover:text-positive-ink sm:min-h-8 sm:min-w-8"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
-
       {error && (
         <div
           role="alert"
@@ -273,7 +268,7 @@ export function OverviewPage() {
           <p className="kpi-label">Total cards</p>
           <p className="kpi-value">
             {overview ? (
-              totalCards.toLocaleString()
+              <RollingStat value={totalCards} animateOnMount />
             ) : loading ? (
               <>
                 <span className="skeleton inline-block h-6 w-16 align-middle" aria-hidden="true" />
@@ -288,13 +283,24 @@ export function OverviewPage() {
               ? `${activeCards.toLocaleString()} active · ${unassignedCards.toLocaleString()} unassigned · ${disabledCards.toLocaleString()} disabled`
               : '—'}
           </p>
+          {overview && (
+            <CardMixBar
+              className="mt-2.5"
+              counts={{
+                active: activeCards,
+                unassigned: unassignedCards,
+                disabled: disabledCards,
+              }}
+              total={totalCards}
+            />
+          )}
         </div>
 
         <div className="kpi-cell">
           <p className="kpi-label">Scans today</p>
           <p className="kpi-value">
             {overview ? (
-              scansToday.toLocaleString()
+              <RollingStat value={scansToday} animateOnMount />
             ) : loading ? (
               <>
                 <span className="skeleton inline-block h-6 w-12 align-middle" aria-hidden="true" />
@@ -311,7 +317,7 @@ export function OverviewPage() {
           <p className="kpi-label">Last 7 days</p>
           <p className="kpi-value">
             {overview ? (
-              scansLast7Days.toLocaleString()
+              <RollingStat value={scansLast7Days} animateOnMount />
             ) : loading ? (
               <>
                 <span className="skeleton inline-block h-6 w-12 align-middle" aria-hidden="true" />
@@ -330,7 +336,7 @@ export function OverviewPage() {
           <p className="kpi-label">Lifetime scans</p>
           <p className="kpi-value">
             {overview ? (
-              scansLifetime.toLocaleString()
+              <RollingStat value={scansLifetime} animateOnMount />
             ) : loading ? (
               <>
                 <span className="skeleton inline-block h-6 w-16 align-middle" aria-hidden="true" />
@@ -1025,7 +1031,7 @@ export function OverviewPage() {
         baseUrl={publicBaseUrl}
         onClose={() => setDownloadModalOpen(false)}
         onSuccess={(msg) => {
-          setDownloadNotice(msg);
+          toast({ title: 'Download ready', description: msg, tone: 'success' });
           setSelectedIds(new Set());
         }}
       />
