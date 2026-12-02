@@ -56,6 +56,7 @@ type ToastAction =
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 const MAX_VISIBLE = 3;
+const MAX_RENDERED = MAX_VISIBLE + 3;
 const MAX_ANNOUNCEMENTS = 4;
 const DEFAULT_DURATION_MS = 5000;
 /** Keep in sync with the exit transition in ToastStack.css. */
@@ -276,7 +277,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     focusIntent.current = null;
     const active = document.activeElement;
 
-    if (active instanceof HTMLElement && active.closest('.tap-toast-list')) return;
+    if (
+      active instanceof HTMLElement &&
+      active.isConnected &&
+      active.closest('.tap-toast-list')
+    ) {
+      return;
+    }
 
     const focusWasLost =
       !active ||
@@ -380,6 +387,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const portalRoot = typeof document === 'undefined' ? null : document.body;
   const politeAnnouncements = announcements.filter((item) => !item.assertive);
   const assertiveAnnouncements = announcements.filter((item) => item.assertive);
+  // Keep a burst from mounting hundreds of transient exit slots. The newest
+  // cards (active + the three closest exiting) are always the ones rendered.
+  const visibleToasts =
+    toasts.length > MAX_RENDERED ? toasts.slice(-MAX_RENDERED) : toasts;
 
   return (
     <ToastContext.Provider value={value}>
@@ -421,7 +432,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               ))}
             </div>
 
-            {toasts.length > 0 && (
+            {visibleToasts.length > 0 && (
               <ol
                 ref={listRef}
                 className="tap-toast-list"
@@ -447,7 +458,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   }
                 }}
               >
-                {toasts.map((item) => {
+                {visibleToasts.map((item) => {
                   const depth = depthById.get(item.id) ?? 0;
                   const collapsed = !expanded && depth > 0 && !item.exiting;
                   const Icon = TONE_ICONS[item.tone];
