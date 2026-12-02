@@ -1,106 +1,135 @@
+/* Tapify toast stack: a small paper stack pinned to the edge of the screen.
+   The newest card is the front card at the bottom; older cards peek above it
+   and fan open on hover or keyboard focus. Motion length lives in
+   ToastStack.tsx (EXIT_MS) and must stay in sync with the exit transition. */
+
 .tap-toast-list {
   position: fixed;
-  /* The list's 8px padding puts the cards 72px above the mobile safe area. */
-  right: calc(4px + env(safe-area-inset-right));
-  bottom: calc(64px + env(safe-area-inset-bottom));
   z-index: 60;
+  right: calc(0.75rem + env(safe-area-inset-right));
+  /* Clear the 3.5rem mobile nav plus its safe-area padding. */
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
   box-sizing: border-box;
   display: flex;
-  flex-direction: column-reverse;
-  inline-size: min(24rem, calc(100% - 8px - env(safe-area-inset-left) - env(safe-area-inset-right)));
-  max-block-size: calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  flex-direction: column;
+  gap: 0;
+  inline-size: min(
+    22rem,
+    calc(100vw - 1.5rem - env(safe-area-inset-left) - env(safe-area-inset-right))
+  );
+  max-block-size: calc(
+    100dvh - 6rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
   margin: 0;
-  padding: 8px;
-  overflow: auto;
+  /* Room for focus rings inside the scroll container. */
+  padding: 3px;
+  overflow-x: hidden;
+  overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
   list-style: none;
+  scrollbar-width: thin;
   color: var(--ink);
   font-family: var(--font-body);
 }
 
 @media (min-width: 64rem) {
   .tap-toast-list {
-    right: calc(16px + env(safe-area-inset-right));
-    bottom: calc(16px + env(safe-area-inset-bottom));
-    max-block-size: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    right: calc(1rem + env(safe-area-inset-right));
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    max-block-size: calc(
+      100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+    );
   }
 }
 
 .tap-toast-slot {
+  position: relative;
   display: grid;
   flex: none;
   grid-template-rows: 1fr;
+  min-inline-size: 0;
 }
 
-.tap-toast-slot[inert] {
+.tap-toast-slot[data-depth='0'] {
+  z-index: 4;
+}
+
+.tap-toast-slot[data-depth='1'] {
+  z-index: 3;
+}
+
+.tap-toast-slot[data-depth='2'] {
+  z-index: 2;
+}
+
+/* A collapsed card shows only the top edge of its paper. */
+.tap-toast-slot[data-collapsed='true'] {
   grid-template-rows: 0fr;
 }
 
+.tap-toast-slot[data-exiting='true'] {
+  grid-template-rows: 0fr;
+  pointer-events: none;
+}
+
 .tap-toast-fold {
-  display: flow-root;
   min-block-size: 0;
   min-inline-size: 0;
   overflow: clip;
-  overflow-clip-margin: 4px;
 }
 
-/* Each older row carries its own gap so collapsing it also closes that gap. */
-.tap-toast-slot + .tap-toast-slot .tap-toast-card {
-  margin-block-end: 8px;
+.tap-toast-slot[data-collapsed='true'] .tap-toast-fold {
+  min-block-size: 10px;
 }
 
-@media (hover: hover) {
-  /* Reveal the older cards from their top edges, at their natural content heights. */
-  .tap-toast-list:not([data-expanded], :focus-within) .tap-toast-slot:not([inert]) ~ .tap-toast-slot {
-    grid-template-rows: 0fr;
-    margin-inline: 6px;
-  }
-
-  .tap-toast-list:not([data-expanded], :focus-within) .tap-toast-slot:not([inert]) ~ .tap-toast-slot:not([inert]) ~ .tap-toast-slot {
-    margin-inline: 12px;
-  }
-
-  .tap-toast-list:not([data-expanded], :focus-within) .tap-toast-slot:not([inert]) ~ .tap-toast-slot .tap-toast-fold {
-    overflow-clip-margin: 0;
-  }
-
-  .tap-toast-list:not([data-expanded], :focus-within) .tap-toast-slot:not([inert]) ~ .tap-toast-slot:not([inert]) .tap-toast-fold {
-    min-block-size: 6px;
-  }
-
-  .tap-toast-list:not([data-expanded], :focus-within) .tap-toast-slot:not([inert]) ~ .tap-toast-slot .tap-toast-card {
-    background: var(--raised);
-  }
+.tap-toast-slot[data-exiting='true'] .tap-toast-fold {
+  min-block-size: 0;
 }
 
 .tap-toast-card {
+  --tap-toast-inset: 0px;
+
+  position: relative;
+  box-sizing: border-box;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
-  gap: 0.625rem;
-  padding: 0.8125rem 0.5rem 0.8125rem 0.875rem;
+  column-gap: 0.5rem;
+  margin-inline: var(--tap-toast-inset);
+  /* 40px of inset on the right reserves the close button's column. */
+  padding: 0.6875rem 2.5rem 0.75rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--surface);
-  box-shadow: 0 2px 6px var(--chatcn-alpha-400);
-  opacity: 1;
-  transition: opacity 80ms ease;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
-.tap-toast-slot[inert] .tap-toast-card {
-  opacity: 0;
+.tap-toast-slot[data-depth='0'] .tap-toast-card {
+  border-color: var(--line-strong);
 }
 
-@starting-style {
-  .tap-toast-card {
-    opacity: 0;
-  }
+.tap-toast-slot[data-depth='1'] .tap-toast-card {
+  --tap-toast-inset: 8px;
+  background: var(--raised);
+}
+
+.tap-toast-slot[data-depth='2'] .tap-toast-card {
+  --tap-toast-inset: 16px;
+  background: var(--raised);
+}
+
+.tap-toast-list[data-expanded='true'] .tap-toast-card {
+  --tap-toast-inset: 0px;
+}
+
+.tap-toast-list[data-expanded='true'] {
+  gap: 8px;
 }
 
 .tap-toast-icon {
-  margin-block-start: 0.0625rem;
-  color: var(--faint);
+  margin-block-start: 0.125rem;
+  color: var(--muted);
 }
 
 .tap-toast-card[data-tone='success'] .tap-toast-icon {
@@ -116,6 +145,7 @@
 }
 
 .tap-toast-copy {
+  min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 
@@ -124,7 +154,9 @@
   font-family: var(--font-display);
   font-size: 1rem;
   font-weight: 400;
-  line-height: 1.25;
+  letter-spacing: 0;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .tap-toast-description {
@@ -132,26 +164,38 @@
   color: var(--muted);
   font-size: 0.8125rem;
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .tap-toast-action {
+  display: inline-flex;
+  align-items: center;
   max-inline-size: 100%;
-  margin-block-start: 0.625rem;
-  padding-block: 0.375rem;
-  white-space: normal;
+  min-block-size: 1.75rem;
+  margin: 0.5rem 0 -0.125rem -0.375rem;
+  padding: 0.25rem 0.375rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
   line-height: 1.3;
   text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-.tap-toast-close {
-  inline-size: 2rem;
-  min-block-size: 2rem;
-  margin-block: -0.375rem;
+.tap-toast-action:hover {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
-.tap-toast-action:active,
-.tap-toast-close:active {
+.tap-toast-action:active {
   background: var(--active);
+  color: var(--ink);
 }
 
 .tap-toast-action:focus-visible,
@@ -160,41 +204,83 @@
   outline-offset: 2px;
 }
 
+.tap-toast-close {
+  position: absolute;
+  inset-block-start: 0.3125rem;
+  inset-inline-end: 0.3125rem;
+  display: grid;
+  place-items: center;
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.tap-toast-close:hover {
+  background: var(--active);
+  color: var(--ink);
+}
+
 @media (pointer: coarse) {
-  .tap-toast-action,
+  .tap-toast-card {
+    padding-inline-end: 3.25rem;
+  }
+
   .tap-toast-close {
-    min-inline-size: 44px;
-    min-block-size: 44px;
+    inset-block-start: 0.125rem;
+    inset-inline-end: 0.125rem;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+  }
+
+  .tap-toast-action {
+    min-block-size: 2.75rem;
+    margin-block-start: 0.375rem;
+    padding-inline: 0.5rem;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .tap-toast-list {
+    transition: gap 180ms var(--chatcn-ease-out);
+  }
+
   .tap-toast-slot {
-    transition:
-      grid-template-rows 180ms var(--chatcn-ease-out),
-      margin-inline 180ms var(--chatcn-ease-out);
+    transition: grid-template-rows 180ms var(--chatcn-ease-out);
   }
 
   .tap-toast-card {
     transition:
-      opacity 170ms var(--chatcn-ease-out),
-      transform 170ms var(--chatcn-ease-out);
+      margin-inline 180ms var(--chatcn-ease-out),
+      background-color 180ms var(--chatcn-ease-out),
+      border-color 180ms var(--chatcn-ease-out),
+      opacity 140ms var(--chatcn-ease-out),
+      transform 140ms var(--chatcn-ease-out);
   }
 
-  .tap-toast-slot[inert] .tap-toast-card {
+  .tap-toast-slot[data-exiting='true'] .tap-toast-card {
+    opacity: 0;
     transform: translateY(4px);
-    transition-duration: 130ms;
+    transition-duration: 120ms, 120ms, 120ms, 120ms, 120ms;
     transition-timing-function: ease-in;
   }
 
   @starting-style {
     .tap-toast-card {
+      opacity: 0;
       transform: translateY(6px);
     }
   }
 }
 
-.tap-toast-announcement {
+/* Visually hidden, still announced. The two regions are always mounted so a
+   screen reader hears each toast once; the visible cards stay silent. */
+.tap-toast-live,
+.tap-toast-sr-only {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -203,4 +289,24 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+  border: 0;
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .tap-toast-card {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .tap-toast-icon,
+  .tap-toast-close {
+    color: CanvasText;
+  }
+
+  .tap-toast-close:focus-visible,
+  .tap-toast-action:focus-visible {
+    outline-color: Highlight;
+  }
 }

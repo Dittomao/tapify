@@ -3,31 +3,37 @@
 }
 
 .code-confirm-input__field {
-  --code-confirm-step: calc(100cqi / var(--code-confirm-length));
+  --code-confirm-length: 6;
   --code-confirm-focus: var(--focus);
 
   position: relative;
   inline-size: 100%;
-  max-inline-size: calc(var(--code-confirm-length) * 3.25rem);
+  max-inline-size: 21rem;
   container-type: inline-size;
-  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-variant-numeric: tabular-nums;
+  cursor: text;
 }
 
 .code-confirm-input__input {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
   inline-size: 100%;
   block-size: 100%;
   margin: 0;
   border: 0;
   padding: 0;
+  border-radius: var(--radius-control);
+  appearance: none;
+  background: transparent;
+  color: transparent;
   opacity: 0;
   font: inherit;
-  font-size: 1rem;
-  text-align: start;
-  /* Each native character advance spans one track, including the gap. */
-  letter-spacing: calc(var(--code-confirm-step) - 1ch);
+  /* Keeps iOS Safari from zooming the page when the field takes focus. */
+  font-size: max(1rem, 16px);
+  line-height: 1;
   cursor: text;
 }
 
@@ -38,34 +44,90 @@
 .code-confirm-input__cells {
   display: grid;
   grid-template-columns: repeat(var(--code-confirm-length), minmax(0, 1fr));
+  gap: 0.375rem;
   pointer-events: none;
   user-select: none;
+  -webkit-user-select: none;
+}
+
+@supports (container-type: inline-size) {
+  .code-confirm-input__cells {
+    /* Scales with the field, so six boxes never overflow at 320px. */
+    gap: clamp(2px, calc(12cqi / var(--code-confirm-length)), 0.5rem);
+  }
 }
 
 .code-confirm-input__cell {
-  position: relative;
+  box-sizing: border-box;
   display: grid;
   place-items: center;
-  min-block-size: 2.75rem;
-  aspect-ratio: 1;
-  margin-inline-end: min(0.5rem, calc(var(--code-confirm-step) * 0.14));
-  border: 1px solid color-mix(in srgb, var(--faint) 80%, var(--line-strong));
+  min-inline-size: 0;
+  /* 48px is the field's touch target as well as the visual row height. */
+  block-size: 3rem;
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
-  font-size: clamp(0.875rem, calc(var(--code-confirm-step) * 0.48), 1.125rem);
+  font-size: 1.125rem;
   font-weight: 600;
   line-height: 1;
+}
+
+@supports (container-type: inline-size) {
+  .code-confirm-input__cell {
+    font-size: clamp(
+      0.6875rem,
+      calc(55cqi / var(--code-confirm-length)),
+      1.125rem
+    );
+  }
 }
 
 .code-confirm-input__cell[data-filled] {
   background: var(--active);
 }
 
-.code-confirm-input__field[data-disabled] .code-confirm-input__cell {
-  border-color: var(--line-strong);
-  background: var(--raised);
-  color: var(--muted);
+.code-confirm-input__glyph {
+  position: relative;
+  display: block;
+}
+
+.code-confirm-input__glyph[data-caret]::after {
+  position: absolute;
+  inset-block-start: 50%;
+  inline-size: 2px;
+  block-size: 1.15em;
+  border-radius: 1px;
+  background: var(--code-confirm-focus);
+  transform: translateY(-50%);
+  content: '';
+}
+
+.code-confirm-input__glyph[data-caret='before']::after {
+  inset-inline-start: -0.18em;
+}
+
+.code-confirm-input__glyph[data-caret='after']::after {
+  inset-inline-end: -0.18em;
+}
+
+.code-confirm-input__caret {
+  display: block;
+  inline-size: 2px;
+  block-size: 1.15em;
+  border-radius: 1px;
+  background: var(--code-confirm-focus);
+}
+
+.code-confirm-input__field:not(:focus-within) .code-confirm-input__caret,
+.code-confirm-input__field[data-disabled] .code-confirm-input__caret {
+  display: none;
+}
+
+.code-confirm-input__field:not(:focus-within)
+  .code-confirm-input__glyph[data-caret]::after,
+.code-confirm-input__field[data-disabled] .code-confirm-input__glyph[data-caret]::after {
+  content: none;
 }
 
 .code-confirm-input__field[data-invalid] {
@@ -78,73 +140,92 @@
   color: var(--negative-ink);
 }
 
-.code-confirm-input__field:focus-within .code-confirm-input__cell[data-selected] {
+.code-confirm-input__field[data-disabled] {
+  cursor: not-allowed;
+}
+
+.code-confirm-input__field[data-disabled] .code-confirm-input__cell {
+  border-color: var(--line);
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.code-confirm-input__field:not([data-disabled]):focus-within
+  .code-confirm-input__cell[data-selected] {
+  border-color: color-mix(in oklab, var(--accent) 48%, var(--line-strong));
   background: var(--accent-soft);
   color: var(--accent-ink);
 }
 
-.code-confirm-input__field:focus-within .code-confirm-input__cell[data-active] {
+.code-confirm-input__field:not([data-disabled]):focus-within
+  .code-confirm-input__cell[data-active] {
+  position: relative;
+  z-index: 1;
   border-color: var(--code-confirm-focus);
   outline: 2px solid var(--code-confirm-focus);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
-.code-confirm-input__field:focus-within .code-confirm-input__cell[data-caret]::after {
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-start: 50%;
-  inline-size: 1px;
-  block-size: 1em;
-  background: var(--code-confirm-focus);
-  transform: translate(-50%, -50%);
-  content: '';
-}
-
-.code-confirm-input__cell[data-filled][data-caret='before'] {
-  --code-confirm-caret-position: max(1px, calc(50% - 0.5ch - 0.125rem));
-}
-
-.code-confirm-input__cell[data-caret='after'] {
-  --code-confirm-caret-position: min(calc(100% - 1px), calc(50% + 0.5ch + 0.125rem));
-}
-
-.code-confirm-input__field:focus-within .code-confirm-input__cell[data-caret]::after {
-  inset-inline-start: var(--code-confirm-caret-position, 50%);
+@media (hover: hover) and (pointer: fine) {
+  .code-confirm-input__field:not([data-disabled]):not([data-invalid]):hover
+    .code-confirm-input__cell {
+    border-color: color-mix(in oklab, var(--line-strong) 68%, var(--ink));
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .code-confirm-input__character {
-    animation: code-confirm-fill 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  .code-confirm-input__cell {
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
   }
 
-  @keyframes code-confirm-fill {
-    from {
-      opacity: 0.72;
-      transform: scale(0.94);
-    }
+  .code-confirm-input__glyph {
+    animation: code-confirm-glyph-in 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
+
+@keyframes code-confirm-glyph-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.08em) scale(0.92);
   }
 }
 
 @media (forced-colors: active) {
-  .code-confirm-input__cell {
+  .code-confirm-input__cell,
+  .code-confirm-input__cell[data-filled] {
     border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
   }
 
   .code-confirm-input__field[data-invalid] .code-confirm-input__cell {
     border-style: dashed;
+    border-color: CanvasText;
   }
 
-  .code-confirm-input__field:focus-within .code-confirm-input__cell[data-active] {
-    outline-color: Highlight;
+  .code-confirm-input__field[data-disabled] .code-confirm-input__cell {
+    border-color: GrayText;
+    background: Canvas;
+    color: GrayText;
   }
 
-  .code-confirm-input__field:focus-within .code-confirm-input__cell[data-selected] {
+  .code-confirm-input__field:not([data-disabled]):focus-within
+    .code-confirm-input__cell[data-selected] {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
   }
 
-  .code-confirm-input__field:focus-within .code-confirm-input__cell[data-caret]::after {
+  .code-confirm-input__field:not([data-disabled]):focus-within
+    .code-confirm-input__cell[data-active] {
+    outline-color: Highlight;
+  }
+
+  .code-confirm-input__caret,
+  .code-confirm-input__glyph[data-caret]::after {
     forced-color-adjust: none;
     background: CanvasText;
   }
