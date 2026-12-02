@@ -21,6 +21,7 @@
                             │  profile_links       │
                             │  qr_daily_stats      │
                             │  qr_changes          │
+                            │  qr_deletions        │
                             └──────────────────────┘
 ```
 

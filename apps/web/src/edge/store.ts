@@ -14,6 +14,7 @@ import {
   type QrAnalyticsSummary,
   type QrChange,
   type QrDailyStat,
+  type QrDeletionRecord,
   type QrDetailResponse,
   type QrLink,
   type QrRequestRecord,
@@ -90,6 +91,8 @@ export class TapifyStore implements QrRepository {
   private clientEmailIndex = new Map<string, number>();
   private requests = new Map<number, StoredQrRequest>();
   private profiles = new Map<number, StoredProfile>(); // key: qr_id
+  private deletions: QrDeletionRecord[] = [];
+  private nextDeletionId = 1;
 
   constructor(options: { seed?: boolean } = { seed: true }) {
     if (options.seed !== false) {
@@ -793,7 +796,38 @@ export class TapifyStore implements QrRepository {
     };
   }
 
-  async recordScan(id: number, now = new Date()): Promise<void> {    const existing = this.links.get(id);
+  async deleteQr(id: number, deletedBy: string): Promise<QrLink> {
+    const existing = this.links.get(id);
+    if (!existing) {
+      throw new Error('QR code not found.');
+    }
+    const profile = this.profiles.get(id);
+    const deletedAt = new Date().toISOString();
+    this.deletions.push({
+      id: this.nextDeletionId++,
+      qr_id: id,
+      code: existing.code,
+      serial: existing.serial,
+      label: existing.label,
+      snapshot: JSON.stringify({
+        qr: { ...existing },
+        profile: profile ? this.copyProfile(profile) : null,
+      }),
+      deleted_by: deletedBy,
+      deleted_at: deletedAt,
+    });
+    this.links.delete(id);
+    this.codeIndex.delete(existing.code);
+    this.profiles.delete(id);
+    this.changes = this.changes.filter((change) => change.qr_id !== id);
+    for (const key of [...this.dailyStats.keys()]) {
+      if (key.startsWith(`${id}:`)) this.dailyStats.delete(key);
+    }
+    return { ...existing };
+  }
+
+  async recordScan(id: number, now = new Date()): Promise<void> {
+    const existing = this.links.get(id);
     if (!existing) return;
 
     const iso = now.toISOString();
@@ -926,7 +960,7 @@ export class TapifyStore implements QrRepository {
   async exportBackup(): Promise<TapifyBackupPayload> {
     return {
       exportedAt: new Date().toISOString(),
-      schemaVersion: '0004_profile_pages',
+      schemaVersion: '0005_qr_deletions',
       storage: this.storageEngine,
       tables: {
         qr_links: Array.from(this.links.values())
@@ -941,6 +975,10 @@ export class TapifyStore implements QrRepository {
         profiles: Array.from(this.profiles.values())
           .sort((a, b) => a.qr_id - b.qr_id)
           .map((row) => this.copyProfile(row)),
+        qr_deletions: this.deletions
+          .slice()
+          .sort((a, b) => a.id - b.id)
+          .map((row) => ({ ...row })),
       },
     };
   }

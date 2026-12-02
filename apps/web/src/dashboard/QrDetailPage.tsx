@@ -11,7 +11,7 @@ import {
 import { api, type QrDetailWithOrigin } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDateTime } from '../lib/format';
-import { Link } from '../lib/router';
+import { Link, useRouter } from '../lib/router';
 import { QrPreviewCard } from '../components/QrPreviewCard';
 import { ProfileEditor, emptyProfileInput } from '../components/ProfileEditor';
 import { RedirectRoute } from '../components/RedirectRoute';
@@ -65,6 +65,7 @@ const STATUS_CONFIRMATION: Record<
 };
 
 export function QrDetailPage({ qrId }: QrDetailPageProps) {
+  const { navigate } = useRouter();
   const [detail, setDetail] = useState<QrDetailWithOrigin | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -78,6 +79,9 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
   const [statusBusy, setStatusBusy] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<QrStatus | null>(null);
   const [copied, setCopied] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(
     null
   );
@@ -89,6 +93,8 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
     setLabel(res.qr.label ?? '');
     setDestinationUrl(res.qr.destination_url ?? '');
     setMode(res.qr.destination_type === 'profile' ? 'profile' : 'redirect');
+    setDeleteConfirm('');
+    setDeleteError(null);
     setProfile(
       res.profile
         ? profileInputFromSummary(res.profile)
@@ -203,6 +209,20 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
       });
     } finally {
       setStatusBusy(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!detail || deleteConfirm.trim().toUpperCase() !== detail.qr.code) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await api.deleteQr(qrId);
+      navigate('/admin/manage', { replace: true });
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Could not delete this card.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -764,6 +784,62 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
           </section>
         </div>
       </div>
+
+      <section
+        className="panel overflow-hidden border-negative/30"
+        aria-labelledby="danger-zone-title"
+      >
+        <div className="panel-header border-negative/20 bg-negative-soft/40">
+          <div>
+            <h2 id="danger-zone-title" className="panel-title text-negative-ink">
+              Delete card
+            </h2>
+            <p className="panel-desc">
+              Permanently remove this card and its profile. This cannot be undone.
+            </p>
+          </div>
+        </div>
+        <div className="panel-body space-y-4">
+          <p className="max-w-[65ch] text-[13px] leading-6 text-muted">
+            Deleting removes the QR record, hosted profile, links and analytics. Any printed copy of{' '}
+            <span className="mono-id text-ink">{qr.code}</span> will stop working. The deletion is
+            recorded in the audit log; disabling the card is safer if it may still be in use.
+          </p>
+          <div className="max-w-sm">
+            <label htmlFor="delete-confirm" className="label">
+              Type <span className="mono-id text-ink">{qr.code}</span> to confirm
+            </label>
+            <input
+              id="delete-confirm"
+              type="text"
+              value={deleteConfirm}
+              onChange={(event) => setDeleteConfirm(event.target.value)}
+              placeholder={qr.code}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={deleting}
+              className="input h-11 font-mono uppercase sm:h-10"
+            />
+          </div>
+          {deleteError && (
+            <p
+              role="alert"
+              className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2.5 text-[13px] leading-5 text-negative-ink"
+            >
+              {deleteError}
+            </p>
+          )}
+          <Button
+            variant="danger"
+            size="sm"
+            disabled={deleting || deleteConfirm.trim().toUpperCase() !== qr.code}
+            onClick={() => void handleDelete()}
+            className="min-h-11 sm:min-h-9"
+          >
+            {deleting ? 'Deleting…' : 'Delete permanently'}
+          </Button>
+        </div>
+      </section>
     </div>
   );
 }

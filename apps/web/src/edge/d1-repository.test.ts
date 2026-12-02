@@ -169,7 +169,7 @@ test('Cloudflare Worker fetch handler returns 302 no-store and defers scan write
   );
   assert.equal(backupRes.status, 200);
   const backup = (await backupRes.json()) as { schemaVersion: string };
-  assert.equal(backup.schemaVersion, '0004_profile_pages');
+  assert.equal(backup.schemaVersion, '0005_qr_deletions');
 });
 
 test('Cloudflare Worker auto-detects qr-test.*.workers.dev origin when PUBLIC_BASE_URL is omitted', async () => {

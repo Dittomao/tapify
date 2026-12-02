@@ -1,6 +1,6 @@
 # 0003 — One destination per QR
 
-**Status:** accepted; extended by ADR 0006 (the destination may now be a redirect URL or a hosted profile page)
+**Status:** accepted; extended by ADR 0006 (the destination may now be a redirect URL or a hosted profile page); deletion exception in ADR 0007
 
 **Date:** 2026-11-28
 

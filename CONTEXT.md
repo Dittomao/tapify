@@ -34,6 +34,7 @@ The QR is a street address. The dashboard is the forwarding address book. The de
 | Profile pages | Hosted at `/p/<code>` with avatar, name, bio and up to 12 links; server-rendered OG previews |
 | Profile edits | Admin only after activation; clients are read-only |
 | Later edits | Only `/admin`, never through the public scan route |
+| Deletion | Admin-only permanent delete with typed code confirmation and a `qr_deletions` audit snapshot; disabling remains the default |
 | QR generation | Dashboard generates SVG/PNG; single + bulk |
 | Analytics | Total scans, last scan, daily counts per QR |
 | NFC | Deferred; the same redirect URL will work later |
@@ -61,7 +62,7 @@ These can return later as separate features. Do not add them without a new decis
 
 ## Next tasks
 
-1. Apply migration `0004_profile_pages.sql` to the production D1 database.
+1. Apply pending D1 migrations (automatic on production deploys) and verify the new schema.
 2. Deploy the Worker with `/p/*` in `run_worker_first` and verify OG previews on a test subdomain.
 3. Print one physical test card and verify redirect, profile and first-scan setup end to end.
 4. Decide the final domain before printing production cards.

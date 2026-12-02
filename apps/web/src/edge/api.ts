@@ -738,6 +738,26 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
     }
   );
 
+  router.delete(
+    '/api/admin/qr/:id',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      res.set(NO_STORE_HEADERS);
+      const id = parsePositiveId(req.params.id);
+      if (!id) {
+        res.status(400).json({ error: 'Invalid QR ID.' });
+        return;
+      }
+      try {
+        const deleted = await store.deleteQr(id, req.adminSession?.sub ?? 'admin');
+        res.json({ deleted: true, id: deleted.id, code: deleted.code });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Delete failed.';
+        res.status(message.includes('not found') ? 404 : 400).json({ error: message });
+      }
+    }
+  );
+
   router.post(
     '/api/admin/qr/:id/status',
     requireAdmin,

@@ -58,6 +58,7 @@ Rules:
 - A daily export is enough for this scale.
 - Test restoring an export before relying on it.
 - The JSON backup endpoint contains profile summaries and links but not avatar image bytes. Use a full D1 export when profile pictures must be preserved.
+- Permanent QR deletions are recorded in `qr_deletions` and are included in the JSON backup.
 
 ## Deploy
 

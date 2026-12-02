@@ -1,6 +1,6 @@
 # Data Model
 
-The database is **Cloudflare D1 (SQLite)**. Migrations are append-only: `migrations/0001_init.sql` through `migrations/0004_profile_pages.sql`.
+The database is **Cloudflare D1 (SQLite)**. Migrations are append-only: `migrations/0001_init.sql` through `migrations/0005_qr_deletions.sql`.
 
 ## `qr_links`
 
@@ -87,6 +87,23 @@ Audit trail for destination and profile changes.
 | `change_kind` | TEXT | `destination` or `profile` |
 | `detail` | TEXT | Optional summary, such as link count |
 
+## `qr_deletions`
+
+Portable audit record written immediately before an administrator permanently deletes a QR. The QR row itself is removed.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | INTEGER | Primary key |
+| `qr_id` | INTEGER | Original QR id; no foreign key because the QR row is removed |
+| `code` | TEXT | Deleted code |
+| `serial` | TEXT | Original serial, if any |
+| `label` | TEXT | Original label, if any |
+| `snapshot` | TEXT | JSON snapshot of the QR and its profile |
+| `deleted_by` | TEXT | Administrator identifier |
+| `deleted_at` | TEXT | ISO timestamp |
+
+Indexes: `code`, `deleted_at`.
+
 ## Status flow
 
 ```text
@@ -100,7 +117,7 @@ unassigned ──activate──> active ──disable──> disabled
 - **unassigned:** printed but not configured. Scan → activation page (redirect or profile setup).
 - **active:** destination type configured. Scan → 302 to the URL, or 302 to `/p/<code>`.
 - **disabled:** intentionally off. Scan → friendly inactive page. `/p/<code>` returns 410.
-- A QR is never deleted; a physical card exists.
+- A QR is disabled by default. An administrator can permanently delete one with typed confirmation; the deletion is recorded in `qr_deletions`, while the QR, profile, links, stats and change history are removed.
 - Resetting a profile card to `unassigned` keeps the stored profile for the admin, but `/p/<code>` is no longer public. The next public activation replaces the profile from a clean row.
 - `sold_at`/inventory are intentionally absent. The owner tracks physical stock outside this system.
 

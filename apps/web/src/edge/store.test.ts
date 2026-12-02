@@ -47,7 +47,7 @@ test('store enforces one destination per QR, audit trail, backup export, and no-
 
   // Export portable backup
   const backup = await store.exportBackup();
-  assert.equal(backup.schemaVersion, '0004_profile_pages');
+  assert.equal(backup.schemaVersion, '0005_qr_deletions');
   assert.equal(backup.tables.qr_links.length, 1);
   assert.equal(backup.tables.qr_daily_stats.length, 1);
   assert.equal(backup.tables.qr_changes.length, 2);
@@ -146,7 +146,7 @@ test('HTTP /health, /q/:code 302 no-store, and authenticated /api/admin/backup.j
       schemaVersion: string;
       tables: { qr_links: unknown[] };
     };
-    assert.equal(backupJson.schemaVersion, '0004_profile_pages');
+    assert.equal(backupJson.schemaVersion, '0005_qr_deletions');
     assert.equal(backupJson.tables.qr_links.length, 7);
   } finally {
     server.closeAllConnections();
@@ -490,6 +490,87 @@ test('Concurrent first scans cannot both activate the same profile card', async 
     assert.ok(profile);
     assert.equal(profile.links.length, 1);
     assert.equal(profile.display_name, 'Race winner');
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('Admin can permanently delete a QR with its profile and keep an audit snapshot', async () => {
+  const store = new TapifyStore({ seed: true });
+  const auth = new AdminAuthManager({});
+  const app = createTapifyApp(store, auth);
+  const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const { port } = server.address() as AddressInfo;
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const record = await store.getByCode('7K2M9Q');
+    assert.ok(record);
+    await store.saveProfile(
+      record.id,
+      {
+        displayName: 'Delete Me',
+        headline: null,
+        bio: null,
+        avatar: null,
+        links: [
+          {
+            kind: 'website',
+            label: 'Website',
+            url: 'https://example.com/delete-me',
+            position: 0,
+            visible: true,
+          },
+        ],
+      },
+      'seed'
+    );
+    await store.recordScan(record.id);
+
+    const unauthenticated = await fetch(`${base}/api/admin/qr/${record.id}`, {
+      method: 'DELETE',
+    });
+    assert.equal(unauthenticated.status, 401);
+
+    const { token } = await auth.claimAdmin('delete@tapify.test', 'DeletePass2026!');
+    const deletedRes = await fetch(`${base}/api/admin/qr/${record.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(deletedRes.status, 200);
+    const deleted = (await deletedRes.json()) as { deleted: boolean; code: string };
+    assert.equal(deleted.deleted, true);
+    assert.equal(deleted.code, '7K2M9Q');
+
+    assert.equal(await store.getById(record.id), null);
+    assert.equal(await store.getByCode('7K2M9Q'), null);
+    assert.equal(await store.getProfileByQrId(record.id), null);
+
+    const backup = await store.exportBackup();
+    assert.equal(backup.schemaVersion, '0005_qr_deletions');
+    assert.equal(backup.tables.qr_links.length, 6);
+    assert.equal(backup.tables.qr_deletions.length, 1);
+    const audit = backup.tables.qr_deletions[0];
+    assert.equal(audit?.code, '7K2M9Q');
+    assert.equal(audit?.deleted_by, 'delete@tapify.test');
+    assert.match(audit?.snapshot ?? '', /Delete Me/);
+    assert.equal(
+      backup.tables.qr_daily_stats.filter((stat) => stat.qr_id === record.id).length,
+      0
+    );
+    assert.equal(
+      backup.tables.profiles.filter((profile) => profile.qr_id === record.id).length,
+      0
+    );
+
+    const repeat = await fetch(`${base}/api/admin/qr/${record.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(repeat.status, 404);
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));

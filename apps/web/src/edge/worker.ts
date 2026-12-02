@@ -651,6 +651,15 @@ export function createWorkerHandler(
               return jsonResponse({ error: err instanceof Error ? err.message : 'Update failed.' }, 400);
             }
           }
+          if (method === 'DELETE') {
+            try {
+              const deleted = await repo.deleteQr(id, session.sub);
+              return jsonResponse({ deleted: true, id: deleted.id, code: deleted.code });
+            } catch (err) {
+              const message = err instanceof Error ? err.message : 'Delete failed.';
+              return jsonResponse({ error: message }, message.includes('not found') ? 404 : 400);
+            }
+          }
         }
 
         const statusMatch = pathname.match(/^\/api\/admin\/qr\/(\d+)\/status\/?$/);

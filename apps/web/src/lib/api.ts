@@ -242,6 +242,11 @@ export const api = {
       body: JSON.stringify({ mode: 'profile', profile, label }),
     }),
 
+  deleteQr: (id: number) =>
+    requestJson<{ deleted: true; id: number; code: string }>(`/api/admin/qr/${id}`, {
+      method: 'DELETE',
+    }),
+
   updateQrStatus: (id: number, status: QrStatus) =>
     requestJson<QrDetailWithOrigin>(`/api/admin/qr/${id}/status`, {
       method: 'POST',

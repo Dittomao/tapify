@@ -155,6 +155,17 @@ export interface QrChange {
   detail?: string | null;
 }
 
+export interface QrDeletionRecord {
+  id: number;
+  qr_id: number;
+  code: string;
+  serial: string | null;
+  label: string | null;
+  snapshot: string;
+  deleted_by: string;
+  deleted_at: string;
+}
+
 export interface DailySeriesPoint {
   day: string;
   scans: number;

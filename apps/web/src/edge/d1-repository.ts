@@ -14,6 +14,7 @@ import {
   type ProfileSummary,
   type QrChange,
   type QrDailyStat,
+  type QrDeletionRecord,
   type QrDetailResponse,
   type QrLink,
   type QrRequestRecord,
@@ -219,6 +220,29 @@ export class D1QrRepository implements QrRepository {
       .run();
     await this.db
       .prepare('CREATE INDEX IF NOT EXISTS idx_profile_links_profile ON profile_links (profile_id, position)')
+      .run();
+
+    await this.db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS qr_deletions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          qr_id INTEGER NOT NULL,
+          code TEXT NOT NULL,
+          serial TEXT,
+          label TEXT,
+          snapshot TEXT NOT NULL,
+          deleted_by TEXT NOT NULL,
+          deleted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )`
+      )
+      .run();
+    await this.db
+      .prepare('CREATE INDEX IF NOT EXISTS idx_qr_deletions_code ON qr_deletions (code)')
+      .run();
+    await this.db
+      .prepare(
+        'CREATE INDEX IF NOT EXISTS idx_qr_deletions_deleted_at ON qr_deletions (deleted_at)'
+      )
       .run();
 
     const { results: changeCols } = await this.db
@@ -896,6 +920,44 @@ export class D1QrRepository implements QrRepository {
     return updated;
   }
 
+  async deleteQr(id: number, deletedBy: string): Promise<QrLink> {
+    await this.ensureProfileSchema();
+    const existing = await this.getById(id);
+    if (!existing) {
+      throw new Error('QR code not found.');
+    }
+    const profile = await this.getProfileByQrId(id);
+    const deletedAt = new Date().toISOString();
+    const snapshot = JSON.stringify({ qr: existing, profile });
+
+    await this.db.batch([
+      this.db
+        .prepare(
+          `INSERT INTO qr_deletions (qr_id, code, serial, label, snapshot, deleted_by, deleted_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          id,
+          existing.code,
+          existing.serial,
+          existing.label,
+          snapshot,
+          deletedBy,
+          deletedAt
+        ),
+      this.db
+        .prepare(
+          'DELETE FROM profile_links WHERE profile_id IN (SELECT id FROM profiles WHERE qr_id = ?)'
+        )
+        .bind(id),
+      this.db.prepare('DELETE FROM profiles WHERE qr_id = ?').bind(id),
+      this.db.prepare('DELETE FROM qr_daily_stats WHERE qr_id = ?').bind(id),
+      this.db.prepare('DELETE FROM qr_changes WHERE qr_id = ?').bind(id),
+      this.db.prepare('DELETE FROM qr_links WHERE id = ?').bind(id),
+    ]);
+    return existing;
+  }
+
   /**
    * Batched 2-write scan counter update meant to run inside ctx.waitUntil() on Workers.
    */
@@ -1090,7 +1152,13 @@ export class D1QrRepository implements QrRepository {
 
   async exportBackup(): Promise<TapifyBackupPayload> {
     await this.ensureClientSchema();
-    const [{ results: qrLinks }, { results: dailyStats }, { results: changes }] = await Promise.all([
+    await this.ensureProfileSchema();
+    const [
+      { results: qrLinks },
+      { results: dailyStats },
+      { results: changes },
+      { results: deletions },
+    ] = await Promise.all([
       this.db
         .prepare(
           'SELECT id, code, serial, label, batch_id, batch_name, destination_url, destination_type, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at, owner_client_id FROM qr_links ORDER BY id ASC'
@@ -1104,6 +1172,11 @@ export class D1QrRepository implements QrRepository {
           'SELECT id, qr_id, old_url, new_url, changed_by, changed_at, change_kind, detail FROM qr_changes ORDER BY id ASC'
         )
         .all<QrChange>(),
+      this.db
+        .prepare(
+          'SELECT id, qr_id, code, serial, label, snapshot, deleted_by, deleted_at FROM qr_deletions ORDER BY id ASC'
+        )
+        .all<QrDeletionRecord>(),
     ]);
     const profileRows = (
       await Promise.all(
@@ -1115,13 +1188,14 @@ export class D1QrRepository implements QrRepository {
 
     return {
       exportedAt: new Date().toISOString(),
-      schemaVersion: '0004_profile_pages',
+      schemaVersion: '0005_qr_deletions',
       storage: this.storageEngine,
       tables: {
         qr_links: qrLinks,
         qr_daily_stats: dailyStats,
         qr_changes: changes,
         profiles: profileRows,
+        qr_deletions: deletions,
       },
     };
   }

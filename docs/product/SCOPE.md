@@ -92,7 +92,7 @@ The server looks up `<code>` in D1, finds the current destination, and returns a
 
 1. One QR = one active destination type: a redirect URL or a hosted profile page.
 2. The QR always encodes the redirect URL, never the final destination.
-3. A QR is never deleted; it is disabled.
+3. A QR should be disabled rather than deleted. The administrator may permanently delete a card after typing its code; this removes its profile/analytics and records an audit snapshot. Disabling is the safer option for printed cards.
 4. First-scan activation is open to whoever scans an unassigned card.
 5. After activation, only the admin can edit; client portal logins are read-only.
 6. The final domain must be chosen before printing physical cards.

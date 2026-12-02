@@ -9,7 +9,7 @@ Read this file and `CONTEXT.md` before changing anything. These rules apply to e
 3. **Use 302, never 301.** Add `Cache-Control: no-store` to redirect responses.
 4. **After activation, editing happens only in `/admin`.** The public scan route must never expose an edit form, and client portal logins are read-only.
 5. **Cards are manufactured inactive.** A new QR is `unassigned` until first-scan setup or an admin activates it.
-6. **Do not delete a QR record.** Disable it instead; a printed card exists in the physical world.
+6. **Prefer disabling a QR over deleting it.** A printed card exists in the physical world. A permanent delete is admin-only, requires typed code confirmation, and must write a `qr_deletions` audit snapshot before removing the record.
 7. **Do not build card design, PDF, inventory, NFC or reseller features** in this phase. They are explicitly out of scope in `CONTEXT.md`.
 
 ## Technical rules

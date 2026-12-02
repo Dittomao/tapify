@@ -7,6 +7,7 @@ import type {
   ProfileSummary,
   QrChange,
   QrDailyStat,
+  QrDeletionRecord,
   QrDetailResponse,
   QrLink,
   QrRequestRecord,
@@ -83,13 +84,14 @@ export interface ReviewQrRequestInput {
 
 export interface TapifyBackupPayload {
   exportedAt: string;
-  schemaVersion: '0004_profile_pages';
+  schemaVersion: '0005_qr_deletions';
   storage: 'd1' | 'memory';
   tables: {
     qr_links: QrLink[];
     qr_daily_stats: QrDailyStat[];
     qr_changes: QrChange[];
     profiles: ProfileSummary[];
+    qr_deletions: QrDeletionRecord[];
   };
 }
 
@@ -132,6 +134,7 @@ export interface QrRepository {
     changedBy: string
   ): Promise<ProfileSummary>;
   updateStatus(id: number, targetStatus: QrStatus, changedBy: string): Promise<QrLink>;
+  deleteQr(id: number, deletedBy: string): Promise<QrLink>;
   recordScan(id: number, now?: Date): Promise<void>;
   getDetail(id: number, days?: number): Promise<QrDetailResponse | null>;
   getOverview(seriesDays?: number, ownerClientId?: number): Promise<OverviewResponse>;
