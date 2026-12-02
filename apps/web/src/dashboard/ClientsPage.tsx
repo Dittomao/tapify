@@ -1,10 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
   Download,
   Eye,
-  EyeOff,
   Plus,
   RefreshCw,
   Search,
@@ -27,6 +26,8 @@ import { Badge } from '../components/ui/Badge';
 import { RollingStat } from '../components/ui/RollingStat';
 import { Button } from '../components/ui/Button';
 import { PageHeader } from '../components/ui/PageHeader';
+import { LabelInput } from '../components/ui/LabelInput';
+import { useToast } from '../components/ui/ToastStack';
 import { RollingCounter } from '../components/RollingCounter';
 
 function generateStrongPassword(length = 12): string {
@@ -42,7 +43,7 @@ function generateStrongPassword(length = 12): string {
 
 function formatShortDate(iso: string): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return 'â€”';
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
@@ -100,6 +101,7 @@ function RequestStatusBadge({ status }: { status: QrRequestStatus }) {
 }
 
 export function ClientsPage() {
+  const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<'clients' | 'requests'>('clients');
   const [clients, setClients] = useState<ClientAccountSummary[]>([]);
   const [requests, setRequests] = useState<QrRequestRecord[]>([]);
@@ -118,7 +120,6 @@ export function ClientsPage() {
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [showNewPassword, setShowNewPassword] = useState(true);
   const [newNotes, setNewNotes] = useState('');
   const [initialMode, setInitialMode] = useState<'none' | 'generate' | 'pick'>('generate');
   const [initialCount, setInitialCount] = useState('5');
@@ -287,7 +288,6 @@ export function ClientsPage() {
     setNewName('');
     setNewEmail('');
     setNewPassword(generateStrongPassword(12));
-    setShowNewPassword(true);
     setNewNotes('');
     setInitialMode('generate');
     setInitialCount('5');
@@ -356,6 +356,11 @@ export function ClientsPage() {
           res.assignedQrs.length > 0 ? ` with ${res.assignedQrs.length} assigned cards` : ''
         }.`
       );
+      toast({
+        title: 'Client created',
+        description: `${res.client.name} can sign in with ${res.client.email}.`,
+        tone: 'success',
+      });
       await loadAll();
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Could not create client account.');
@@ -368,7 +373,7 @@ export function ClientsPage() {
     if (!createdCredentials) return;
     const loginUrl = `${window.location.origin}/login`;
     const text = [
-      `Tapify Client Portal Login — ${createdCredentials.name}`,
+      `Tapify Client Portal Login â€” ${createdCredentials.name}`,
       `Portal URL: ${loginUrl}`,
       `Email: ${createdCredentials.email}`,
       `Password: ${createdCredentials.password}`,
@@ -400,6 +405,13 @@ export function ClientsPage() {
           ? 'Client details and password updated.'
           : 'Client details updated.'
       );
+      toast({
+        title: 'Client updated',
+        description: resetPasswordVal.trim()
+          ? `${selectedClient.name} has a new portal password.`
+          : `${selectedClient.name}'s details were saved.`,
+        tone: 'success',
+      });
       setResetPasswordVal('');
       await loadAll();
     } catch (err) {
@@ -421,6 +433,11 @@ export function ClientsPage() {
           ? 'Client portal access suspended immediately. Their printed QR cards keep redirecting.'
           : 'Client portal access reactivated.'
       );
+      toast({
+        title: nextStatus === 'disabled' ? 'Portal access suspended' : 'Portal access restored',
+        description: `${client.name} ${nextStatus === 'disabled' ? 'cannot sign in' : 'can sign in again'}; printed cards keep redirecting.`,
+        tone: nextStatus === 'disabled' ? 'warning' : 'success',
+      });
       await loadAll();
     } catch (err) {
       setDrawerError(err instanceof Error ? err.message : 'Could not update status.');
@@ -472,6 +489,13 @@ export function ClientsPage() {
       setDrawerNotice(
         `Assigned ${res.assignedQrs.length} ${res.assignedQrs.length === 1 ? 'card' : 'cards'} to ${selectedClient.name}.`
       );
+      toast({
+        title: 'Cards assigned',
+        description: `${res.assignedQrs.length} ${
+          res.assignedQrs.length === 1 ? 'card' : 'cards'
+        } moved to ${selectedClient.name}.`,
+        tone: 'success',
+      });
       await loadAll();
     } catch (err) {
       setDrawerError(err instanceof Error ? err.message : 'Assignment failed.');
@@ -487,6 +511,11 @@ export function ClientsPage() {
     try {
       await api.unassignClientQrs(selectedClient.id, [qr.id]);
       setDrawerNotice(`Reclaimed ${qr.code} back to admin inventory.`);
+      toast({
+        title: 'Card reclaimed',
+        description: `${qr.code} is back in admin inventory.`,
+        tone: 'success',
+      });
       await loadAll();
     } catch (err) {
       setDrawerError(err instanceof Error ? err.message : 'Could not reclaim QR.');
@@ -532,6 +561,14 @@ export function ClientsPage() {
           ? `Approved request from ${reviewingRequest.client_name} and granted ${res.assignedQrs.length} cards.`
           : `Declined request from ${reviewingRequest.client_name}.`
       );
+      toast({
+        title: reviewAction === 'approve' ? 'Request approved' : 'Request declined',
+        description:
+          reviewAction === 'approve'
+            ? `${res.assignedQrs.length} cards granted to ${reviewingRequest.client_name}.`
+            : `${reviewingRequest.client_name} was notified.`,
+        tone: reviewAction === 'approve' ? 'success' : 'neutral',
+      });
       await loadAll();
     } catch (err) {
       setReviewError(err instanceof Error ? err.message : 'Review failed.');
@@ -544,10 +581,10 @@ export function ClientsPage() {
   const countsUnavailable =
     Boolean(error) && !loading && clients.length === 0 && requests.length === 0;
   const summaryLine = loading
-    ? 'Loading client accounts, assigned cards, and requests…'
+    ? 'Loading client accounts, assigned cards, and requestsâ€¦'
     : countsUnavailable
       ? 'Client accounts, cards, and requests are unavailable.'
-      : `${clients.length} client ${clients.length === 1 ? 'account' : 'accounts'} · ${totalAssignedQrs} assigned ${totalAssignedQrs === 1 ? 'card' : 'cards'} · ${pendingRequestCount} pending ${pendingRequestCount === 1 ? 'request' : 'requests'}`;
+      : `${clients.length} client ${clients.length === 1 ? 'account' : 'accounts'} Â· ${totalAssignedQrs} assigned ${totalAssignedQrs === 1 ? 'card' : 'cards'} Â· ${pendingRequestCount} pending ${pendingRequestCount === 1 ? 'request' : 'requests'}`;
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -573,7 +610,7 @@ export function ClientsPage() {
             {loading ? (
               <span className="skeleton inline-block h-7 w-12 align-middle" aria-hidden="true" />
             ) : countsUnavailable ? (
-              '—'
+              'â€”'
             ) : (
               <RollingStat value={clients.length} animateOnMount ariaLabel="Client accounts" />
             )}
@@ -595,7 +632,7 @@ export function ClientsPage() {
             {loading ? (
               <span className="skeleton inline-block h-7 w-12 align-middle" aria-hidden="true" />
             ) : countsUnavailable ? (
-              '—'
+              'â€”'
             ) : (
               <RollingStat value={totalAssignedQrs} animateOnMount ariaLabel="Cards with clients" />
             )}
@@ -617,7 +654,7 @@ export function ClientsPage() {
             {loading ? (
               <span className="skeleton inline-block h-7 w-12 align-middle" aria-hidden="true" />
             ) : countsUnavailable ? (
-              '—'
+              'â€”'
             ) : (
               <RollingStat value={pendingRequestCount} animateOnMount ariaLabel="Pending requests" />
             )}
@@ -641,7 +678,7 @@ export function ClientsPage() {
             {loading ? (
               <span className="skeleton inline-block h-7 w-12 align-middle" aria-hidden="true" />
             ) : countsUnavailable ? (
-              '—'
+              'â€”'
             ) : (
               <RollingStat value={unownedBlankQrs.length} animateOnMount ariaLabel="Admin inventory" />
             )}
@@ -709,7 +746,7 @@ export function ClientsPage() {
               activeTab === 'clients' ? 'text-muted' : 'text-faint'
             )}
           >
-            {loading || countsUnavailable ? '—' : clients.length}
+            {loading || countsUnavailable ? 'â€”' : clients.length}
           </span>
         </button>
 
@@ -737,7 +774,7 @@ export function ClientsPage() {
             )}
           >
             {loading || countsUnavailable
-              ? '—'
+              ? 'â€”'
               : pendingRequestCount > 0
                 ? `${pendingRequestCount} pending`
                 : requests.length}
@@ -752,7 +789,7 @@ export function ClientsPage() {
               <h2 className="text-[12px] font-medium text-muted">Client accounts</h2>
               <span className="text-[11px] tabular-nums text-faint">
                 {loading
-                  ? 'Loading…'
+                  ? 'Loadingâ€¦'
                   : countsUnavailable
                     ? 'Unavailable'
                     : clientSearch.trim()
@@ -770,7 +807,7 @@ export function ClientsPage() {
                 type="search"
                 value={clientSearch}
                 onChange={(e) => setClientSearch(e.target.value)}
-                placeholder="Search client name or email…"
+                placeholder="Search client name or emailâ€¦"
                 aria-label="Search client accounts"
                 className="input h-11 pl-9 sm:h-10"
               />
@@ -839,12 +876,12 @@ export function ClientsPage() {
                     <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
                       <ClientStatusBadge status={client.status} />
                       <span className="text-faint" aria-hidden="true">
-                        ·
+                        Â·
                       </span>
                       <span>
                         <span className="font-mono tabular-nums text-ink">{client.qr_count}</span>{' '}
                         assigned
-                        <span className="text-faint"> · </span>
+                        <span className="text-faint"> Â· </span>
                         <span className="font-mono tabular-nums text-ink">
                           {client.total_scans.toLocaleString()}
                         </span>{' '}
@@ -853,13 +890,13 @@ export function ClientsPage() {
                       {client.pending_requests > 0 && (
                         <>
                           <span className="text-faint" aria-hidden="true">
-                            ·
+                            Â·
                           </span>
                           <span className="text-warning">{client.pending_requests} pending</span>
                         </>
                       )}
                       <span className="text-faint" aria-hidden="true">
-                        ·
+                        Â·
                       </span>
                       <span className="text-faint">Created {formatShortDate(client.created_at)}</span>
                     </div>
@@ -917,7 +954,7 @@ export function ClientsPage() {
                               aria-hidden="true"
                               className="ml-1.5 text-[11px] tabular-nums text-faint"
                             >
-                              · {client.active_qr_count} active
+                              Â· {client.active_qr_count} active
                             </span>
                             <span className="sr-only">
                               {client.qr_count} assigned, {client.active_qr_count} active
@@ -934,7 +971,7 @@ export function ClientsPage() {
                                 {client.pending_requests} pending
                               </span>
                             ) : (
-                              <span className="text-[12px] text-faint">—</span>
+                              <span className="text-[12px] text-faint">â€”</span>
                             )}
                           </td>
                           <td className="whitespace-nowrap">
@@ -973,7 +1010,7 @@ export function ClientsPage() {
               <h2 className="text-[12px] font-medium text-muted">QR requests</h2>
               <span className="text-[11px] tabular-nums text-faint">
                 {loading
-                  ? 'Loading…'
+                  ? 'Loadingâ€¦'
                   : countsUnavailable
                     ? 'Unavailable'
                     : `${filteredRequests.length} shown`}
@@ -1055,7 +1092,7 @@ export function ClientsPage() {
                         </span>
                         <span>{req.requested_count === 1 ? 'card' : 'cards'}</span>
                         <span className="text-faint" aria-hidden="true">
-                          ·
+                          Â·
                         </span>
                         <span className="text-[12px] tabular-nums text-faint">
                           {formatDateTime(req.created_at)}
@@ -1072,7 +1109,7 @@ export function ClientsPage() {
                       {req.admin_note && (
                         <p className="text-[12px] leading-5 text-faint">
                           Admin note: {req.admin_note}
-                          {req.reviewed_at ? ` · ${formatDateTime(req.reviewed_at)}` : ''}
+                          {req.reviewed_at ? ` Â· ${formatDateTime(req.reviewed_at)}` : ''}
                         </p>
                       )}
                     </div>
@@ -1200,90 +1237,64 @@ export function ClientsPage() {
             ) : (
               <form onSubmit={handleCreateClient} className="mt-5 space-y-4" noValidate>
                 <div>
-                  <label htmlFor="client-name" className="label">
-                    Client or business name
-                  </label>
-                  <input
+                  <LabelInput
                     id="client-name"
+                    label="Client or business name"
                     type="text"
                     required
                     value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    placeholder="e.g. Sharma Dental Clinic"
+                    onChange={setNewName}
                     maxLength={120}
-                    className="input h-11 sm:h-10"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="client-email" className="label">
-                    Login email
-                  </label>
-                  <input
+                  <LabelInput
                     id="client-email"
+                    label="Login email"
                     type="email"
                     required
                     value={newEmail}
-                    onChange={(e) => setNewEmail(e.target.value)}
-                    placeholder="owner@sharmadental.com"
-                    className="input h-11 sm:h-10"
+                    onChange={setNewEmail}
+                    describedBy="client-email-hint"
                   />
-                  <p className="hint">The client uses this email to sign in to the portal.</p>
+                  <p id="client-email-hint" className="hint">The client uses this email to sign in to the portal.</p>
                 </div>
 
                 <div>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <label htmlFor="client-password" className="label">
-                      Portal password
-                    </label>
+                  <LabelInput
+                    id="client-password"
+                    label="Portal password"
+                    type="password"
+                    required
+                    value={newPassword}
+                    onChange={setNewPassword}
+                    describedBy="client-password-hint"
+                  />
+                  <div className="flex items-center justify-between gap-3">
+                    <p id="client-password-hint" className="hint">At least 8 characters.</p>
                     <button
                       type="button"
                       onClick={() => setNewPassword(generateStrongPassword(12))}
-                      className="-mt-1 inline-flex min-h-[44px] items-center gap-1.5 text-[12px] font-medium text-muted transition-colors hover:text-ink sm:min-h-7"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 text-[12px] font-medium text-muted transition-colors hover:text-ink sm:min-h-7"
                     >
                       <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                       Generate
                     </button>
                   </div>
-                  <div className="relative">
-                    <input
-                      id="client-password"
-                      type={showNewPassword ? 'text' : 'password'}
-                      required
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      className="input h-11 pr-11 font-mono sm:h-10"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPassword((v) => !v)}
-                      aria-label={showNewPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-control text-muted transition-colors hover:text-ink sm:right-0.5 sm:h-10 sm:w-10"
-                    >
-                      {showNewPassword ? (
-                        <EyeOff className="h-4 w-4" aria-hidden="true" />
-                      ) : (
-                        <Eye className="h-4 w-4" aria-hidden="true" />
-                      )}
-                    </button>
-                  </div>
-                  <p className="hint">At least 8 characters.</p>
                 </div>
 
                 <div>
-                  <label htmlFor="client-notes" className="label">
-                    Internal notes
-                  </label>
-                  <input
+                  <LabelInput
                     id="client-notes"
+                    label="Internal notes"
                     type="text"
                     value={newNotes}
-                    onChange={(e) => setNewNotes(e.target.value)}
-                    placeholder="e.g. Bought 10 Google review acrylic stands"
+                    onChange={setNewNotes}
                     maxLength={240}
-                    className="input h-11 sm:h-10"
+                    describedBy="client-notes-hint"
                   />
-                  <p className="hint">Optional. Only admins see this.</p>
+                  <p id="client-notes-hint" className="hint">Optional. Only admins see this.</p>
                 </div>
 
                 <div className="space-y-3 border-t border-line pt-4">
@@ -1409,7 +1420,7 @@ export function ClientsPage() {
                     disabled={creating}
                     className="min-h-[44px] w-full sm:w-auto sm:min-h-9"
                   >
-                    {creating ? 'Creating…' : 'Create client'}
+                    {creating ? 'Creatingâ€¦' : 'Create client'}
                   </Button>
                 </div>
               </form>
@@ -1452,9 +1463,9 @@ export function ClientsPage() {
                   </span>
                   <span aria-hidden="true">
                     {selectedClient.email}
-                    <span className="mx-1.5 text-faint">·</span>
+                    <span className="mx-1.5 text-faint">Â·</span>
                     <span className="tabular-nums">{selectedClient.qr_count} cards</span>
-                    <span className="mx-1.5 text-faint">·</span>
+                    <span className="mx-1.5 text-faint">Â·</span>
                     <span className="tabular-nums">
                       {selectedClient.total_scans.toLocaleString()} scans
                     </span>
@@ -1584,7 +1595,7 @@ export function ClientsPage() {
                           type="search"
                           value={assignPickSearch}
                           onChange={(e) => setAssignPickSearch(e.target.value)}
-                          placeholder="Filter by code, batch, or name…"
+                          placeholder="Filter by code, batch, or nameâ€¦"
                           aria-label="Filter unowned QR codes"
                           className="input h-11 pl-9 sm:h-10"
                         />
@@ -1635,7 +1646,7 @@ export function ClientsPage() {
                     className="min-h-[44px] w-full sm:min-h-9"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    {assignSubmitting ? 'Assigning…' : 'Assign to client'}
+                    {assignSubmitting ? 'Assigningâ€¦' : 'Assign to client'}
                   </Button>
                 </form>
               </section>
@@ -1711,7 +1722,7 @@ export function ClientsPage() {
                                 </span>
                               </div>
                               <p className="mt-0.5 truncate text-[12px] text-muted">
-                                {q.batch_name ? `${q.batch_name} · ` : ''}
+                                {q.batch_name ? `${q.batch_name} Â· ` : ''}
                                 {q.destination_url
                                   ? truncateUrl(q.destination_url, 42)
                                   : q.label ?? 'No destination yet'}
@@ -1749,68 +1760,59 @@ export function ClientsPage() {
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="edit-client-name" className="label">
-                      Client name
-                    </label>
-                    <input
+                    <LabelInput
                       id="edit-client-name"
+                      label="Client name"
                       type="text"
                       value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      className="input h-11 sm:h-10"
+                      onChange={setEditName}
                     />
                   </div>
                   <div>
-                    <label htmlFor="edit-client-email" className="label">
-                      Login email
-                    </label>
-                    <input
+                    <LabelInput
                       id="edit-client-email"
+                      label="Login email"
                       type="email"
                       value={editEmail}
-                      onChange={(e) => setEditEmail(e.target.value)}
-                      className="input h-11 sm:h-10"
+                      onChange={setEditEmail}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label htmlFor="edit-client-notes" className="label">
-                    Internal notes
-                  </label>
-                  <input
+                  <LabelInput
                     id="edit-client-notes"
+                    label="Internal notes"
                     type="text"
                     value={editNotes}
-                    onChange={(e) => setEditNotes(e.target.value)}
-                    className="input h-11 sm:h-10"
+                    onChange={setEditNotes}
+                    describedBy="edit-client-notes-hint"
                   />
-                  <p className="hint">Only admins see this.</p>
+                  <p id="edit-client-notes-hint" className="hint">Only admins see this.</p>
                 </div>
 
                 <div>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <label htmlFor="reset-client-pw" className="label">
-                      Reset password
-                    </label>
+                  <LabelInput
+                    id="reset-client-pw"
+                    label="Reset password (optional)"
+                    type="text"
+                    value={resetPasswordVal}
+                    onChange={setResetPasswordVal}
+                    describedBy="reset-client-pw-hint"
+                  />
+                  <div className="flex items-center justify-between gap-3">
+                    <p id="reset-client-pw-hint" className="hint">
+                      At least 8 characters. The current password is replaced on save.
+                    </p>
                     <button
                       type="button"
                       onClick={() => setResetPasswordVal(generateStrongPassword(12))}
-                      className="-mt-1 inline-flex min-h-[44px] items-center gap-1.5 text-[12px] font-medium text-muted transition-colors hover:text-ink sm:min-h-7"
+                      className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 text-[12px] font-medium text-muted transition-colors hover:text-ink sm:min-h-7"
                     >
                       <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                       Generate new
                     </button>
                   </div>
-                  <input
-                    id="reset-client-pw"
-                    type="text"
-                    value={resetPasswordVal}
-                    onChange={(e) => setResetPasswordVal(e.target.value)}
-                    placeholder="Leave blank to keep current"
-                    className="input h-11 font-mono sm:h-10"
-                  />
-                  <p className="hint">At least 8 characters. The current password is replaced on save.</p>
                 </div>
 
                 <div className="flex justify-end">
@@ -1820,7 +1822,7 @@ export function ClientsPage() {
                     disabled={savingClient}
                     className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
                   >
-                    {savingClient ? 'Saving…' : 'Save changes'}
+                    {savingClient ? 'Savingâ€¦' : 'Save changes'}
                   </Button>
                 </div>
               </form>
@@ -1961,23 +1963,16 @@ export function ClientsPage() {
             )}
 
             <div>
-              <label htmlFor="review-admin-note" className="label">
-                Note to client
-              </label>
-              <input
+              <LabelInput
                 id="review-admin-note"
+                label="Note to client"
                 type="text"
                 value={reviewAdminNote}
-                onChange={(e) => setReviewAdminNote(e.target.value)}
-                placeholder={
-                  reviewAction === 'approve'
-                    ? 'e.g. Approved 6 cards for your new branch.'
-                    : 'e.g. Please settle the current batch invoice first.'
-                }
+                onChange={setReviewAdminNote}
                 maxLength={240}
-                className="input h-11 sm:h-10"
+                describedBy="review-admin-note-hint"
               />
-              <p className="hint">Optional.</p>
+              <p id="review-admin-note-hint" className="hint">Optional.</p>
             </div>
 
             {reviewError && (
@@ -2006,10 +2001,10 @@ export function ClientsPage() {
               >
                 {reviewAction === 'approve'
                   ? reviewSubmitting
-                    ? 'Granting…'
+                    ? 'Grantingâ€¦'
                     : `Approve and grant ${approvedCountInput || '0'} cards`
                   : reviewSubmitting
-                    ? 'Declining…'
+                    ? 'Decliningâ€¦'
                     : 'Decline request'}
               </Button>
             </div>
@@ -2030,3 +2025,5 @@ export function ClientsPage() {
     </div>
   );
 }
+
+

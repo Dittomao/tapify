@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   Check,
@@ -31,6 +31,8 @@ import {
 } from '../lib/cardRenderer';
 import { CardTemplatePicker } from '../components/CardTemplatePicker';
 import { RollingCounter } from '../components/RollingCounter';
+import { LabelInput } from '../components/ui/LabelInput';
+import { useToast } from '../components/ui/ToastStack';
 import {
   ClientDropDock,
   serializeQrDrag,
@@ -42,6 +44,7 @@ import { Button, buttonClass } from '../components/ui/Button';
 import { PageHeader } from '../components/ui/PageHeader';
 
 export function BulkQrPage() {
+  const { toast } = useToast();
   const [batchName, setBatchName] = useState('');
   const [count, setCount] = useState('10');
   const [templateId, setTemplateId] = useState<CardTemplateId>(() => getSavedTemplateId());
@@ -202,6 +205,13 @@ export function BulkQrPage() {
       setCopiedId(null);
       setRecentlyAssignedClientId(null);
       setPublicBaseUrl(res.publicBaseUrl || window.location.origin);
+      toast({
+        title: 'Batch created',
+        description: `${res.items.length} ${res.items.length === 1 ? 'card' : 'cards'} generated${
+          batchName.trim() ? ` in ${batchName.trim()}` : ''
+        }.`,
+        tone: 'success',
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Batch generation failed. Try again.');
     } finally {
@@ -229,6 +239,13 @@ export function BulkQrPage() {
           res.assignedQrs.length === 1 ? 'card' : 'cards'
         } (${payload.label}) to ${client.name}.`
       );
+      toast({
+        title: 'Cards assigned',
+        description: `${res.assignedQrs.length} ${
+          res.assignedQrs.length === 1 ? 'card' : 'cards'
+        } moved to ${client.name}.`,
+        tone: 'success',
+      });
       window.setTimeout(() => {
         setRecentlyAssignedClientId((cur) => (cur === client.id ? null : cur));
       }, 2600);
@@ -402,17 +419,13 @@ export function BulkQrPage() {
           <div className="panel-body space-y-6">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
               <div className="sm:col-span-8">
-                <label htmlFor="bulk-batch-name" className="label">
-                  Batch name
-                </label>
-                <input
+                <LabelInput
                   id="bulk-batch-name"
+                  label="Batch name"
                   type="text"
                   value={batchName}
-                  onChange={(e) => setBatchName(e.target.value)}
-                  placeholder="e.g. Downtown Cafe print run"
+                  onChange={setBatchName}
                   maxLength={80}
-                  className="input min-h-11 sm:min-h-10"
                 />
                 <p className="hint">
                   Optional. Every card shares one automatic batch ID, so the run can be tracked,
@@ -421,7 +434,7 @@ export function BulkQrPage() {
               </div>
 
               <div className="sm:col-span-4">
-                <p className="label">Quantity (1–100)</p>
+                <p className="label">Quantity (1â€“100)</p>
                 <RollingCounter
                   value={countIsValid ? parsedCount : 10}
                   onChange={(next) => setCount(String(next))}
@@ -536,7 +549,7 @@ export function BulkQrPage() {
                 className="min-h-11 w-full sm:w-auto"
               >
                 {creating
-                  ? 'Generating…'
+                  ? 'Generatingâ€¦'
                   : summaryCount
                     ? `Generate ${summaryCount} ${summaryCount === 1 ? 'card' : 'cards'}`
                     : 'Generate cards'}
@@ -577,7 +590,7 @@ export function BulkQrPage() {
                 <div className="flex items-baseline justify-between gap-4 border-t border-line py-2 first:border-t-0 first:pt-0">
                   <dt className="text-muted">Cards</dt>
                   <dd className="font-mono text-[13px] font-medium tabular-nums text-ink">
-                    {summaryCount ?? '—'}
+                    {summaryCount ?? 'â€”'}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-4 border-t border-line py-2">
@@ -598,7 +611,7 @@ export function BulkQrPage() {
                 <div className="flex items-baseline justify-between gap-4 border-t border-line py-2">
                   <dt className="shrink-0 text-muted">Error correction</dt>
                   <dd className="font-mono tabular-nums text-ink">
-                    {ecLevel === 'Q' ? 'Q · 25%' : 'H · 30%'}
+                    {ecLevel === 'Q' ? 'Q Â· 25%' : 'H Â· 30%'}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-4 border-t border-line py-2">
@@ -691,7 +704,7 @@ export function BulkQrPage() {
                     >
                       <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                       {downloadingCardsZip && cardZipProgress
-                        ? `Rendering ${cardZipProgress.done}/${cardZipProgress.total}…`
+                        ? `Rendering ${cardZipProgress.done}/${cardZipProgress.total}â€¦`
                         : 'Download template'}
                     </Button>
                   )}
@@ -709,7 +722,7 @@ export function BulkQrPage() {
                     className="min-h-11 w-full sm:min-h-9 sm:w-auto"
                   >
                     <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                    {downloadingZip ? 'Downloading…' : 'Download ZIP'}
+                    {downloadingZip ? 'Downloadingâ€¦' : 'Download ZIP'}
                   </Button>
                   <Button
                     variant="secondary"
@@ -721,7 +734,7 @@ export function BulkQrPage() {
                     className="min-h-11 w-full sm:min-h-9 sm:w-auto"
                   >
                     <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    {downloadingCsv ? 'Exporting…' : 'Export manifest'}
+                    {downloadingCsv ? 'Exportingâ€¦' : 'Export manifest'}
                   </Button>
                 </div>
               </div>
@@ -735,7 +748,7 @@ export function BulkQrPage() {
                 </div>
                 <div className="flex items-baseline gap-2">
                   <dt className="text-muted">Created</dt>
-                  <dd className="text-ink">{createdAt ? formatDateTime(createdAt) : '—'}</dd>
+                  <dd className="text-ink">{createdAt ? formatDateTime(createdAt) : 'â€”'}</dd>
                 </div>
                 <div className="flex items-baseline gap-2">
                   <dt className="text-muted">Owner</dt>
@@ -976,7 +989,7 @@ export function BulkQrPage() {
                                 })}
                               >
                                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                                {downloadingSingleId === item.id ? 'Rendering…' : 'Card PNG'}
+                                {downloadingSingleId === item.id ? 'Renderingâ€¦' : 'Card PNG'}
                               </button>
                             )}
                             <Link
@@ -1023,3 +1036,4 @@ export function BulkQrPage() {
     </div>
   );
 }
+

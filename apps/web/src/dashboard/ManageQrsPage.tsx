@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -38,6 +38,8 @@ import { api } from '../lib/api';
 import { formatDateTime, truncateUrl } from '../lib/format';
 import { Link } from '../lib/router';
 import { StatusText } from '../components/StatusText';
+import { LabelInput } from '../components/ui/LabelInput';
+import { useToast } from '../components/ui/ToastStack';
 import { QrInspectorDrawer } from '../components/QrInspectorDrawer';
 import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
 import {
@@ -54,9 +56,9 @@ const SORT_OPTIONS: Array<{ value: QrSortKey; label: string }> = [
   { value: 'created_desc', label: 'Newest first' },
   { value: 'scans_desc', label: 'Most scanned' },
   { value: 'last_scan_desc', label: 'Recently scanned' },
-  { value: 'code_asc', label: 'QR ID (A–Z)' },
-  { value: 'client_asc', label: 'Card name (A–Z)' },
-  { value: 'destination_asc', label: 'Destination (A–Z)' },
+  { value: 'code_asc', label: 'QR ID (Aâ€“Z)' },
+  { value: 'client_asc', label: 'Card name (Aâ€“Z)' },
+  { value: 'destination_asc', label: 'Destination (Aâ€“Z)' },
   { value: 'scans_asc', label: 'Least scanned' },
   { value: 'created_asc', label: 'Oldest first' },
 ];
@@ -72,6 +74,7 @@ const MODAL_PANEL =
   'relative z-10 max-h-[90dvh] w-full space-y-4 overflow-y-auto rounded-t-sheet border border-line bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:max-w-md sm:rounded-card sm:p-6 sm:pb-6';
 
 export function ManageQrsPage() {
+  const { toast } = useToast();
   const [links, setLinks] = useState<QrLink[]>([]);
   const [clientAccounts, setClientAccounts] = useState<ClientAccountSummary[]>([]);
   const [publicBaseUrl, setPublicBaseUrl] = useState(window.location.origin);
@@ -297,27 +300,38 @@ export function ManageQrsPage() {
       setBatchDestUrl('');
 
       const countText = `${res.updatedIds.length} ${res.updatedIds.length === 1 ? 'card' : 'cards'}`;
+      let message: string;
       if (action === 'disable') {
-        setFeedbackNotice(`Disabled ${countText}. Printed codes and scan history are preserved.`);
+        message = `Disabled ${countText}. Printed codes and scan history are preserved.`;
       } else if (action === 'enable') {
-        setFeedbackNotice(
+        message =
           res.skippedIds.length > 0
             ? `Re-enabled ${countText} (${res.skippedIds.length} unassigned ${res.skippedIds.length === 1 ? 'card' : 'cards'} skipped — assign a link first).`
-            : `Re-enabled ${countText}.`
-        );
+            : `Re-enabled ${countText}.`;
       } else if (action === 'assign_client') {
         const targetClient =
           payload?.clientId !== null && payload?.clientId !== undefined
             ? clientAccounts.find((c) => c.id === payload.clientId)
             : null;
-        setFeedbackNotice(
-          targetClient
-            ? `Assigned ${countText} to client portal "${targetClient.name}".`
-            : `Reclaimed ${countText} back to Admin inventory.`
-        );
+        message = targetClient
+          ? `Assigned ${countText} to client portal "${targetClient.name}".`
+          : `Reclaimed ${countText} back to Admin inventory.`;
       } else {
-        setFeedbackNotice(`Updated ${countText}.`);
+        message = `Updated ${countText}.`;
       }
+      setFeedbackNotice(message);
+      toast({
+        title:
+          action === 'disable'
+            ? 'Cards disabled'
+            : action === 'enable'
+              ? 'Cards re-enabled'
+              : action === 'assign_client'
+                ? 'Cards reassigned'
+                : 'Cards updated',
+        description: message,
+        tone: 'success',
+      });
     } catch (err) {
       setBatchError(err instanceof Error ? err.message : 'Batch update failed.');
     } finally {
@@ -435,7 +449,7 @@ export function ManageQrsPage() {
   const selectedCount = selectedIds.size;
   const catalogSummary = `${statusCounts.all.toLocaleString()} ${
     statusCounts.all === 1 ? 'card' : 'cards'
-  } · ${statusCounts.active.toLocaleString()} active · ${statusCounts.unassigned.toLocaleString()} waiting for a destination · ${statusCounts.disabled.toLocaleString()} disabled`;
+  } Â· ${statusCounts.active.toLocaleString()} active Â· ${statusCounts.unassigned.toLocaleString()} waiting for a destination Â· ${statusCounts.disabled.toLocaleString()} disabled`;
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -468,7 +482,7 @@ export function ManageQrsPage() {
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               {exportingCsv
-                ? 'Exporting…'
+                ? 'Exportingâ€¦'
                 : hasActiveFilters
                   ? `Export ${filteredLinks.length} CSV`
                   : 'Export all CSV'}
@@ -565,7 +579,7 @@ export function ManageQrsPage() {
               Filters
               {activeFilterCount > 0 && (
                 <span className="font-mono text-[11px] tabular-nums text-accent">
-                  · {activeFilterCount} active
+                  Â· {activeFilterCount} active
                 </span>
               )}
             </Button>
@@ -581,7 +595,7 @@ export function ManageQrsPage() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search code, card, batch…"
+            placeholder="Search code, card, batchâ€¦"
             aria-label="Search QR codes by any parameter"
             className="input h-11 pl-9 pr-12 sm:h-10"
           />
@@ -932,21 +946,21 @@ export function ManageQrsPage() {
                                 {group.totalCount} {group.totalCount === 1 ? 'card' : 'cards'}
                               </span>
                               <span aria-hidden="true" className="text-faint">
-                                ·
+                                Â·
                               </span>
                               <span>{group.activeCount} active</span>
                               <span aria-hidden="true" className="text-faint">
-                                ·
+                                Â·
                               </span>
                               <span>{group.unassignedCount} unassigned</span>
                               <span aria-hidden="true" className="text-faint">
-                                ·
+                                Â·
                               </span>
                               <span>{group.disabledCount} disabled</span>
                               {group.totalScans > 0 && (
                                 <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                                   <span aria-hidden="true" className="text-faint">
-                                    ·
+                                    Â·
                                   </span>
                                   <span>{group.totalScans.toLocaleString()} scans</span>
                                 </span>
@@ -1108,7 +1122,7 @@ export function ManageQrsPage() {
                 </label>
               )}
               <span className="truncate text-[12px] text-muted tabular-nums">
-                Showing {filteredLinks.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
+                Showing {filteredLinks.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}â€“
                 {Math.min(safePage * PAGE_SIZE, filteredLinks.length)} of{' '}
                 {filteredLinks.length.toLocaleString()}
               </span>
@@ -1134,7 +1148,7 @@ export function ManageQrsPage() {
               <p className="max-w-md text-[12px] leading-5 text-muted">
                 {links.length === 0
                   ? 'Create your first card or generate a bulk batch to start managing destinations and scans.'
-                  : 'Try a different code, name, client, or domain — or clear the active filters.'}
+                  : 'Try a different code, name, client, or domain â€” or clear the active filters.'}
               </p>
               <div className="mt-2">
                 {hasActiveFilters ? (
@@ -1199,7 +1213,7 @@ export function ManageQrsPage() {
                             </span>
                             <span
                               className="min-w-0 truncate text-[13px] font-medium text-ink"
-                              title={owner ? `${item.label ?? 'Untitled card'} · ${owner}` : undefined}
+                              title={owner ? `${item.label ?? 'Untitled card'} Â· ${owner}` : undefined}
                             >
                               {item.label ?? 'Untitled card'}
                             </span>
@@ -1221,7 +1235,7 @@ export function ManageQrsPage() {
                               </span>{' '}
                               {item.scan_count === 1 ? 'scan' : 'scans'}
                               <span aria-hidden="true" className="mx-1 text-line-strong">
-                                ·
+                                Â·
                               </span>
                               {formatDateTime(item.last_scan_at)}
                             </span>
@@ -1539,31 +1553,23 @@ export function ManageQrsPage() {
             </div>
 
             <div>
-              <label htmlFor="batch-customer-label" className="label">
-                Card name <span className="font-normal text-muted">(optional)</span>
-              </label>
-              <input
+              <LabelInput
                 id="batch-customer-label"
+                label="Card name (optional)"
                 type="text"
                 value={batchLabel}
-                onChange={(e) => setBatchLabel(e.target.value)}
-                placeholder="e.g. Sharma Dental"
+                onChange={setBatchLabel}
                 maxLength={100}
-                className="input h-11 sm:h-10"
               />
             </div>
 
             <div>
-              <label htmlFor="batch-dest-url" className="label">
-                Destination URL <span className="font-normal text-muted">(optional)</span>
-              </label>
-              <input
+              <LabelInput
                 id="batch-dest-url"
+                label="Destination URL (optional)"
                 type="url"
                 value={batchDestUrl}
-                onChange={(e) => setBatchDestUrl(e.target.value)}
-                placeholder="https://g.page/r/sharma-dental/review"
-                className="input h-11 font-mono sm:h-10"
+                onChange={setBatchDestUrl}
               />
               <p className="hint">
                 HTTPS only. Unassigned cards become active once a destination is set.
@@ -1595,7 +1601,7 @@ export function ManageQrsPage() {
                 className="min-h-11 w-full sm:min-h-9 sm:w-auto"
               >
                 {batchSubmitting
-                  ? 'Applying…'
+                  ? 'Applyingâ€¦'
                   : `Apply to ${selectedCount} ${selectedCount === 1 ? 'card' : 'cards'}`}
               </Button>
             </div>
@@ -1622,7 +1628,7 @@ export function ManageQrsPage() {
             </h2>
             <p className="text-[13px] leading-6 text-muted">
               Scans stop redirecting immediately and show an inactive notice. The records are
-              kept — codes and scan history stay intact, and you can re-enable a card anytime.
+              kept â€” codes and scan history stay intact, and you can re-enable a card anytime.
             </p>
 
             {batchError && (
@@ -1650,7 +1656,7 @@ export function ManageQrsPage() {
                 className="min-h-11 w-full sm:min-h-9 sm:w-auto"
               >
                 {batchSubmitting
-                  ? 'Disabling…'
+                  ? 'Disablingâ€¦'
                   : `Disable ${selectedCount} ${selectedCount === 1 ? 'card' : 'cards'}`}
               </Button>
             </div>
@@ -1715,7 +1721,7 @@ export function ManageQrsPage() {
                   to="/admin/clients"
                   className="mt-1 inline-flex items-center gap-1 font-medium text-accent hover:underline"
                 >
-                  Create a client account →
+                  Create a client account â†’
                 </Link>
               </div>
             ) : (
@@ -1734,7 +1740,7 @@ export function ManageQrsPage() {
                       {c.name} ({c.email})
                     </option>
                   ))}
-                  <option value="__unowned__">Unassign — return to admin inventory</option>
+                  <option value="__unowned__">Unassign â€” return to admin inventory</option>
                 </select>
               </div>
             )}
@@ -1769,7 +1775,7 @@ export function ManageQrsPage() {
                   className="min-h-11 w-full sm:min-h-9 sm:w-auto"
                 >
                   {batchSubmitting
-                    ? 'Updating…'
+                    ? 'Updatingâ€¦'
                     : `Assign ${selectedCount} ${selectedCount === 1 ? 'card' : 'cards'}`}
                 </Button>
               )}
@@ -1780,3 +1786,4 @@ export function ManageQrsPage() {
     </div>
   );
 }
+

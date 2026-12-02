@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { validateDestinationUrl, validateProfileInput, type ProfileInput } from '@tapify/core';
 import { api, type PublicQrResponse } from '../lib/api';
@@ -8,6 +8,8 @@ import { RedirectRoute } from '../components/RedirectRoute';
 import { ProfileEditor, emptyProfileInput } from '../components/ProfileEditor';
 import { Badge } from '../components/ui/Badge';
 import { Button, buttonClass } from '../components/ui/Button';
+import { LabelInput } from '../components/ui/LabelInput';
+import { useToast } from '../components/ui/ToastStack';
 
 const ACTION_CLASS = 'min-h-[44px] w-full sm:min-h-10';
 const TITLE_CLASS = 'mt-6 text-[1.75rem] leading-[1.1] text-ink';
@@ -21,6 +23,7 @@ interface ActivatePageProps {
 type SetupMode = 'redirect' | 'profile';
 
 export function ActivatePage({ code, authenticated }: ActivatePageProps) {
+  const { toast } = useToast();
   const [info, setInfo] = useState<PublicQrResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -38,6 +41,15 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
     destinationUrl: string | null;
     profileUrl?: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (!activatedResult) return;
+    toast({
+      title: 'Card activated',
+      description: `${activatedResult.code} now points to its destination.`,
+      tone: 'success',
+    });
+  }, [activatedResult, toast]);
 
   const loadStatus = useCallback(async () => {
     setLoading(true);
@@ -139,7 +151,7 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
         {loading ? (
           <div role="status">
             <h1 className="sr-only">Loading card</h1>
-            <span className="sr-only">Loading card status…</span>
+            <span className="sr-only">Loading card statusâ€¦</span>
             <div className="space-y-5">
               <div className="skeleton h-5 w-36" />
               <div className="skeleton h-9 w-full" />
@@ -407,39 +419,31 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
             </div>
 
             <div>
-              <label htmlFor="activate-label" className="label">
-                Card name <span className="font-normal text-muted">(optional)</span>
-              </label>
-              <input
+              <LabelInput
                 id="activate-label"
+                label="Card name (optional)"
                 type="text"
                 value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="e.g. Reception desk"
+                onChange={setLabel}
                 maxLength={120}
-                className="input min-h-[44px] sm:min-h-10"
               />
             </div>
 
             {mode === 'redirect' ? (
               <div>
-                <label htmlFor="activate-destination" className="label">
-                  Destination URL
-                </label>
-                <input
+                <LabelInput
                   id="activate-destination"
+                  label="Destination URL"
                   type="url"
                   required
                   value={destinationUrl}
-                  onChange={(e) => setDestinationUrl(e.target.value)}
-                  placeholder="https://g.page/r/your-business/review"
-                  aria-invalid={destinationInvalid ? true : undefined}
-                  aria-describedby={
+                  onChange={setDestinationUrl}
+                  invalid={destinationInvalid}
+                  describedBy={
                     destinationInvalid
                       ? 'activate-destination-hint activate-destination-error'
                       : 'activate-destination-hint'
                   }
-                  className="input min-h-[44px] font-mono sm:min-h-10"
                 />
                 <p id="activate-destination-hint" className="hint">
                   HTTPS only. You can change this later from the dashboard.
@@ -481,7 +485,7 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
                 className={ACTION_CLASS}
               >
                 {submitting
-                  ? 'Activating…'
+                  ? 'Activatingâ€¦'
                   : mode === 'profile'
                     ? 'Activate profile page'
                     : 'Activate card'}
@@ -505,3 +509,4 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
     </PublicShell>
   );
 }
+

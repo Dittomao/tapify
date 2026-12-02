@@ -42,7 +42,7 @@ export interface LabelInputProps {
   value: string;
   onChange: (value: string) => void;
   /** `password` adds the reveal eye, as the block does. */
-  type?: 'email' | 'password';
+  type?: 'email' | 'password' | 'text' | 'url' | 'tel';
   id?: string;
   name?: string;
   autoComplete?: string;
@@ -51,6 +51,7 @@ export interface LabelInputProps {
   autoFocus?: boolean;
   describedBy?: string;
   invalid?: boolean;
+  maxLength?: number;
   /** Fill the column instead of sitting at the block's 280px. */
   fluid?: boolean;
   /** The field's corner, px - at half the height it is a pill. */
@@ -71,6 +72,7 @@ export function LabelInput({
   autoFocus,
   describedBy,
   invalid,
+  maxLength,
   fluid = true,
   corner = 20,
   className,
@@ -181,12 +183,13 @@ export function LabelInput({
           name={name}
           className="lbi-field"
           data-flip={flip % 2}
-          type={secret && !show ? 'password' : secret ? 'text' : 'email'}
+          type={secret && !show ? 'password' : secret ? 'text' : type}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onFocus={() => setFocus(true)}
           onBlur={() => setFocus(false)}
           autoComplete={autoComplete}
+          maxLength={maxLength}
           required={required}
           disabled={disabled}
           autoFocus={autoFocus}
@@ -223,4 +226,6 @@ export function LabelInput({
     </div>
   );
 }
+
+
 

@@ -30,6 +30,7 @@ import { Button } from '../components/ui/Button';
 import { CardMixBar } from '../components/ui/CardMixBar';
 import { PageHeader } from '../components/ui/PageHeader';
 import { RollingStat } from '../components/ui/RollingStat';
+import { useToast } from '../components/ui/ToastStack';
 import { StatusText } from '../components/StatusText';
 import { ScanChart } from '../components/ScanChart';
 import { QrInspectorDrawer } from '../components/QrInspectorDrawer';
@@ -74,6 +75,7 @@ export function ClientPortalPage({
   clientEmail,
   onLogout,
 }: ClientPortalPageProps) {
+  const { toast } = useToast();
   const [section, setSection] = useState<PortalSection>('qrs');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -235,6 +237,13 @@ export function ClientPortalPage({
       setReqSuccess(
         `Request for ${parsed} ${parsed === 1 ? 'card' : 'cards'} submitted. Your admin will review it.`
       );
+      toast({
+        title: 'Request sent',
+        description: `Your admin will review the request for ${parsed} ${
+          parsed === 1 ? 'card' : 'cards'
+        }.`,
+        tone: 'success',
+      });
       setReqNote('');
       await loadPortalData();
     } catch (err) {

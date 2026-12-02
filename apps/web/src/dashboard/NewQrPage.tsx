@@ -5,9 +5,12 @@ import { Link, useRouter } from '../lib/router';
 import { QrPreviewCard } from '../components/QrPreviewCard';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Button, buttonClass } from '../components/ui/Button';
+import { LabelInput } from '../components/ui/LabelInput';
+import { useToast } from '../components/ui/ToastStack';
 
 export function NewQrPage() {
   const { navigate } = useRouter();
+  const { toast } = useToast();
   const [label, setLabel] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -23,6 +26,11 @@ export function NewQrPage() {
     try {
       const res = await api.createQr({
         label: label.trim() || undefined,
+      });
+      toast({
+        title: 'QR created',
+        description: `${res.qr.code} is ready for its destination.`,
+        tone: 'success',
       });
       navigate(`/admin/qr/${res.qr.id}`);
     } catch (err) {
@@ -57,18 +65,14 @@ export function NewQrPage() {
 
           <div className="panel-body space-y-5">
             <div>
-              <label htmlFor="new-qr-label" className="label">
-                Card name
-              </label>
-              <input
+              <LabelInput
                 id="new-qr-label"
+                label="Card name"
                 type="text"
                 value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="e.g. Sharma Dental — Front Desk"
+                onChange={setLabel}
                 maxLength={120}
-                aria-describedby="new-qr-label-hint"
-                className="input"
+                describedBy="new-qr-label-hint"
               />
               <p id="new-qr-label-hint" className="hint">
                 Optional. A name you will recognize in the card list.

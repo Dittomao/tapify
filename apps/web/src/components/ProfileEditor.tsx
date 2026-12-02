@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+﻿import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import {
   MAX_PROFILE_LINKS,
@@ -11,6 +11,7 @@ import {
 import { fileToAvatarDataUrl } from '../lib/avatar';
 import { DitherUpload, type DitherUploadFile } from './ui/chatcn/dither-upload';
 import { Button } from './ui/Button';
+import { LabelInput } from './ui/LabelInput';
 
 export function ProfileEditor({
   value,
@@ -168,7 +169,7 @@ export function ProfileEditor({
           hint={
             value.avatarDataUrl || avatarPreviewUrl
               ? 'Drop a new photo to replace the current one'
-              : 'PNG, JPEG, WebP or HEIC · or browse'
+              : 'PNG, JPEG, WebP or HEIC Â· or browse'
           }
           disabled={disabled}
         />
@@ -176,33 +177,25 @@ export function ProfileEditor({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label htmlFor={`${prefix}-name`} className="label">
-            Display name
-          </label>
-          <input
+          <LabelInput
             id={`${prefix}-name`}
+            label="Display name"
             type="text"
             value={value.displayName}
-            onChange={(event) => patch({ displayName: event.target.value })}
-            placeholder="e.g. Sharma Dental"
+            onChange={(next) => patch({ displayName: next })}
             maxLength={80}
             disabled={disabled}
-            className="input"
           />
         </div>
         <div>
-          <label htmlFor={`${prefix}-headline`} className="label">
-            Headline <span className="font-normal text-muted">(optional)</span>
-          </label>
-          <input
+          <LabelInput
             id={`${prefix}-headline`}
+            label="Headline (optional)"
             type="text"
             value={value.headline ?? ''}
-            onChange={(event) => patch({ headline: event.target.value })}
-            placeholder="e.g. Family dentistry in Bengaluru"
+            onChange={(next) => patch({ headline: next })}
             maxLength={120}
             disabled={disabled}
-            className="input"
           />
         </div>
       </div>
@@ -254,7 +247,6 @@ export function ProfileEditor({
         ) : (
           <ol className="space-y-3">
             {links.map((link, index) => {
-              const meta = PROFILE_LINK_META[link.kind];
               return (
                 <li key={`${prefix}-link-${index}`} className="rounded-card border border-line p-3">
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -279,33 +271,25 @@ export function ProfileEditor({
                       </select>
                     </div>
                     <div>
-                      <label htmlFor={`${prefix}-label-${index}`} className="label">
-                        Label
-                      </label>
-                      <input
+                      <LabelInput
                         id={`${prefix}-label-${index}`}
+                        label="Label"
                         type="text"
                         value={link.label ?? ''}
-                        onChange={(event) => updateLink(index, { label: event.target.value })}
-                        placeholder={meta.label}
+                        onChange={(next) => updateLink(index, { label: next })}
                         maxLength={60}
                         disabled={disabled}
-                        className="input h-11 sm:h-10"
                       />
                     </div>
                   </div>
                   <div className="mt-3">
-                    <label htmlFor={`${prefix}-url-${index}`} className="label">
-                      Link
-                    </label>
-                    <input
+                    <LabelInput
                       id={`${prefix}-url-${index}`}
+                      label="Link"
                       type="text"
                       value={link.url}
-                      onChange={(event) => updateLink(index, { url: event.target.value })}
-                      placeholder={meta.placeholder}
+                      onChange={(next) => updateLink(index, { url: next })}
                       disabled={disabled}
-                      className="input h-11 font-mono text-[12px] sm:h-10"
                     />
                   </div>
 
@@ -367,3 +351,5 @@ export function emptyProfileInput(displayName = ''): ProfileInput {
     links: [{ kind: 'website', label: '', url: '' }],
   };
 }
+
+

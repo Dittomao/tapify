@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+﻿import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   Check,
@@ -19,6 +19,7 @@ import { generateQrSvg } from '@tapify/qr';
 import { api, type QrDetailWithOrigin } from '../lib/api';
 import { formatDateTime, truncateUrl } from '../lib/format';
 import { Link } from '../lib/router';
+import { LabelInput } from './ui/LabelInput';
 import {
   getCardTemplateById,
   getSavedTemplateId,
@@ -320,15 +321,15 @@ export function QrInspectorDrawer({
                 </div>
                 <p className="mt-1 truncate text-[12px] text-muted">
                   {detail.qr.owner_client_name
-                    ? `Client: ${detail.qr.owner_client_name} · `
+                    ? `Client: ${detail.qr.owner_client_name} Â· `
                     : clientName
-                      ? `${clientName} · `
+                      ? `${clientName} Â· `
                       : ''}
                   Created {formatDateTime(detail.qr.created_at)}
                 </p>
               </>
             ) : (
-              <h2 className="text-base font-semibold text-ink">Loading QR details…</h2>
+              <h2 className="text-base font-semibold text-ink">Loading QR detailsâ€¦</h2>
             )}
           </div>
 
@@ -439,17 +440,13 @@ export function QrInspectorDrawer({
                 </div>
 
                 <div>
-                  <label htmlFor="inspector-label" className="label">
-                    Card name <span className="font-normal text-muted">(optional)</span>
-                  </label>
-                  <input
+                  <LabelInput
                     id="inspector-label"
+                    label="Card name (optional)"
                     type="text"
                     value={label}
-                    onChange={(e) => setLabel(e.target.value)}
-                    placeholder="e.g. Front desk stand"
+                    onChange={setLabel}
                     maxLength={120}
-                    className="input"
                   />
                 </div>
 
@@ -463,16 +460,12 @@ export function QrInspectorDrawer({
                   </div>
                 ) : (
                   <div>
-                    <label htmlFor="inspector-destination" className="label">
-                      Destination URL
-                    </label>
-                    <input
+                    <LabelInput
                       id="inspector-destination"
+                      label="Destination URL"
                       type="url"
                       value={destinationUrl}
-                      onChange={(e) => setDestinationUrl(e.target.value)}
-                      placeholder="https://g.page/r/your-business/review"
-                      className="input font-mono text-[13px]"
+                      onChange={setDestinationUrl}
                     />
                     <p className="hint">HTTPS only. The printed QR never changes.</p>
                     {urlCheck && !urlCheck.valid && (
@@ -508,7 +501,7 @@ export function QrInspectorDrawer({
                     disabled={saving}
                     className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
                   >
-                    {saving ? 'Saving…' : 'Save changes'}
+                    {saving ? 'Savingâ€¦' : 'Save changes'}
                   </Button>
 
                   {detail.qr.status === 'disabled' ? (
@@ -524,7 +517,7 @@ export function QrInspectorDrawer({
                       className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
                     >
                       <Power className="h-3.5 w-3.5" aria-hidden="true" />
-                      {togglingStatus ? 'Updating…' : 'Re-enable card'}
+                      {togglingStatus ? 'Updatingâ€¦' : 'Re-enable card'}
                     </Button>
                   ) : !confirmDisable ? (
                     <Button
@@ -543,7 +536,7 @@ export function QrInspectorDrawer({
                         disabled={togglingStatus}
                         className="min-h-[44px] flex-1 sm:min-h-9 sm:flex-none"
                       >
-                        {togglingStatus ? 'Disabling…' : 'Confirm disable'}
+                        {togglingStatus ? 'Disablingâ€¦' : 'Confirm disable'}
                       </Button>
                       <Button
                         variant="ghost"
@@ -601,7 +594,7 @@ export function QrInspectorDrawer({
                         className="min-h-[44px] w-full sm:min-h-9"
                       >
                         <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                        {downloadingCard ? 'Rendering…' : 'Download print card'}
+                        {downloadingCard ? 'Renderingâ€¦' : 'Download print card'}
                       </Button>
                     )}
 
@@ -622,7 +615,7 @@ export function QrInspectorDrawer({
                       className="min-h-[44px] w-full sm:min-h-9"
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                      {downloadingSvg ? 'Exporting…' : 'Download QR SVG'}
+                      {downloadingSvg ? 'Exportingâ€¦' : 'Download QR SVG'}
                     </Button>
 
                     <div className="space-y-2 border-t border-line pt-3">
@@ -640,7 +633,7 @@ export function QrInspectorDrawer({
                                 {ch.new_url ? truncateUrl(ch.new_url, 28) : 'Destination cleared'}
                               </p>
                               <p className="mt-0.5 text-[11px] text-muted">
-                                {formatDateTime(ch.changed_at)} · {ch.changed_by ?? 'admin'}
+                                {formatDateTime(ch.changed_at)} Â· {ch.changed_by ?? 'admin'}
                               </p>
                             </li>
                           ))}
@@ -657,3 +650,4 @@ export function QrInspectorDrawer({
     </div>
   );
 }
+

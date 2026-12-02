@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, Copy, ExternalLink } from 'lucide-react';
 import {
   buildRedirectUrl,
@@ -20,6 +20,7 @@ import { StatusText } from '../components/StatusText';
 import { Button, buttonClass } from '../components/ui/Button';
 import { CodeConfirmInput } from '../components/ui/CodeConfirmInput';
 import { PageHeader } from '../components/ui/PageHeader';
+import { LabelInput } from '../components/ui/LabelInput';
 import { RollingStat } from '../components/ui/RollingStat';
 import { useToast } from '../components/ui/ToastStack';
 
@@ -49,20 +50,20 @@ const STATUS_CONFIRMATION: Record<
   disabled: {
     question: 'Disable this card? Scans will show the inactive page until you re-enable it.',
     confirmLabel: 'Disable card',
-    busyLabel: 'Disabling…',
+    busyLabel: 'Disablingâ€¦',
     variant: 'danger',
   },
   active: {
     question: 'Re-enable this card? Scans will start forwarding to its destination again.',
     confirmLabel: 'Re-enable card',
-    busyLabel: 'Re-enabling…',
+    busyLabel: 'Re-enablingâ€¦',
     variant: 'primary',
   },
   unassigned: {
     question:
       'Reset this card? Its destination is cleared and the next scan opens first-scan setup.',
     confirmLabel: 'Reset card',
-    busyLabel: 'Resetting…',
+    busyLabel: 'Resettingâ€¦',
     variant: 'danger',
   },
 };
@@ -389,12 +390,12 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
               Card <span className="mono-id text-[13px] text-ink">{qr.code}</span>
               {contextName ? (
                 <>
-                  {' · '}
+                  {' Â· '}
                   {contextName}
                 </>
               ) : null}
-              {' · '}created {formatDateTime(qr.created_at)}
-              {' · '}
+              {' Â· '}created {formatDateTime(qr.created_at)}
+              {' Â· '}
               {mode === 'profile' ? 'Profile page' : 'Redirect'}
             </>
           }
@@ -520,18 +521,14 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                 </div>
 
                 <div>
-                  <label htmlFor="detail-label" className="label">
-                    Card name
-                  </label>
-                  <input
+                  <LabelInput
                     id="detail-label"
+                    label="Card name"
                     type="text"
                     value={label}
-                    onChange={(e) => setLabel(e.target.value)}
-                    placeholder="Business or placement name"
+                    onChange={setLabel}
                     maxLength={120}
-                    aria-describedby="detail-label-hint"
-                    className="input h-11 sm:h-10"
+                    describedBy="detail-label-hint"
                   />
                   <p id="detail-label-hint" className="hint">
                     Optional. Shown as the page title and in the card list.
@@ -540,22 +537,18 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
 
                 {mode === 'redirect' ? (
                   <div>
-                    <label htmlFor="detail-destination" className="label">
-                      Destination URL
-                    </label>
-                    <input
+                    <LabelInput
                       id="detail-destination"
+                      label="Destination URL"
                       type="url"
                       value={destinationUrl}
-                      onChange={(e) => setDestinationUrl(e.target.value)}
-                      placeholder="https://g.page/r/your-business/review"
-                      aria-invalid={urlCheck && !urlCheck.valid ? true : undefined}
-                      aria-describedby={
+                      onChange={setDestinationUrl}
+                      invalid={Boolean(urlCheck && !urlCheck.valid)}
+                      describedBy={
                         urlCheck && !urlCheck.valid
                           ? 'detail-destination-error'
                           : 'detail-destination-hint'
                       }
-                      className="input h-11 font-mono sm:h-10"
                     />
                     {urlCheck && !urlCheck.valid ? (
                       <p
@@ -595,7 +588,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                     disabled={saving}
                     className="min-h-11 w-full sm:min-h-10 sm:w-auto"
                   >
-                    {saving ? 'Saving…' : saveLabel}
+                    {saving ? 'Savingâ€¦' : saveLabel}
                   </Button>
                   {qr.status === 'unassigned' && (
                     <Link
@@ -784,14 +777,14 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                     <p className="break-all font-mono text-[12px] leading-5">
                       <span className="text-faint">{change.old_url ?? 'Unassigned'}</span>
                       <span className="mx-1.5 text-faint" aria-hidden="true">
-                        →
+                        â†’
                       </span>
                       <span className="sr-only">changed to </span>
                       <span className="text-ink">{change.new_url ?? 'Cleared (unassigned)'}</span>
                     </p>
                     <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] leading-5 text-muted">
                       <span className="tabular-nums">{formatDateTime(change.changed_at)}</span>
-                      <span aria-hidden="true">·</span>
+                      <span aria-hidden="true">Â·</span>
                       <span className="break-words">by {change.changed_by ?? 'admin'}</span>
                     </p>
                   </li>
@@ -852,10 +845,11 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
             onClick={() => void handleDelete()}
             className="min-h-11 sm:min-h-9"
           >
-            {deleting ? 'Deleting…' : 'Delete permanently'}
+            {deleting ? 'Deletingâ€¦' : 'Delete permanently'}
           </Button>
         </div>
       </section>
     </div>
   );
 }
+
