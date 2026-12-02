@@ -12,10 +12,9 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 0;
   inline-size: min(
     22rem,
-    calc(100vw - 1.5rem - env(safe-area-inset-left) - env(safe-area-inset-right))
+    calc(100% - 1.5rem - env(safe-area-inset-left) - env(safe-area-inset-right))
   );
   max-block-size: calc(
     100dvh - 6rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
@@ -105,6 +104,11 @@
   overflow-wrap: anywhere;
 }
 
+/* The gap sits inside the fold so it collapses with an exiting card. */
+.tap-toast-slot:not(:last-child) .tap-toast-card {
+  margin-block-end: 8px;
+}
+
 .tap-toast-slot[data-depth='0'] .tap-toast-card {
   border-color: var(--line-strong);
 }
@@ -121,10 +125,6 @@
 
 .tap-toast-list[data-expanded='true'] .tap-toast-card {
   --tap-toast-inset: 0px;
-}
-
-.tap-toast-list[data-expanded='true'] {
-  gap: 8px;
 }
 
 .tap-toast-icon {
@@ -227,12 +227,14 @@
 
 @media (pointer: coarse) {
   .tap-toast-card {
-    padding-inline-end: 3.25rem;
+    min-block-size: 3.5rem;
+    padding-block-start: 1rem;
+    padding-inline-end: 3.375rem;
   }
 
   .tap-toast-close {
-    inset-block-start: 0.125rem;
-    inset-inline-end: 0.125rem;
+    inset-block-start: 0.3125rem;
+    inset-inline-end: 0.3125rem;
     inline-size: 2.75rem;
     block-size: 2.75rem;
   }
@@ -245,17 +247,18 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .tap-toast-list {
-    transition: gap 180ms var(--chatcn-ease-out);
-  }
-
   .tap-toast-slot {
     transition: grid-template-rows 180ms var(--chatcn-ease-out);
+  }
+
+  .tap-toast-fold {
+    transition: min-block-size 180ms var(--chatcn-ease-out);
   }
 
   .tap-toast-card {
     transition:
       margin-inline 180ms var(--chatcn-ease-out),
+      margin-block-end 180ms var(--chatcn-ease-out),
       background-color 180ms var(--chatcn-ease-out),
       border-color 180ms var(--chatcn-ease-out),
       opacity 140ms var(--chatcn-ease-out),
@@ -265,8 +268,9 @@
   .tap-toast-slot[data-exiting='true'] .tap-toast-card {
     opacity: 0;
     transform: translateY(4px);
-    transition-duration: 120ms, 120ms, 120ms, 120ms, 120ms;
-    transition-timing-function: ease-in;
+    transition:
+      opacity 120ms ease-in,
+      transform 120ms ease-in;
   }
 
   @starting-style {

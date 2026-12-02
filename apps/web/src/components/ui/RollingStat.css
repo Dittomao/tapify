@@ -1,34 +1,98 @@
+/* RollingStat — an odometer-style KPI value.
+   The value is a row of one-line-tall windows. Each window clips a ten-row
+   digit strip; moving the strip by whole line boxes reveals the digit.
+   No colour is declared: the stat inherits the font, weight, size and
+   currentColor of .kpi-value, so light, dark and warning cells all work. */
+
 .tap-rolling-stat {
+  /* 1lh is the exact line box of the stat. The fallback matches .kpi-value's
+     1.15 line-height for browsers that do not understand lh units. */
+  --tap-rolling-stat-line: 1.15em;
+
+  position: relative;
+  display: inline-flex;
+  vertical-align: top;
+  color: inherit;
   font-variant-numeric: tabular-nums;
+}
+
+@supports (height: 1lh) {
+  .tap-rolling-stat {
+    --tap-rolling-stat-line: 1lh;
+  }
+}
+
+/* The visible digits are decorative. This is the value a screen reader gets. */
+.tap-rolling-stat-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .tap-rolling-stat-value {
   display: inline-flex;
-  align-items: baseline;
+  align-items: flex-start;
+  height: var(--tap-rolling-stat-line);
   direction: ltr;
+  unicode-bidi: isolate;
   white-space: pre;
   user-select: none;
+  -webkit-user-select: none;
 }
 
+/* One line tall, so exactly one strip row is visible at rest. */
 .tap-rolling-stat-digit {
-  display: grid;
-  grid-template-rows: 1.15em;
-  grid-template-rows: 1lh;
+  display: block;
+  flex: none;
+  height: var(--tap-rolling-stat-line);
+  overflow: hidden;
   overflow: clip;
 }
 
+/* Ten line boxes. --tap-rolling-digit is the row for this place, so only a
+   digit that actually changed is asked to move. */
 .tap-rolling-stat-strip {
   display: grid;
-  grid-auto-rows: 1.15em;
-  grid-auto-rows: 1lh;
-  align-self: start;
-  text-align: center;
-  transition-property: none;
+  grid-auto-rows: var(--tap-rolling-stat-line);
+  justify-items: center;
+  transform: translateY(
+    calc(var(--tap-rolling-digit, 0) * -1 * var(--tap-rolling-stat-line))
+  );
+}
+
+.tap-rolling-stat-strip > span,
+.tap-rolling-stat-static {
+  display: block;
+  height: var(--tap-rolling-stat-line);
+  line-height: inherit;
+}
+
+.tap-rolling-stat-static {
+  flex: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .tap-rolling-stat-strip {
     transition-property: transform;
+    transition-duration: var(--tap-rolling-stat-duration, 700ms);
+    transition-delay: var(--tap-rolling-stat-delay, 0ms);
     transition-timing-function: cubic-bezier(0.22, 0.7, 0.3, 1);
+  }
+
+  /* The first paint holds every strip at zero, then the browser rolls each
+     digit to the value already in the DOM. Because the final digit count is
+     laid out from the first frame, the mount does not move the line box.
+     A browser without @starting-style simply shows the final value. */
+  @starting-style {
+    .tap-rolling-stat[data-animate-on-mount] .tap-rolling-stat-strip {
+      transform: translateY(0);
+    }
   }
 }

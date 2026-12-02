@@ -60,6 +60,12 @@ function moveCaretToEnd(input: HTMLInputElement): void {
   }
 }
 
+/**
+ * A transparent native input sits over the decorative boxes. Native typing,
+ * selection, paste, IME and mobile keyboards keep working, while the boxes are
+ * presentational and hidden from assistive technology. Pointer clicks append;
+ * arrow keys still allow deliberate in-place editing.
+ */
 export function CodeConfirmInput({
   value,
   onChange,
@@ -191,7 +197,7 @@ export function CodeConfirmInput({
     (event: ClipboardEvent<HTMLInputElement>) => {
       const input = event.currentTarget;
       const pasted = normalizeCodeConfirmValue(
-        event.clipboardData.getData('text'),
+        event.clipboardData?.getData('text') ?? '',
         cellCount
       );
 
@@ -261,8 +267,8 @@ export function CodeConfirmInput({
   const handleCompositionEnd = useCallback(
     (event: CompositionEvent<HTMLInputElement>) => {
       composingRef.current = false;
-      setDraft(null);
       commitInput(event.currentTarget);
+      setDraft(null);
     },
     [commitInput]
   );
@@ -270,14 +276,14 @@ export function CodeConfirmInput({
   const handleBlur = useCallback(
     (event: FocusEvent<HTMLInputElement>) => {
       const input = event.currentTarget;
-      if (composingRef.current) {
+      if (composingRef.current || input.value !== code) {
         composingRef.current = false;
         commitInput(input);
       }
       pointerFocusRef.current = false;
       setDraft(null);
     },
-    [commitInput]
+    [code, commitInput]
   );
 
   const draftValue = draft ?? code;
@@ -286,7 +292,15 @@ export function CodeConfirmInput({
   const selectionEnd = positionInCode(draftValue, selection.end, cellCount);
   const caretIndex = positionInCode(draftValue, selection.caret, cellCount);
   const hasSelection = selectionStart !== selectionEnd;
-  const activeIndex = Math.min(caretIndex, visibleCode.length, cellCount - 1);
+  // During a selection the caret sits at one edge of the run. Put the focus
+  // ring on the selected cell at that edge, not on the empty cell past it.
+  const selectionActiveIndex =
+    hasSelection && caretIndex === selectionEnd
+      ? Math.max(0, selectionEnd - 1)
+      : caretIndex;
+  const activeIndex = hasSelection
+    ? Math.min(selectionActiveIndex, cellCount - 1)
+    : Math.min(caretIndex, visibleCode.length, cellCount - 1);
 
   return (
     <div className={cn('code-confirm-input', className)}>
@@ -322,6 +336,7 @@ export function CodeConfirmInput({
           onFocus={handleFocus}
           onClick={handleClick}
           onSelect={syncSelection}
+          onKeyUp={syncSelection}
           onChange={handleChange}
           onPaste={handlePaste}
           onCompositionStart={handleCompositionStart}

@@ -265,7 +265,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const intent = focusIntent.current;
     if (!intent) return;
-    if (toasts.some((toast) => toast.id === intent.toastId)) return;
+
+    const target = toasts.find((toast) => toast.id === intent.toastId);
+    if (target) {
+      // The exit was superseded (for example by a batched update): forget it.
+      if (!target.exiting) focusIntent.current = null;
+      return;
+    }
 
     focusIntent.current = null;
     const active = document.activeElement;
