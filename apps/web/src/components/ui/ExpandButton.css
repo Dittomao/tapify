@@ -1,0 +1,105 @@
+/* From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/smart-emu-83
+   MIT License, Copyright (c) vinodjangid07 (Vinod Jangid)
+
+   Scoped to .ub-btn so the generic class names cannot collide.
+   The geometry, timing and motion are the source's; the surface
+   is the project's ink, the hover tone is a token, and the drop
+   shadow is a hairline ring because this system does not use
+   shadows at rest. */
+
+.ub-btn {
+  width: var(--ub-size, 50px);
+  height: var(--ub-size, 50px);
+  border-radius: 50%;
+  background-color: var(--ink);
+  border: none;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
+  cursor: pointer;
+  transition-duration: 0.3s;
+  overflow: hidden;
+  position: relative;
+  flex: none;
+  color: var(--surface);
+  font-family: var(--font-body);
+}
+
+.ub-icon {
+  width: 12px;
+  height: 12px;
+  transition-duration: 0.3s;
+  color: currentColor;
+}
+
+.ub-btn:not(:disabled):hover,
+.ub-btn:not(:disabled):focus-visible {
+  width: var(--ub-w, 140px);
+  border-radius: 50px;
+  transition-duration: 0.3s;
+  background-color: var(--ub-hover);
+  color: var(--ub-hover-fg);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ub-hover) 55%, transparent);
+}
+
+.ub-btn:not(:disabled):hover .ub-icon,
+.ub-btn:not(:disabled):focus-visible .ub-icon {
+  width: 50px;
+  height: 50px;
+  transition-duration: 0.3s;
+  transform: translateY(60%);
+}
+
+/* the label, hidden in the top edge until the object opens */
+.ub-label {
+  position: absolute;
+  top: -20px;
+  font-size: 2px;
+  line-height: 1.2;
+  color: inherit;
+  transition-duration: 0.3s;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.ub-btn:not(:disabled):hover .ub-label,
+.ub-btn:not(:disabled):focus-visible .ub-label {
+  font-size: 13px;
+  opacity: 1;
+  transform: translateY(30px);
+  transition-duration: 0.3s;
+}
+
+.ub-btn[data-tone='accent'] {
+  --ub-hover: var(--accent);
+  --ub-hover-fg: var(--primary-ink);
+}
+
+.ub-btn[data-tone='positive'] {
+  --ub-hover: var(--positive);
+  --ub-hover-fg: var(--primary-ink);
+}
+
+.ub-btn[data-tone='warning'] {
+  --ub-hover: var(--warning);
+  --ub-hover-fg: var(--primary-ink);
+}
+
+.ub-btn:focus-visible {
+  outline: none;
+}
+
+.ub-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ub-btn,
+  .ub-icon,
+  .ub-label {
+    transition-duration: 0.01ms;
+  }
+}

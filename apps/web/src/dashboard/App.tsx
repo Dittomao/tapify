@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { UserRole } from '@tapify/core';
 import { api, setAuthToken, type AuthSessionResponse } from '../lib/api';
-import { Link, RouterProvider, useRouter } from '../lib/router';
+import { RouterProvider, useRouter } from '../lib/router';
 import { AppShell } from '../components/AppShell';
-import { buttonClass } from '../components/ui/Button';
+import { ExpandButton } from '../components/ui/ExpandButton';
 import { LoginPage } from './LoginPage';
 import { OverviewPage } from './OverviewPage';
 import { ManageQrsPage } from './ManageQrsPage';
@@ -179,14 +179,15 @@ function TapifyRoutes() {
   }
 
   const newQrButton = (
-    <Link
+    <ExpandButton
+      label="New QR"
+      icon={Plus}
+      tone="accent"
+      expandWidth={132}
+      size={46}
       to="/admin/qr/new"
-      className={buttonClass({ variant: 'primary', size: 'sm', className: 'min-h-11 px-3 sm:min-h-9 sm:px-3.5' })}
-    >
-      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-      <span className="sm:hidden">New</span>
-      <span className="hidden sm:inline">New QR</span>
-    </Link>
+      ariaLabel="New QR code"
+    />
   );
 
   // /admin/manage

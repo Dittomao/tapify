@@ -9,6 +9,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  UserPlus,
   X,
 } from 'lucide-react';
 import type {
@@ -25,6 +26,7 @@ import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
 import { Badge } from '../components/ui/Badge';
 import { RollingStat } from '../components/ui/RollingStat';
 import { Button } from '../components/ui/Button';
+import { ExpandButton } from '../components/ui/ExpandButton';
 import { PageHeader } from '../components/ui/PageHeader';
 import { LabelInput } from '../components/ui/LabelInput';
 import { useToast } from '../components/ui/ToastStack';
@@ -592,14 +594,14 @@ export function ClientsPage() {
         title="Clients"
         description={summaryLine}
         actions={
-          <Button
-            variant="primary"
+          <ExpandButton
+            label="New client"
+            icon={UserPlus}
+            tone="positive"
+            expandWidth={168}
             onClick={openCreateModal}
-            className="min-h-[44px] sm:min-h-9"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            New client
-          </Button>
+            ariaLabel="New client account"
+          />
         }
       />
 

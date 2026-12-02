@@ -37,6 +37,7 @@ import { api } from '../lib/api';
 import { formatDateTime, truncateUrl } from '../lib/format';
 import { Link } from '../lib/router';
 import { StatusText } from '../components/StatusText';
+import { ExpandButton } from '../components/ui/ExpandButton';
 import { LabelInput } from '../components/ui/LabelInput';
 import { Search } from '../components/ui/Search';
 import { useToast } from '../components/ui/ToastStack';
@@ -486,13 +487,14 @@ export function ManageQrsPage() {
                   ? `Export ${filteredLinks.length} CSV`
                   : 'Export all CSV'}
             </Button>
-            <Link
+            <ExpandButton
               to="/admin/qr/bulk"
-              className={buttonClass({ variant: 'secondary', className: 'min-h-11 sm:min-h-9' })}
-            >
-              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-              Bulk generate
-            </Link>
+              label="Bulk generate"
+              icon={Layers}
+              tone="warning"
+              expandWidth={180}
+              ariaLabel="Bulk generate QR codes"
+            />
           </>
         }
       />

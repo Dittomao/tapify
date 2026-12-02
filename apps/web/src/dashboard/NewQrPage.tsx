@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { generateCode } from '@tapify/core';
 import { api } from '../lib/api';
 import { Link, useRouter } from '../lib/router';
 import { QrPreviewCard } from '../components/QrPreviewCard';
 import { PageHeader } from '../components/ui/PageHeader';
-import { Button, buttonClass } from '../components/ui/Button';
+import { buttonClass } from '../components/ui/Button';
+import { ExpandButton } from '../components/ui/ExpandButton';
 import { LabelInput } from '../components/ui/LabelInput';
 import { useToast } from '../components/ui/ToastStack';
 
@@ -109,15 +111,14 @@ export function NewQrPage() {
             </div>
 
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-              <Button
+              <ExpandButton
                 type="submit"
-                variant="primary"
-                size="lg"
+                label="Create unassigned QR"
+                icon={Plus}
+                tone="accent"
+                expandWidth={232}
                 disabled={submitting}
-                className="min-h-[44px] w-full sm:min-h-10 sm:w-auto"
-              >
-                {submitting ? 'Creating…' : 'Create unassigned QR'}
-              </Button>
+              />
               <Link
                 to="/admin"
                 className={buttonClass({
