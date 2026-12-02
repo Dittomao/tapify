@@ -29,6 +29,7 @@ import { Button } from '../components/ui/Button';
 import { ExpandButton } from '../components/ui/ExpandButton';
 import { PageHeader } from '../components/ui/PageHeader';
 import { LabelInput } from '../components/ui/LabelInput';
+import { Switch } from '../components/ui/Switch';
 import { useToast } from '../components/ui/ToastStack';
 import { RollingCounter } from '../components/RollingCounter';
 
@@ -1365,8 +1366,9 @@ export function ClientsPage() {
                               className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 border-b border-line px-3 py-2 text-[12px] transition-colors last:border-b-0 hover:bg-raised"
                             >
                               <span className="flex min-w-0 items-center gap-2.5">
-                                <input
-                                  type="checkbox"
+                                <Switch
+                                  bare
+                                  size="sm"
                                   checked={checked}
                                   onChange={() => {
                                     setInitialPickedIds((prev) => {
@@ -1376,7 +1378,7 @@ export function ClientsPage() {
                                       return next;
                                     });
                                   }}
-                                  className="h-4 w-4 shrink-0 rounded-[3px] border-line-strong accent-[var(--accent)]"
+                                  ariaLabel={`Select ${q.code}`}
                                 />
                                 <span className="font-mono font-medium text-ink">{q.code}</span>
                                 <span className="truncate text-muted">
@@ -1615,8 +1617,9 @@ export function ClientsPage() {
                               className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 border-b border-line px-3 py-2 text-[12px] transition-colors last:border-b-0 hover:bg-raised"
                             >
                               <span className="flex min-w-0 items-center gap-2.5">
-                                <input
-                                  type="checkbox"
+                                <Switch
+                                  bare
+                                  size="sm"
                                   checked={assignPickedIds.has(q.id)}
                                   onChange={() =>
                                     setAssignPickedIds((prev) => {
@@ -1626,7 +1629,7 @@ export function ClientsPage() {
                                       return next;
                                     })
                                   }
-                                  className="h-4 w-4 shrink-0 rounded-[3px] border-line-strong accent-[var(--accent)]"
+                                  ariaLabel={`Select ${q.code}`}
                                 />
                                 <span className="font-mono font-medium text-ink">{q.code}</span>
                                 <span className="truncate text-muted">
@@ -1704,15 +1707,13 @@ export function ClientsPage() {
                           )}
                         >
                           <div className="flex min-w-0 items-start gap-2.5">
-                            <label className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center sm:h-6 sm:w-6">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => toggleDrawerQr(q.id)}
-                                aria-label={`Select assigned QR ${q.code}`}
-                                className="h-4 w-4 rounded-[3px] border-line-strong accent-[var(--accent)]"
-                              />
-                            </label>
+                            <Switch
+                              size="sm"
+                              checked={isChecked}
+                              onChange={() => toggleDrawerQr(q.id)}
+                              ariaLabel={`Select assigned QR ${q.code}`}
+                              className="h-11 w-11 shrink-0 justify-center"
+                            />
 
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">

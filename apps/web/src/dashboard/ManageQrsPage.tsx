@@ -38,6 +38,7 @@ import { formatDateTime, truncateUrl } from '../lib/format';
 import { Link } from '../lib/router';
 import { StatusText } from '../components/StatusText';
 import { ExpandButton } from '../components/ui/ExpandButton';
+import { Switch } from '../components/ui/Switch';
 import { LabelInput } from '../components/ui/LabelInput';
 import { Search } from '../components/ui/Search';
 import { useToast } from '../components/ui/ToastStack';
@@ -1053,15 +1054,13 @@ export function ManageQrsPage() {
                                 >
                                   <GripVertical className="h-3.5 w-3.5" />
                                 </span>
-                                <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center sm:min-h-8 sm:min-w-8">
-                                  <input
-                                    type="checkbox"
-                                    checked={selectedIds.has(item.id)}
-                                    onChange={() => toggleRowSelection(item.id)}
-                                    aria-label={`Select QR ${item.code}`}
-                                    className="h-4 w-4 rounded border-line-strong accent-accent"
-                                  />
-                                </label>
+                                <Switch
+                                  size="sm"
+                                  checked={selectedIds.has(item.id)}
+                                  onChange={() => toggleRowSelection(item.id)}
+                                  ariaLabel={`Select QR ${item.code}`}
+                                  className="min-h-11 min-w-11 shrink-0 justify-center"
+                                />
                                 <span className="mono-id shrink-0 text-[12px] font-medium text-ink">
                                   {item.code}
                                 </span>
@@ -1124,16 +1123,14 @@ export function ManageQrsPage() {
           <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-3 py-1 sm:px-4 sm:py-2">
             <div className="flex min-w-0 items-center gap-3">
               {pageItems.length > 0 && (
-                <label className="flex min-h-11 min-w-11 items-center gap-2 text-[12px] text-ink md:hidden">
-                  <input
-                    type="checkbox"
-                    checked={allPageSelected}
-                    onChange={togglePageSelection}
-                    aria-label="Select all QR codes on this page"
-                    className="h-4 w-4 rounded border-line-strong accent-accent"
-                  />
-                  <span>Select all</span>
-                </label>
+                <Switch
+                  size="sm"
+                  checked={allPageSelected}
+                  onChange={togglePageSelection}
+                  className="min-h-11 md:hidden"
+                >
+                  Select all
+                </Switch>
               )}
               <span className="truncate text-[12px] text-muted tabular-nums">
                 Showing {filteredLinks.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
@@ -1206,15 +1203,13 @@ export function ManageQrsPage() {
                       }`}
                     >
                       <div className="flex items-stretch gap-0.5 px-1.5 py-1.5">
-                        <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center">
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => toggleRowSelection(item.id)}
-                            aria-label={`Select QR ${item.code}`}
-                            className="h-4 w-4 rounded border-line-strong accent-accent"
-                          />
-                        </label>
+                        <Switch
+                          size="sm"
+                          checked={isChecked}
+                          onChange={() => toggleRowSelection(item.id)}
+                          ariaLabel={`Select QR ${item.code}`}
+                          className="min-h-11 min-w-11 shrink-0 justify-center"
+                        />
 
                         <button
                           type="button"
@@ -1292,13 +1287,12 @@ export function ManageQrsPage() {
                   <table className="data-table">
                     <thead>
                       <tr>
-                        <th scope="col" className="w-10 py-2.5 pl-4 pr-2">
-                          <input
-                            type="checkbox"
+                        <th scope="col" className="w-14 py-2.5 pl-4 pr-2">
+                          <Switch
+                            size="sm"
                             checked={allPageSelected}
                             onChange={togglePageSelection}
-                            aria-label="Select all QR codes on this page"
-                            className="h-4 w-4 rounded border-line-strong accent-accent"
+                            ariaLabel="Select all QR codes on this page"
                           />
                         </th>
                         <th scope="col" className="py-2.5">
@@ -1375,12 +1369,11 @@ export function ManageQrsPage() {
                             }`}
                           >
                             <td className="py-2 pl-4 pr-2" onClick={(e) => e.stopPropagation()}>
-                              <input
-                                type="checkbox"
+                              <Switch
+                                size="sm"
                                 checked={isChecked}
                                 onChange={() => toggleRowSelection(item.id)}
-                                aria-label={`Select QR ${item.code}`}
-                                className="h-4 w-4 rounded border-line-strong accent-accent"
+                                ariaLabel={`Select QR ${item.code}`}
                               />
                             </td>
 

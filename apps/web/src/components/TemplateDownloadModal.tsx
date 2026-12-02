@@ -15,6 +15,7 @@ import {
 } from '../lib/cardRenderer';
 import { CardTemplatePicker } from './CardTemplatePicker';
 import { Button } from './ui/Button';
+import { Switch } from './ui/Switch';
 import { Generate } from './Generate';
 
 interface TemplateDownloadModalProps {
@@ -219,15 +220,9 @@ export function TemplateDownloadModal({
               {links.length > 8 ? ` +${links.length - 8} more` : ''}
             </p>
 
-            <label className="inline-flex cursor-pointer select-none items-center gap-2 text-[13px] text-ink">
-              <input
-                type="checkbox"
-                checked={includeStamp}
-                onChange={(e) => setIncludeStamp(e.target.checked)}
-                className="h-4 w-4 shrink-0 rounded-[3px] border-line-strong accent-[var(--accent)]"
-              />
+            <Switch checked={includeStamp} onChange={setIncludeStamp}>
               Stamp QR ID on card
-            </label>
+            </Switch>
           </div>
         </div>
 

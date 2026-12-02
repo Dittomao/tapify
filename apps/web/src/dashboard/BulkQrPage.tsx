@@ -32,6 +32,7 @@ import {
 import { CardTemplatePicker } from '../components/CardTemplatePicker';
 import { RollingCounter } from '../components/RollingCounter';
 import { LabelInput } from '../components/ui/LabelInput';
+import { Switch } from '../components/ui/Switch';
 import { useToast } from '../components/ui/ToastStack';
 import {
   ClientDropDock,
@@ -500,26 +501,18 @@ export function BulkQrPage() {
               </div>
 
               <div className="mt-4 space-y-1 border-t border-line pt-3">
-                <label className="flex min-h-11 cursor-pointer select-none items-center gap-2.5 text-[13px] text-ink sm:min-h-9">
-                  <input
-                    type="checkbox"
-                    checked={includeStamp}
-                    onChange={(e) => setIncludeStamp(e.target.checked)}
-                    className="h-4 w-4 shrink-0 rounded-[3px] border-line-strong accent-[var(--accent)]"
-                  />
+                <Switch
+                  checked={includeStamp}
+                  onChange={setIncludeStamp}
+                  className="min-h-9"
+                >
                   {selectedTemplate ? 'Stamp QR ID on card' : 'Caption SVGs with QR ID'}
-                </label>
+                </Switch>
 
                 {!selectedTemplate && (
-                  <label className="flex min-h-11 cursor-pointer select-none items-center gap-2.5 text-[13px] text-ink sm:min-h-9">
-                    <input
-                      type="checkbox"
-                      checked={includePng}
-                      onChange={(e) => setIncludePng(e.target.checked)}
-                      className="h-4 w-4 shrink-0 rounded-[3px] border-line-strong accent-[var(--accent)]"
-                    />
+                  <Switch checked={includePng} onChange={setIncludePng} className="min-h-9">
                     Include 1024px PNGs in ZIP
-                  </label>
+                  </Switch>
                 )}
               </div>
             </div>
@@ -797,15 +790,13 @@ export function BulkQrPage() {
                   <li key={item.id} className={isChecked ? 'bg-accent-soft' : undefined}>
                     <div className="px-4 py-2.5">
                       <div className="flex items-center gap-2.5">
-                        <label className="-my-2.5 -ml-3 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => toggleRowSelection(item.id)}
-                            aria-label={`Select ${item.code}`}
-                            className="h-5 w-5 rounded-[3px] border-line-strong accent-[var(--accent)]"
-                          />
-                        </label>
+                        <Switch
+                          size="sm"
+                          checked={isChecked}
+                          onChange={() => toggleRowSelection(item.id)}
+                          ariaLabel={`Select ${item.code}`}
+                          className="-my-2.5 -ml-3 h-11 w-11 shrink-0 justify-center"
+                        />
                         <span className="mono-id text-[12px] font-semibold text-ink">
                           {item.code}
                         </span>
@@ -880,13 +871,12 @@ export function BulkQrPage() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th scope="col" className="w-14 pl-4 pr-2">
-                      <input
-                        type="checkbox"
+                    <th scope="col" className="w-16 pl-4 pr-2">
+                      <Switch
+                        size="sm"
                         checked={allSelected}
                         onChange={toggleAllRows}
-                        aria-label="Select all generated QR codes"
-                        className="h-4 w-4 rounded-[3px] border-line-strong accent-[var(--accent)]"
+                        ariaLabel="Select all generated QR codes"
                       />
                     </th>
                     <th scope="col">Code</th>
@@ -919,12 +909,11 @@ export function BulkQrPage() {
                               className="h-3.5 w-3.5 shrink-0 text-faint"
                               aria-hidden="true"
                             />
-                            <input
-                              type="checkbox"
+                            <Switch
+                              size="sm"
                               checked={isChecked}
                               onChange={() => toggleRowSelection(item.id)}
-                              aria-label={`Select ${item.code}`}
-                              className="h-4 w-4 rounded-[3px] border-line-strong accent-[var(--accent)]"
+                              ariaLabel={`Select ${item.code}`}
                             />
                           </div>
                         </td>

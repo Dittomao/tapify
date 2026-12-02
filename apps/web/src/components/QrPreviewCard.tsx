@@ -15,6 +15,7 @@ import {
 } from '../lib/cardRenderer';
 import { CardTemplatePicker } from './CardTemplatePicker';
 import { Button, buttonClass } from './ui/Button';
+import { Switch } from './ui/Switch';
 import { Generate } from './Generate';
 
 interface QrPreviewCardProps {
@@ -254,15 +255,9 @@ export function QrPreviewCard({
             </button>
           </div>
 
-          <label className="inline-flex cursor-pointer select-none items-center gap-2.5 py-1 text-[13px] text-ink">
-            <input
-              type="checkbox"
-              checked={includeCaption}
-              onChange={(e) => setIncludeCaption(e.target.checked)}
-              className="h-4 w-4 rounded-[3px] border-line-strong accent-[var(--accent)]"
-            />
+          <Switch checked={includeCaption} onChange={setIncludeCaption} className="py-1">
             {selectedTemplate ? 'Stamp QR ID on card' : 'Print QR ID caption'}
-          </label>
+          </Switch>
         </div>
 
         {showDownloads && qrId && (

@@ -20,6 +20,7 @@ import { api, type QrDetailWithOrigin } from '../lib/api';
 import { formatDateTime, truncateUrl } from '../lib/format';
 import { Link } from '../lib/router';
 import { LabelInput } from './ui/LabelInput';
+import { Switch } from './ui/Switch';
 import {
   getCardTemplateById,
   getSavedTemplateId,
@@ -598,15 +599,13 @@ export function QrInspectorDrawer({
                       </Button>
                     )}
 
-                    <label className="inline-flex cursor-pointer select-none items-center gap-2 py-1 text-[12px] text-muted">
-                      <input
-                        type="checkbox"
-                        checked={includeStamp}
-                        onChange={(e) => setIncludeStamp(e.target.checked)}
-                        className="h-4 w-4 shrink-0 rounded-[3px] border-line-strong accent-[var(--accent)]"
-                      />
+                    <Switch
+                      checked={includeStamp}
+                      onChange={setIncludeStamp}
+                      className="py-1"
+                    >
                       {selectedTemplate ? 'Stamp QR ID on card' : 'Print QR ID caption'}
-                    </label>
+                    </Switch>
 
                     <Button
                       variant="secondary"

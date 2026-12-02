@@ -1,0 +1,183 @@
+/* From Uiverse.io by Galahhad - https://uiverse.io/Galahhad/modern-quail-75
+   MIT License, Copyright (c) Galahhad (Galahad)
+
+   Scoped to .usk. Geometry and motion are the source's; the
+   track, knob, hairlines and icon colours are project tokens.
+   `sm` keeps the same proportions for dense table rows. */
+
+.usk {
+  --usk-width: 46px;
+  --usk-height: 24px;
+  --usk-bg: var(--muted);
+  --usk-checked-bg: var(--positive);
+  --usk-offset: calc((var(--usk-height) - var(--usk-circle)) / 2);
+  --usk-transition: all 0.2s cubic-bezier(0.27, 0.2, 0.25, 1.51);
+
+  --usk-circle: 18px;
+  --usk-circle-bg: #ffffff;
+  --usk-circle-shadow: 1px 1px 2px rgba(23, 25, 22, 0.24);
+  --usk-circle-checked-shadow: -1px 1px 2px rgba(23, 25, 22, 0.24);
+
+  --usk-icon-cross: 6px;
+  --usk-icon-check: 10px;
+  --usk-cross: var(--muted);
+  --usk-check: var(--positive);
+
+  --usk-effect-width: calc(var(--usk-circle) / 2);
+  --usk-effect-height: calc(var(--usk-effect-width) / 2 - 1px);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  vertical-align: middle;
+}
+
+.usk-sm {
+  --usk-width: 34px;
+  --usk-height: 18px;
+  --usk-circle: 14px;
+  --usk-icon-cross: 4.5px;
+  --usk-icon-check: 7.5px;
+  gap: 6px;
+}
+
+.usk-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.usk-slider {
+  box-sizing: border-box;
+  width: var(--usk-width);
+  height: var(--usk-height);
+  background: var(--usk-bg);
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  position: relative;
+  transition: var(--usk-transition);
+  cursor: pointer;
+  flex: none;
+}
+
+.usk-circle {
+  width: var(--usk-circle);
+  height: var(--usk-circle);
+  background: var(--usk-circle-bg);
+  border-radius: inherit;
+  box-shadow: var(--usk-circle-shadow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: var(--usk-transition);
+  z-index: 1;
+  position: absolute;
+  left: var(--usk-offset);
+}
+
+.usk-slider::before {
+  content: '';
+  position: absolute;
+  width: var(--usk-effect-width);
+  height: var(--usk-effect-height);
+  left: calc(var(--usk-offset) + (var(--usk-effect-width) / 2));
+  background: var(--usk-circle-bg);
+  border-radius: 1px;
+  transition: all 0.2s ease-in-out;
+}
+
+.usk svg {
+  transition: var(--usk-transition);
+  position: absolute;
+  height: auto;
+  fill: currentColor;
+}
+
+.usk-check {
+  width: var(--usk-icon-check);
+  color: var(--usk-check);
+  transform: scale(0);
+}
+
+.usk-cross {
+  width: var(--usk-icon-cross);
+  color: var(--usk-cross);
+}
+
+.usk-input:checked + .usk-slider {
+  background: var(--usk-checked-bg);
+}
+
+.usk-input:checked + .usk-slider .usk-check {
+  transform: scale(1);
+}
+
+.usk-input:checked + .usk-slider .usk-cross {
+  transform: scale(0);
+}
+
+.usk-input:checked + .usk-slider::before {
+  left: calc(
+    100% - var(--usk-effect-width) - (var(--usk-effect-width) / 2) - var(--usk-offset)
+  );
+}
+
+.usk-input:checked + .usk-slider .usk-circle {
+  left: calc(100% - var(--usk-circle) - var(--usk-offset));
+  box-shadow: var(--usk-circle-checked-shadow);
+}
+
+.usk-text {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.usk-sm .usk-text {
+  font-size: 12px;
+}
+
+.usk-input:focus-visible + .usk-slider {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.usk:has(.usk-input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.usk:has(.usk-input:disabled) .usk-slider {
+  cursor: not-allowed;
+}
+
+/* dark theme: the knob inverts on the light checked track so the
+   knob and the track never sit on the same side of the scale */
+:root[data-theme='dark'] .usk {
+  --usk-bg: var(--line-strong);
+  --usk-circle-bg: var(--ink);
+  --usk-cross: #3a3f38;
+  --usk-circle-shadow: 1px 1px 2px rgba(0, 0, 0, 0.45);
+  --usk-circle-checked-shadow: -1px 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme='dark'] .usk-input:checked + .usk-slider .usk-circle {
+  background: var(--surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .usk-slider,
+  .usk-circle,
+  .usk-slider::before,
+  .usk svg {
+    transition-duration: 0.01ms;
+  }
+}

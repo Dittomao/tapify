@@ -20,6 +20,7 @@ import { CardMixBar } from '../components/ui/CardMixBar';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Button, buttonClass } from '../components/ui/Button';
 import { RollingStat } from '../components/ui/RollingStat';
+import { Switch } from '../components/ui/Switch';
 import { useToast } from '../components/ui/ToastStack';
 
 type StatusFilter = 'all' | QrStatus;
@@ -549,16 +550,14 @@ export function OverviewPage() {
               ) : (
                 <>
                   <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-1.5 lg:hidden">
-                    <label className="inline-flex min-h-[44px] cursor-pointer select-none items-center gap-2 text-[12px] font-medium text-muted">
-                      <input
-                        type="checkbox"
-                        checked={allVisibleSelected}
-                        onChange={toggleAllVisible}
-                        aria-label="Select all QR codes"
-                        className="h-4 w-4 shrink-0 cursor-pointer rounded-[3px] border-line-strong accent-[var(--primary)]"
-                      />
+                    <Switch
+                      size="sm"
+                      checked={allVisibleSelected}
+                      onChange={toggleAllVisible}
+                      className="min-h-[44px]"
+                    >
                       Select all ({items.length})
-                    </label>
+                    </Switch>
                     <span className="text-[11px] text-faint">Select to download</span>
                   </div>
 
@@ -574,15 +573,13 @@ export function OverviewPage() {
                           )}
                         >
                           <div className="flex items-start gap-3">
-                            <label className="-m-2 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
-                              <input
-                                type="checkbox"
-                                checked={isSelected}
-                                onChange={() => toggleRowSelection(item.id)}
-                                aria-label={`Select QR ${item.code}`}
-                                className="h-4 w-4 cursor-pointer rounded-[3px] border-line-strong accent-[var(--primary)]"
-                              />
-                            </label>
+                            <Switch
+                              size="sm"
+                              checked={isSelected}
+                              onChange={() => toggleRowSelection(item.id)}
+                              ariaLabel={`Select QR ${item.code}`}
+                              className="-m-2 h-11 w-11 shrink-0 justify-center"
+                            />
 
                             <div className="min-w-0 flex-1">
                               <div className="flex items-baseline justify-between gap-2">
@@ -698,12 +695,11 @@ export function OverviewPage() {
                       <thead>
                         <tr>
                           <th className="w-[6%] pl-4 pr-1">
-                            <input
-                              type="checkbox"
+                            <Switch
+                              size="sm"
                               checked={allVisibleSelected}
                               onChange={toggleAllVisible}
-                              aria-label="Select all QR codes"
-                              className="h-4 w-4 cursor-pointer rounded-[3px] border-line-strong accent-[var(--primary)]"
+                              ariaLabel="Select all QR codes"
                             />
                           </th>
                           <th className="w-[37%] px-2">Card</th>
@@ -721,12 +717,11 @@ export function OverviewPage() {
                               className={cn(isSelected && 'bg-accent-soft/50')}
                             >
                               <td className="pl-4 pr-1">
-                                <input
-                                  type="checkbox"
+                                <Switch
+                                  size="sm"
                                   checked={isSelected}
                                   onChange={() => toggleRowSelection(item.id)}
-                                  aria-label={`Select QR ${item.code}`}
-                                  className="h-4 w-4 cursor-pointer rounded-[3px] border-line-strong accent-[var(--primary)]"
+                                  ariaLabel={`Select QR ${item.code}`}
                                 />
                               </td>
                               <td className="px-2 py-2.5">
