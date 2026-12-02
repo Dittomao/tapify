@@ -36,6 +36,7 @@ The two modes are mutually exclusive. A QR never resolves both a redirect URL an
 ### Activation and editing
 
 - First-scan activation on an unassigned card offers both modes: redirect or profile. No password is required. The public activation route can set a profile and activate the card once.
+- Profile activation claims the card with a conditional update, so two concurrent first scans cannot both succeed. It also starts from a clean profile row; a card reset to `unassigned` never carries the previous owner's avatar or links into a new activation.
 - Public activation of an already active or disabled card is rejected.
 - After activation, `/api/client/qr/:id` and `/api/client/qr/:id/status` reject edits with 403. Client portals are read-only.
 - The administrator can switch a card between redirect and profile in `/admin/qr/<id>`. Switching keeps the inactive configuration so it can be restored, but only the selected mode is served. Switching to redirect requires a valid HTTPS destination.
@@ -54,3 +55,4 @@ The two modes are mutually exclusive. A QR never resolves both a redirect URL an
 - Profile edits are admin-only after the first scan, matching the existing edit policy.
 - Link-click analytics are intentionally not collected in this version; only the scan on `/q/<code>` is counted.
 - The client portal shows profile cards as `/p/<code>` and does not offer edit controls.
+- CSV and backup exports expose the destination type; the CSV `destination_url` column contains the canonical profile URL for profile cards.

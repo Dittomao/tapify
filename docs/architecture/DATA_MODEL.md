@@ -101,6 +101,7 @@ unassigned ──activate──> active ──disable──> disabled
 - **active:** destination type configured. Scan → 302 to the URL, or 302 to `/p/<code>`.
 - **disabled:** intentionally off. Scan → friendly inactive page. `/p/<code>` returns 410.
 - A QR is never deleted; a physical card exists.
+- Resetting a profile card to `unassigned` keeps the stored profile for the admin, but `/p/<code>` is no longer public. The next public activation replaces the profile from a clean row.
 - `sold_at`/inventory are intentionally absent. The owner tracks physical stock outside this system.
 
 ## What is not stored

@@ -153,7 +153,9 @@ export function ClientPortalPage({
         (item.batch_id ?? '').toLowerCase().includes(term) ||
         (item.serial ?? '').toLowerCase().includes(term) ||
         (item.label ?? '').toLowerCase().includes(term) ||
-        (item.destination_url ?? '').toLowerCase().includes(term)
+        (item.destination_url ?? '').toLowerCase().includes(term) ||
+        (item.destination_type === 'profile' &&
+          `profile page /p/${item.code}`.toLowerCase().includes(term))
       );
     });
   }, [links, search, statusFilter]);

@@ -498,7 +498,11 @@ export class D1QrRepository implements QrRepository {
     if (patch.destinationUrl !== undefined) {
       const trimmed = (patch.destinationUrl ?? '').trim();
       if (!trimmed) {
-        if (existing.status === 'active' && nextDestinationType === 'redirect') {
+        if (
+          existing.status === 'active' &&
+          nextDestinationType === 'redirect' &&
+          existing.destination_type === 'redirect'
+        ) {
           throw new Error(
             'Active QR codes require a valid https:// destination URL. Disable or reset the card instead.'
           );
@@ -596,12 +600,19 @@ export class D1QrRepository implements QrRepository {
       );
     }
 
-    await this.db
-      .prepare(
-        'INSERT INTO qr_changes (qr_id, old_url, new_url, changed_by, changed_at, change_kind) VALUES (?, NULL, ?, ?, ?, ?)'
-      )
-      .bind(existing.id, check.normalizedUrl, changedBy, now, 'destination')
-      .run();
+    await this.db.batch([
+      this.db
+        .prepare(
+          'DELETE FROM profile_links WHERE profile_id IN (SELECT id FROM profiles WHERE qr_id = ?)'
+        )
+        .bind(existing.id),
+      this.db.prepare('DELETE FROM profiles WHERE qr_id = ?').bind(existing.id),
+      this.db
+        .prepare(
+          'INSERT INTO qr_changes (qr_id, old_url, new_url, changed_by, changed_at, change_kind) VALUES (?, NULL, ?, ?, ?, ?)'
+        )
+        .bind(existing.id, check.normalizedUrl, changedBy, now, 'destination'),
+    ]);
 
     const updated = await this.getById(existing.id);
     if (!updated) {
@@ -649,7 +660,7 @@ export class D1QrRepository implements QrRepository {
       .prepare(
         `SELECT p.avatar_data, p.avatar_mime, p.updated_at
          FROM profiles p JOIN qr_links q ON q.id = p.qr_id
-         WHERE q.code = ? AND p.avatar_data IS NOT NULL`
+         WHERE q.code = ? AND q.destination_type = 'profile' AND q.status != 'unassigned' AND p.avatar_data IS NOT NULL`
       )
       .bind(code)
       .first<{ avatar_data: string; avatar_mime: string; updated_at: string }>();
@@ -667,53 +678,42 @@ export class D1QrRepository implements QrRepository {
     if (!link) throw new Error('QR code not found.');
 
     const existing = await this.db
-      .prepare('SELECT id, avatar_data, avatar_mime, created_at FROM profiles WHERE qr_id = ?')
+      .prepare('SELECT avatar_data, avatar_mime FROM profiles WHERE qr_id = ?')
       .bind(qrId)
-      .first<{ id: number; avatar_data: string | null; avatar_mime: string | null; created_at: string }>();
+      .first<{ avatar_data: string | null; avatar_mime: string | null }>();
 
     const now = new Date().toISOString();
     const avatarData = profile.avatar?.data ?? existing?.avatar_data ?? null;
     const avatarMime = profile.avatar?.mime ?? existing?.avatar_mime ?? null;
 
-    let profileId = existing?.id;
-    if (existing) {
-      await this.db
+    const statements: D1PreparedStatementLike[] = [
+      this.db
         .prepare(
-          `UPDATE profiles
-           SET display_name = ?, headline = ?, bio = ?, avatar_data = ?, avatar_mime = ?, updated_at = ?
-           WHERE id = ?`
+          `INSERT INTO profiles (qr_id, display_name, headline, bio, avatar_data, avatar_mime, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(qr_id) DO UPDATE SET
+             display_name = excluded.display_name,
+             headline = excluded.headline,
+             bio = excluded.bio,
+             avatar_data = excluded.avatar_data,
+             avatar_mime = excluded.avatar_mime,
+             updated_at = excluded.updated_at`
         )
         .bind(
+          qrId,
           profile.displayName,
           profile.headline,
           profile.bio,
           avatarData,
           avatarMime,
           now,
-          existing.id
-        )
-        .run();
-    } else {
-      const inserted = await this.db
+          now
+        ),
+      this.db
         .prepare(
-          `INSERT INTO profiles (qr_id, display_name, headline, bio, avatar_data, avatar_mime, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          'DELETE FROM profile_links WHERE profile_id = (SELECT id FROM profiles WHERE qr_id = ?)'
         )
-        .bind(qrId, profile.displayName, profile.headline, profile.bio, avatarData, avatarMime, now, now)
-        .run();
-      profileId = inserted.meta?.last_row_id;
-    }
-    if (!profileId) {
-      const found = await this.db
-        .prepare('SELECT id FROM profiles WHERE qr_id = ?')
-        .bind(qrId)
-        .first<{ id: number }>();
-      profileId = found?.id;
-    }
-    if (!profileId) throw new Error('Could not save the profile page.');
-
-    const statements: D1PreparedStatementLike[] = [
-      this.db.prepare('DELETE FROM profile_links WHERE profile_id = ?').bind(profileId),
+        .bind(qrId),
       this.db
         .prepare(
           `UPDATE qr_links
@@ -731,11 +731,13 @@ export class D1QrRepository implements QrRepository {
         )
         .bind(
           qrId,
-          existing ? `/p/${link.code}` : null,
+          existing ? `/p/${link.code}` : (link.destination_url ?? null),
           `/p/${link.code}`,
           changedBy,
           now,
-          `${profile.displayName} · ${profile.links.length} ${profile.links.length === 1 ? 'link' : 'links'}`
+          `${profile.displayName} - ${profile.links.length} ${
+            profile.links.length === 1 ? 'link' : 'links'
+          }`
         ),
     ];
     profile.links.forEach((entry) => {
@@ -743,9 +745,9 @@ export class D1QrRepository implements QrRepository {
         this.db
           .prepare(
             `INSERT INTO profile_links (profile_id, kind, label, url, position, visible, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, 1, ?, ?)`
+             VALUES ((SELECT id FROM profiles WHERE qr_id = ?), ?, ?, ?, ?, 1, ?, ?)`
           )
-          .bind(profileId, entry.kind, entry.label, entry.url, entry.position, now, now)
+          .bind(qrId, entry.kind, entry.label, entry.url, entry.position, now, now)
       );
     });
     await this.db.batch(statements);
@@ -767,17 +769,71 @@ export class D1QrRepository implements QrRepository {
       throw new Error('This QR code is already activated or disabled. Edit it from the admin dashboard.');
     }
 
-    await this.saveProfile(existing.id, profile, changedBy);
     const now = new Date().toISOString();
     const nextLabel = label !== undefined ? cleanOptionalText(label, 120) : existing.label;
-    await this.db
+
+    // Atomically claim the card before writing profile content. Two concurrent
+    // first scans must not both be able to activate the same printed code.
+    const claim = await this.db
       .prepare(
-        `UPDATE qr_links
-         SET label = ?, destination_url = NULL, destination_type = 'profile', status = 'active', activated_at = COALESCE(activated_at, ?), updated_at = ?
-         WHERE id = ?`
+        `UPDATE qr_links SET status = 'active', activated_at = ?, updated_at = ?
+         WHERE id = ? AND status = 'unassigned'`
       )
-      .bind(nextLabel, now, now, existing.id)
+      .bind(now, now, existing.id)
       .run();
+    if ((claim.meta?.changes ?? 0) === 0) {
+      throw new Error('This QR code is already activated or disabled. Edit it from the admin dashboard.');
+    }
+
+    let profileWritten = false;
+    try {
+      // A reset card may still hold the previous owner's profile. Public setup
+      // starts from a clean page, so an old avatar or links can never carry over.
+      await this.db.batch([
+        this.db
+          .prepare(
+            'DELETE FROM profile_links WHERE profile_id IN (SELECT id FROM profiles WHERE qr_id = ?)'
+          )
+          .bind(existing.id),
+        this.db.prepare('DELETE FROM profiles WHERE qr_id = ?').bind(existing.id),
+      ]);
+      await this.saveProfile(existing.id, profile, changedBy);
+      profileWritten = true;
+      await this.db
+        .prepare(
+          `UPDATE qr_links
+           SET label = ?, destination_url = NULL, destination_type = 'profile', status = 'active', activated_at = COALESCE(activated_at, ?), updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(nextLabel, now, now, existing.id)
+        .run();
+    } catch (err) {
+      // Put the card back into first-scan setup when the profile write did not
+      // complete. Once saveProfile has committed, the page is usable, so keep
+      // the card active even if the later label update failed.
+      if (!profileWritten) {
+        try {
+          await this.db.batch([
+            this.db
+              .prepare(
+                'DELETE FROM profile_links WHERE profile_id IN (SELECT id FROM profiles WHERE qr_id = ?)'
+              )
+              .bind(existing.id),
+            this.db.prepare('DELETE FROM profiles WHERE qr_id = ?').bind(existing.id),
+            this.db
+              .prepare(
+                `UPDATE qr_links
+                 SET status = 'unassigned', activated_at = NULL, destination_type = 'redirect', updated_at = ?
+                 WHERE id = ?`
+              )
+              .bind(now, existing.id),
+          ]);
+        } catch {
+          // Best-effort rollback; surface the original activation error.
+        }
+      }
+      throw err;
+    }
 
     const updated = await this.getById(existing.id);
     if (!updated) throw new Error('QR code not found after activation.');

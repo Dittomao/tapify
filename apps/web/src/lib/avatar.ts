@@ -24,8 +24,11 @@ function loadImage(src: string): Promise<HTMLImageElement> {
  * D1 stores the base64 string; the public avatar endpoint serves the bytes.
  */
 export async function fileToAvatarDataUrl(file: File): Promise<string> {
-  if (!/^image\/(?:png|jpeg|webp)$/.test(file.type)) {
-    throw new Error('Choose a PNG, JPEG, or WebP image.');
+  const looksLikeImage = file.type
+    ? file.type.startsWith('image/')
+    : /\.(png|jpe?g|webp|heic|heif|avif)$/i.test(file.name);
+  if (!looksLikeImage || file.type === 'image/svg+xml') {
+    throw new Error('Choose an image file (PNG, JPEG, WebP or HEIC).');
   }
   if (file.size > 8 * 1024 * 1024) {
     throw new Error('Choose an image smaller than 8 MB.');
@@ -43,6 +46,8 @@ export async function fileToAvatarDataUrl(file: File): Promise<string> {
   canvas.height = target;
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Could not prepare that image.');
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, target, target);
   context.drawImage(image, sx, sy, side, side, 0, 0, target, target);
 
   let dataUrl = canvas.toDataURL('image/jpeg', 0.82);

@@ -87,7 +87,7 @@ export function ProfileEditor({
           <input
             ref={fileRef}
             type="file"
-            accept="image/png,image/jpeg,image/webp"
+            accept="image/*"
             className="sr-only"
             disabled={disabled}
             onChange={(event) => void handleAvatar(event.target.files?.[0])}

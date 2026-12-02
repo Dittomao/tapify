@@ -154,7 +154,7 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
     }
 
     if (decision.kind === 'redirect') {
-      if (record) {
+      if (record && req.method !== 'HEAD') {
         await store.recordScan(record.id);
       }
       res.redirect(302, decision.location);
@@ -162,7 +162,7 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
     }
 
     if (decision.kind === 'profile') {
-      if (record) {
+      if (record && req.method !== 'HEAD') {
         await store.recordScan(record.id);
       }
       res.redirect(302, decision.location);
@@ -362,7 +362,7 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
       res.status(404).type('html').send('<!doctype html><title>Profile not found</title><p>This card does not have a profile page.</p>');
       return;
     }
-    const profile = await store.getProfileByCode(record.code);
+    const profile = await store.getProfileByQrId(record.id);
     if (!profile) {
       res.status(404).type('html').send('<!doctype html><title>Profile not found</title><p>This profile page has not been set up.</p>');
       return;
@@ -1110,7 +1110,7 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
 export function createTapifyApp(store: QrRepository, auth: AdminAuthManager): express.Express {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '100kb' }));
+  app.use(express.json({ limit: '512kb' }));
   app.use(createTapifyRouter(store, auth));
   return app;
 }

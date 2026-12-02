@@ -144,6 +144,7 @@ export function ManageQrsPage() {
   }, [links]);
 
   const facets = useMemo(() => collectCatalogFacets(links), [links]);
+  const profileDomainCount = facets.domains.find((d) => d.value === '__profile__')?.count ?? 0;
 
   const filteredLinks = useMemo(() => {
     const base = filterAndSortQrs(links, {
@@ -235,7 +236,10 @@ export function ManageQrsPage() {
 
   const handleCopyRedirect = async (e: React.MouseEvent, item: QrLink) => {
     e.stopPropagation();
-    const url = buildRedirectUrl(publicBaseUrl, item.code);
+    const url =
+      item.destination_type === 'profile'
+        ? `${publicBaseUrl.replace(/\/+$/, '')}/p/${encodeURIComponent(item.code)}`
+        : buildRedirectUrl(publicBaseUrl, item.code);
     try {
       await navigator.clipboard.writeText(url);
       setCopiedId(item.id);
@@ -678,11 +682,16 @@ export function ManageQrsPage() {
               className="select h-11 w-full pl-2.5 pr-7 lg:h-10 lg:w-auto lg:pl-3 lg:pr-8 lg:max-w-[11.5rem]"
             >
               <option value="all">All domains</option>
-              {facets.domains.map((d) => (
-                <option key={d.value} value={d.value}>
-                  {d.value} ({d.count})
-                </option>
-              ))}
+              <option value="__profile__">
+                Tapify profile pages{profileDomainCount > 0 ? ` (${profileDomainCount})` : ''}
+              </option>
+              {facets.domains
+                .filter((d) => d.value !== '__profile__')
+                .map((d) => (
+                  <option key={d.value} value={d.value}>
+                    {d.value} ({d.count})
+                  </option>
+                ))}
               <option value="__none__">No destination link</option>
             </select>
 
@@ -1223,8 +1232,8 @@ export function ManageQrsPage() {
                           <button
                             type="button"
                             onClick={(e) => void handleCopyRedirect(e, item)}
-                            aria-label={`Copy redirect URL for ${item.code}`}
-                            title="Copy permanent redirect link"
+                            aria-label={`${item.destination_type === 'profile' ? 'Copy profile link' : 'Copy redirect URL'} for ${item.code}`}
+                            title={item.destination_type === 'profile' ? 'Copy profile link' : 'Copy permanent redirect link'}
                             className="flex h-11 w-11 items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-ink"
                           >
                             {copiedId === item.id ? (
@@ -1422,8 +1431,8 @@ export function ManageQrsPage() {
                                   variant="ghost"
                                   size="icon"
                                   onClick={(e) => void handleCopyRedirect(e, item)}
-                                  title="Copy permanent redirect link"
-                                  aria-label={`Copy redirect URL for ${item.code}`}
+                                  title={item.destination_type === 'profile' ? 'Copy profile link' : 'Copy permanent redirect link'}
+                                  aria-label={`${item.destination_type === 'profile' ? 'Copy profile link' : 'Copy redirect URL'} for ${item.code}`}
                                   className="h-8 w-8 min-h-8 min-w-8 text-muted hover:text-ink"
                                 >
                                   {copiedId === item.id ? (

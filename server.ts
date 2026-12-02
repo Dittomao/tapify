@@ -18,7 +18,7 @@ async function startServer(): Promise<void> {
   const app = express();
 
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '100kb' }));
+  app.use(express.json({ limit: '512kb' }));
 
   // Mount /q/:code redirect bridge + /api/* routes before static/Vite middleware
   app.use(createTapifyRouter(store, auth));

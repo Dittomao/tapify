@@ -502,7 +502,11 @@ export class TapifyStore implements QrRepository {
     if (patch.destinationUrl !== undefined) {
       const trimmed = (patch.destinationUrl ?? '').trim();
       if (!trimmed) {
-        if (existing.status === 'active' && nextDestinationType === 'redirect') {
+        if (
+          existing.status === 'active' &&
+          nextDestinationType === 'redirect' &&
+          existing.destination_type === 'redirect'
+        ) {
           throw new Error('Active QR codes require a valid https:// destination URL. Disable or reset the card instead.');
         }
         nextDestination = null;
@@ -593,6 +597,8 @@ export class TapifyStore implements QrRepository {
     };
 
     this.links.set(id, updated);
+    // A new first scan replaces any content left from a reset card.
+    this.profiles.delete(id);
     this.changes.push({
       id: this.nextChangeId++,
       qr_id: id,
@@ -675,6 +681,8 @@ export class TapifyStore implements QrRepository {
     const code = normalizeCode(rawCode);
     const id = this.codeIndex.get(code);
     if (id === undefined) return null;
+    const link = this.links.get(id);
+    if (!link || link.destination_type !== 'profile' || link.status === 'unassigned') return null;
     const profile = this.profiles.get(id);
     if (!profile?.avatar_data || !profile.avatar_mime) return null;
     return {
@@ -733,12 +741,12 @@ export class TapifyStore implements QrRepository {
     this.changes.push({
       id: this.nextChangeId++,
       qr_id: qrId,
-      old_url: existing ? `/p/${link.code}` : null,
+      old_url: existing ? `/p/${link.code}` : link.destination_url,
       new_url: `/p/${link.code}`,
       changed_by: changedBy,
       changed_at: now,
       change_kind: 'profile',
-      detail: `${profile.displayName} · ${links.length} ${links.length === 1 ? 'link' : 'links'}`,
+      detail: `${profile.displayName} - ${links.length} ${links.length === 1 ? 'link' : 'links'}`,
     });
 
     return this.copyProfile(saved);
@@ -759,6 +767,9 @@ export class TapifyStore implements QrRepository {
       throw new Error('This QR code is already activated or disabled. Edit it from the admin dashboard.');
     }
 
+    // A reset card may still hold the previous owner's profile. Public setup
+    // starts from a clean page, so an old avatar or links can never carry over.
+    this.profiles.delete(id);
     await this.saveProfile(id, profile, changedBy);
     const now = new Date().toISOString();
     const updated: QrLink = {

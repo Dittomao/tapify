@@ -116,6 +116,13 @@ export function QrInspectorDrawer({
     return buildRedirectUrl(detail.publicBaseUrl || window.location.origin, detail.qr.code);
   }, [detail]);
 
+  const shareUrl = useMemo(() => {
+    if (!detail) return '';
+    if (detail.qr.destination_type !== 'profile') return redirectUrl;
+    const base = (detail.publicBaseUrl || window.location.origin).replace(/\/+$/, '');
+    return `${base}/p/${encodeURIComponent(detail.qr.code)}`;
+  }, [detail, redirectUrl]);
+
   const selectedTemplate = getCardTemplateById(templateId);
 
   const handleTemplateChange = (next: CardTemplateId) => {
@@ -228,9 +235,9 @@ export function QrInspectorDrawer({
   };
 
   const handleCopy = async () => {
-    if (!redirectUrl) return;
+    if (!shareUrl) return;
     try {
-      await navigator.clipboard.writeText(redirectUrl);
+      await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
@@ -373,7 +380,11 @@ export function QrInspectorDrawer({
                     ) : (
                       <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
-                    {copied ? 'Copied' : 'Copy redirect URL'}
+                    {copied
+                      ? 'Copied'
+                      : detail.qr.destination_type === 'profile'
+                        ? 'Copy profile link'
+                        : 'Copy redirect URL'}
                   </button>
                   <a
                     href={`/q/${encodeURIComponent(detail.qr.code)}`}
@@ -381,7 +392,7 @@ export function QrInspectorDrawer({
                     rel="noopener noreferrer"
                     className="btn btn-ghost btn-sm text-accent hover:text-accent-ink"
                   >
-                    Test redirect
+                    {detail.qr.destination_type === 'profile' ? 'Test scan' : 'Test redirect'}
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </a>
                 </div>

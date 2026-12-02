@@ -67,7 +67,11 @@ export function OverviewPage() {
 
   const handleCopy = async (item: QrLink) => {
     try {
-      await navigator.clipboard.writeText(buildRedirectUrl(publicBaseUrl, item.code));
+      const url =
+        item.destination_type === 'profile'
+          ? `${publicBaseUrl.replace(/\/+$/, '')}/p/${encodeURIComponent(item.code)}`
+          : buildRedirectUrl(publicBaseUrl, item.code);
+      await navigator.clipboard.writeText(url);
       setCopiedId(item.id);
       window.setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1600);
     } catch {
@@ -638,7 +642,7 @@ export function OverviewPage() {
                                   <button
                                     type="button"
                                     onClick={() => handleCopy(item)}
-                                    aria-label={`Copy redirect URL for ${item.code}`}
+                                    aria-label={`${item.destination_type === 'profile' ? 'Copy profile link' : 'Copy redirect URL'} for ${item.code}`}
                                     className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-ink"
                                   >
                                     {copiedId === item.id ? (
@@ -662,7 +666,7 @@ export function OverviewPage() {
                                       href={`/q/${encodeURIComponent(item.code)}`}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      aria-label={`Test redirect for ${item.code}`}
+                                      aria-label={`${item.destination_type === 'profile' ? 'Test scan' : 'Test redirect'} for ${item.code}`}
                                       className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-ink"
                                     >
                                       <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -792,8 +796,8 @@ export function OverviewPage() {
                                   <button
                                     type="button"
                                     onClick={() => handleCopy(item)}
-                                    aria-label={`Copy redirect URL for ${item.code}`}
-                                    title="Copy redirect URL"
+                                    aria-label={`${item.destination_type === 'profile' ? 'Copy profile link' : 'Copy redirect URL'} for ${item.code}`}
+                                    title={item.destination_type === 'profile' ? 'Copy profile link' : 'Copy redirect URL'}
                                     className="inline-flex h-7 w-7 items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-ink"
                                   >
                                     {copiedId === item.id ? (
@@ -817,8 +821,8 @@ export function OverviewPage() {
                                       href={`/q/${encodeURIComponent(item.code)}`}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      aria-label={`Test redirect for ${item.code}`}
-                                      title="Test /q/ redirect"
+                                      aria-label={`${item.destination_type === 'profile' ? 'Test scan' : 'Test redirect'} for ${item.code}`}
+                                      title={item.destination_type === 'profile' ? 'Test /q/ scan' : 'Test /q/ redirect'}
                                       className="inline-flex h-7 w-7 items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-ink"
                                     >
                                       <ExternalLink

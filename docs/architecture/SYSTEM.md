@@ -14,12 +14,14 @@
 └──────────────┘       └─────────────┬────────────┘       └──────────────┘
                                       │
                                       v
-                            ┌──────────────────┐
-                            │  D1 (SQLite)     │
-                            │  qr_links        │
-                            │  qr_daily_stats  │
-                            │  qr_changes      │
-                            └──────────────────┘
+                            ┌──────────────────────┐
+                            │  D1 (SQLite)         │
+                            │  qr_links            │
+                            │  profiles            │
+                            │  profile_links       │
+                            │  qr_daily_stats      │
+                            │  qr_changes          │
+                            └──────────────────────┘
 ```
 
 One Cloudflare Worker serves:

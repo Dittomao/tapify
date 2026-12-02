@@ -160,13 +160,15 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
               destinationType: 'redirect',
             });
       hydrate(updated);
-      setFeedback({
-        type: 'success',
-        message:
-          mode === 'profile'
-            ? 'Profile page saved. The next scan opens the updated page immediately.'
-            : 'Mapping saved. The next scan of this QR uses the updated destination immediately.',
-      });
+      const successMessage =
+        updated.qr.status === 'disabled'
+          ? 'Saved. This card is disabled, so scans stay paused until you re-enable it.'
+          : updated.qr.status === 'unassigned'
+            ? 'Saved. This card is still unassigned; scans open first-scan setup.'
+            : mode === 'profile'
+              ? 'Profile page saved. The next scan opens the updated page immediately.'
+              : 'Mapping saved. The next scan of this QR uses the updated destination immediately.';
+      setFeedback({ type: 'success', message: successMessage });
     } catch (err) {
       setFeedback({
         type: 'error',
@@ -186,7 +188,10 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
       hydrate(updated);
       setPendingStatus(null);
       const labels: Record<QrStatus, string> = {
-        active: 'QR code is now Active and redirecting visitors.',
+        active:
+          updated.qr.destination_type === 'profile'
+            ? 'QR code is now Active and opening its profile page.'
+            : 'QR code is now Active and redirecting visitors.',
         disabled: 'QR code is now Disabled. Visitors see a neutral inactive page.',
         unassigned: 'QR code reset to Unassigned. Next scan opens first-scan activation.',
       };
@@ -543,7 +548,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                     onChange={setProfile}
                     disabled={saving}
                     avatarPreviewUrl={
-                      detail.profile?.has_avatar
+                      detail.profile?.has_avatar && qr.status !== 'unassigned'
                         ? `/p/${encodeURIComponent(qr.code)}/avatar?v=${encodeURIComponent(
                             detail.profile.avatar_updated_at ?? detail.profile.updated_at
                           )}`

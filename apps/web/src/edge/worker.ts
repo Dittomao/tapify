@@ -132,6 +132,8 @@ export function createWorkerHandler(
       const url = new URL(request.url);
       const { pathname, searchParams } = url;
       const method = request.method.toUpperCase();
+      const isHead = method === 'HEAD';
+      const isGetOrHead = method === 'GET' || isHead;
       const repo = createRepo(env);
       const auth = cachedAuth ?? (cachedAuth = new AdminAuthManager(env));
       const baseUrl = resolveBaseUrl(request, env);
@@ -148,13 +150,13 @@ export function createWorkerHandler(
 
       // 2. Public QR Redirect Bridge — GET /q/:code (302 Found + Cache-Control: no-store)
       const scanMatch = pathname.match(/^\/q\/([^/]+)\/?$/);
-      if (method === 'GET' && scanMatch?.[1]) {
+      if (isGetOrHead && scanMatch?.[1]) {
         const rawCode = decodeURIComponent(scanMatch[1]);
         const record = isValidCode(rawCode) ? await repo.getByCode(rawCode) : null;
         const decision = evaluateRedirect(record, rawCode);
 
         if (decision.kind === 'redirect') {
-          if (record) {
+          if (record && !isHead) {
             ctx.waitUntil(repo.recordScan(record.id));
           }
           return new Response(null, {
@@ -172,7 +174,7 @@ export function createWorkerHandler(
         }
 
         if (decision.kind === 'profile') {
-          if (record) {
+          if (record && !isHead) {
             ctx.waitUntil(repo.recordScan(record.id));
           }
           return new Response(null, {
@@ -189,11 +191,11 @@ export function createWorkerHandler(
 
       // 2b. Hosted profile page and avatar (public, server-rendered for link previews)
       const profileAvatarMatch = pathname.match(/^\/p\/([^/]+)\/avatar\/?$/);
-      if (method === 'GET' && profileAvatarMatch?.[1]) {
+      if (isGetOrHead && profileAvatarMatch?.[1]) {
         const avatar = await repo.getProfileAvatarByCode(decodeURIComponent(profileAvatarMatch[1]));
         if (!avatar) return new Response('Not found', { status: 404 });
         const binary = Uint8Array.from(atob(avatar.data), (char) => char.charCodeAt(0));
-        return new Response(binary, {
+        return new Response(isHead ? null : binary, {
           status: 200,
           headers: {
             'Content-Type': avatar.mime,
@@ -204,7 +206,7 @@ export function createWorkerHandler(
       }
 
       const profileMatch = pathname.match(/^\/p\/([^/]+)\/?$/);
-      if (method === 'GET' && profileMatch?.[1]) {
+      if (isGetOrHead && profileMatch?.[1]) {
         const record = await repo.getByCode(decodeURIComponent(profileMatch[1]));
         if (!record || record.status === 'unassigned') {
           return new Response('<!doctype html><title>Profile not found</title><p>This profile page is not available.</p>', {
@@ -224,28 +226,26 @@ export function createWorkerHandler(
             headers: { 'Content-Type': 'text/html; charset=utf-8', ...NO_STORE_HEADERS },
           });
         }
-        const profile = await repo.getProfileByCode(record.code);
+        const profile = await repo.getProfileByQrId(record.id);
         if (!profile) {
           return new Response('<!doctype html><title>Profile not found</title><p>This profile page has not been set up.</p>', {
             status: 404,
             headers: { 'Content-Type': 'text/html; charset=utf-8', ...NO_STORE_HEADERS },
           });
         }
-        return new Response(
-          renderProfilePage(profile, {
-            code: record.code,
-            baseUrl,
-            hasAvatar: profile.has_avatar,
-          }),
-          {
-            status: 200,
-            headers: {
-              'Content-Type': 'text/html; charset=utf-8',
-              'X-Content-Type-Options': 'nosniff',
-              ...NO_STORE_HEADERS,
-            },
-          }
-        );
+        const html = renderProfilePage(profile, {
+          code: record.code,
+          baseUrl,
+          hasAvatar: profile.has_avatar,
+        });
+        return new Response(isHead ? null : html, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'X-Content-Type-Options': 'nosniff',
+            ...NO_STORE_HEADERS,
+          },
+        });
       }
 
       // 3. Auth API

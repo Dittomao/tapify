@@ -26,8 +26,10 @@ export function formatQrManifestCsv(links: readonly QrLink[], baseUrl: string): 
     'last_scan_at',
     'created_at',
     'activated_at',
+    'destination_type',
   ];
 
+  const cleanBase = baseUrl.trim().replace(/\/+$/, '');
   const rows = links.map((link) =>
     [
       link.code,
@@ -35,13 +37,16 @@ export function formatQrManifestCsv(links: readonly QrLink[], baseUrl: string): 
       link.batch_name ?? '',
       link.label ?? '',
       buildRedirectUrl(baseUrl, link.code),
-      link.destination_url ?? '',
+      link.destination_type === 'profile'
+        ? `${cleanBase}/p/${encodeURIComponent(link.code)}`
+        : (link.destination_url ?? ''),
       link.status,
       link.owner_client_name ?? '',
       link.scan_count,
       link.last_scan_at ?? '',
       link.created_at,
       link.activated_at ?? '',
+      link.destination_type,
     ]
       .map(escapeCsvCell)
       .join(',')
