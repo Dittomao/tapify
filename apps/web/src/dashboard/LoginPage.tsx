@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { api, type AuthSessionResponse } from '../lib/api';
 import { PublicShell } from '../components/PublicShell';
 import { Button } from '../components/ui/Button';
+import { LabelInput } from '../components/ui/LabelInput';
 
 interface LoginPageProps {
   configured: boolean;
@@ -107,38 +108,27 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
               )}
 
               <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
-                <div>
-                  <label htmlFor="admin-email" className="label">
-                    {configured ? 'Email address' : 'Admin email'}
-                  </label>
-                  <input
-                    id="admin-email"
-                    name="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@company.com"
-                    className="input min-h-11 sm:min-h-10"
-                  />
-                </div>
+                <LabelInput
+                  id="admin-email"
+                  label={configured ? 'Email address' : 'Admin email'}
+                  name="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={setEmail}
+                />
 
                 <div>
-                  <label htmlFor="admin-password" className="label">
-                    {configured ? 'Password' : 'Create password'}
-                  </label>
-                  <input
+                  <LabelInput
                     id="admin-password"
-                    name="password"
+                    label={configured ? 'Password' : 'Create password'}
                     type="password"
+                    name="password"
                     autoComplete={configured ? 'current-password' : 'new-password'}
                     required
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={configured ? 'Enter password' : 'Choose a password'}
-                    aria-describedby={!configured ? 'admin-password-hint' : undefined}
-                    className="input min-h-11 sm:min-h-10"
+                    onChange={setPassword}
+                    describedBy={!configured ? 'admin-password-hint' : undefined}
                   />
                   {!configured && (
                     <p id="admin-password-hint" className="hint">
@@ -148,22 +138,16 @@ export function LoginPage({ configured, onAuthenticated, notice }: LoginPageProp
                 </div>
 
                 {!configured && (
-                  <div>
-                    <label htmlFor="admin-confirm-password" className="label">
-                      Confirm password
-                    </label>
-                    <input
-                      id="admin-confirm-password"
-                      name="confirmPassword"
-                      type="password"
-                      autoComplete="new-password"
-                      required
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Re-enter password"
-                      className="input min-h-11 sm:min-h-10"
-                    />
-                  </div>
+                  <LabelInput
+                    id="admin-confirm-password"
+                    label="Confirm password"
+                    type="password"
+                    name="confirmPassword"
+                    autoComplete="new-password"
+                    required
+                    value={confirmPassword}
+                    onChange={setConfirmPassword}
+                  />
                 )}
 
                 {error && (
