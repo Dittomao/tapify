@@ -268,7 +268,7 @@ export function OverviewPage() {
           <p className="kpi-label">Total cards</p>
           <p className="kpi-value">
             {overview ? (
-              <RollingStat value={totalCards} animateOnMount />
+              <RollingStat value={totalCards} animateOnMount ariaLabel="Total cards" />
             ) : loading ? (
               <>
                 <span className="skeleton inline-block h-6 w-16 align-middle" aria-hidden="true" />
@@ -300,7 +300,7 @@ export function OverviewPage() {
           <p className="kpi-label">Scans today</p>
           <p className="kpi-value">
             {overview ? (
-              <RollingStat value={scansToday} animateOnMount />
+              <RollingStat value={scansToday} animateOnMount ariaLabel="Scans today" />
             ) : loading ? (
               <>
                 <span className="skeleton inline-block h-6 w-12 align-middle" aria-hidden="true" />
@@ -317,7 +317,7 @@ export function OverviewPage() {
           <p className="kpi-label">Last 7 days</p>
           <p className="kpi-value">
             {overview ? (
-              <RollingStat value={scansLast7Days} animateOnMount />
+              <RollingStat value={scansLast7Days} animateOnMount ariaLabel="Scans in the last 7 days" />
             ) : loading ? (
               <>
                 <span className="skeleton inline-block h-6 w-12 align-middle" aria-hidden="true" />
@@ -336,7 +336,7 @@ export function OverviewPage() {
           <p className="kpi-label">Lifetime scans</p>
           <p className="kpi-value">
             {overview ? (
-              <RollingStat value={scansLifetime} animateOnMount />
+              <RollingStat value={scansLifetime} animateOnMount ariaLabel="Lifetime scans" />
             ) : loading ? (
               <>
                 <span className="skeleton inline-block h-6 w-16 align-middle" aria-hidden="true" />
