@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { generateCode, validateDestinationUrl } from '@tapify/core';
+import { generateCode } from '@tapify/core';
 import { api } from '../lib/api';
 import { Link, useRouter } from '../lib/router';
 import { QrPreviewCard } from '../components/QrPreviewCard';
@@ -9,34 +9,20 @@ import { Button, buttonClass } from '../components/ui/Button';
 export function NewQrPage() {
   const { navigate } = useRouter();
   const [label, setLabel] = useState('');
-  const [destinationUrl, setDestinationUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Sample preview code so the admin sees what the permanent /q/<code> QR will look like
   const previewCode = useMemo(() => generateCode(6), []);
 
-  const urlCheck = useMemo(() => {
-    if (!destinationUrl.trim()) return null;
-    return validateDestinationUrl(destinationUrl);
-  }, [destinationUrl]);
-
-  const destinationInvalid = Boolean(destinationUrl.trim() && urlCheck && !urlCheck.valid);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-
-    if (destinationUrl.trim() && urlCheck && !urlCheck.valid) {
-      setError(urlCheck.error ?? 'Invalid destination URL.');
-      return;
-    }
 
     setSubmitting(true);
     try {
       const res = await api.createQr({
         label: label.trim() || undefined,
-        destinationUrl: destinationUrl.trim() || undefined,
       });
       navigate(`/admin/qr/${res.qr.id}`);
     } catch (err) {
@@ -52,8 +38,8 @@ export function NewQrPage() {
         title="New QR code"
         description={
           <>
-            Create one permanent <span className="mono-id text-ink">/q/CODE</span> address. Leave the
-            destination blank to print the card inactive.
+            Create one permanent <span className="mono-id text-ink">/q/CODE</span> address. Every
+            new card starts unassigned so it can be printed inactive.
           </>
         }
       />
@@ -64,7 +50,7 @@ export function NewQrPage() {
             <div>
               <h2 className="panel-title">Card details</h2>
               <p className="panel-desc">
-                The name is for your ledger; the destination is where the first scan goes.
+                Only a card name is needed. The printed QR always points to the permanent address.
               </p>
             </div>
           </div>
@@ -89,36 +75,12 @@ export function NewQrPage() {
               </p>
             </div>
 
-            <div>
-              <label htmlFor="new-qr-destination" className="label">
-                Destination URL
-              </label>
-              <input
-                id="new-qr-destination"
-                type="url"
-                value={destinationUrl}
-                onChange={(e) => setDestinationUrl(e.target.value)}
-                placeholder="https://g.page/r/your-business/review"
-                aria-invalid={destinationInvalid ? true : undefined}
-                aria-describedby={
-                  destinationInvalid ? 'new-qr-destination-error' : 'new-qr-destination-hint'
-                }
-                className="input font-mono"
-              />
-              {destinationInvalid ? (
-                <p
-                  id="new-qr-destination-error"
-                  className="hint text-negative-ink"
-                  role="alert"
-                >
-                  {urlCheck?.error ?? 'Invalid destination URL.'}
-                </p>
-              ) : (
-                <p id="new-qr-destination-hint" className="hint">
-                  Optional. HTTPS only. Leave it blank to create the card unassigned; cards are
-                  manufactured inactive.
-                </p>
-              )}
+            <div className="rounded-control border border-line bg-raised px-3.5 py-3">
+              <p className="text-[12px] font-medium text-ink">Destination is set after creation</p>
+              <p className="mt-1 text-[12px] leading-5 text-muted">
+                Open the card after saving to add a redirect URL or a hosted profile page. If you
+                print it now, the first scan can also choose the destination.
+              </p>
             </div>
 
             {error && (
@@ -138,7 +100,7 @@ export function NewQrPage() {
                   The QR encodes the permanent{' '}
                   <span className="mono-id text-[12px] text-ink">/q/CODE</span> URL.
                 </li>
-                <li>You can change the destination later without reprinting the card.</li>
+                <li>Set a redirect or profile page in the card's detail view.</li>
               </ol>
             </div>
 
@@ -150,11 +112,7 @@ export function NewQrPage() {
                 disabled={submitting}
                 className="min-h-[44px] w-full sm:min-h-10 sm:w-auto"
               >
-                {submitting
-                  ? 'Creating…'
-                  : destinationUrl.trim()
-                    ? 'Create & activate QR'
-                    : 'Create unassigned QR'}
+                {submitting ? 'Creating…' : 'Create unassigned QR'}
               </Button>
               <Link
                 to="/admin"
