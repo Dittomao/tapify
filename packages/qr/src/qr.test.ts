@@ -32,6 +32,7 @@ test('buildBulkQrZipBuffer packages SVG, PNG, and manifest.csv', async () => {
       serial: 'TPF-0001',
       label: 'Test Card',
       destination_url: null,
+      destination_type: 'redirect',
       status: 'unassigned',
       redirect_mode: 'direct',
       scan_count: 0,

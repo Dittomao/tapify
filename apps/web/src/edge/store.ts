@@ -8,7 +8,9 @@ import {
   validateDestinationUrl,
   type ClientAccountSummary,
   type DailySeriesPoint,
+  type NormalizedProfile,
   type OverviewResponse,
+  type ProfileSummary,
   type QrAnalyticsSummary,
   type QrChange,
   type QrDailyStat,
@@ -23,6 +25,7 @@ import type {
   ClientAccountInternal,
   CreateClientInput,
   CreateQrInput,
+  ProfileAvatarRecord,
   QrRepository,
   ReviewQrRequestInput,
   TapifyBackupPayload,
@@ -62,6 +65,11 @@ interface StoredQrRequest {
   reviewed_by: string | null;
 }
 
+interface StoredProfile extends ProfileSummary {
+  avatar_data: string | null;
+  avatar_mime: string | null;
+}
+
 /**
  * Local in-memory implementation of QrRepository mirroring migrations/0001_init.sql
  * and migrations/0002_client_accounts.sql for preview and automated tests.
@@ -72,6 +80,8 @@ export class TapifyStore implements QrRepository {
   private nextChangeId = 1;
   private nextClientId = 1;
   private nextRequestId = 1;
+  private nextProfileId = 1;
+  private nextProfileLinkId = 1;
   private links = new Map<number, QrLink>();
   private codeIndex = new Map<string, number>();
   private dailyStats = new Map<string, QrDailyStat>(); // key: `${qrId}:${day}`
@@ -79,6 +89,7 @@ export class TapifyStore implements QrRepository {
   private clients = new Map<number, ClientAccountInternal>();
   private clientEmailIndex = new Map<string, number>();
   private requests = new Map<number, StoredQrRequest>();
+  private profiles = new Map<number, StoredProfile>(); // key: qr_id
 
   constructor(options: { seed?: boolean } = { seed: true }) {
     if (options.seed !== false) {
@@ -221,7 +232,8 @@ export class TapifyStore implements QrRepository {
         batch_name: item.batchName ?? null,
         destination_url: item.destinationUrl,
         status: item.status,
-        redirect_mode: 'direct',
+        destination_type: 'redirect',
+      redirect_mode: 'direct',
         scan_count: totalScans,
         last_scan_at: lastScanAt,
         created_at: createdAt,
@@ -380,6 +392,7 @@ export class TapifyStore implements QrRepository {
       batch_name: batchName,
       destination_url: normalizedDestination,
       status,
+      destination_type: 'redirect',
       redirect_mode: 'direct',
       scan_count: 0,
       last_scan_at: null,
@@ -478,13 +491,18 @@ export class TapifyStore implements QrRepository {
     }
 
     let nextDestination = existing.destination_url;
+    let nextDestinationType = existing.destination_type;
     let nextStatus = existing.status;
     let nextActivatedAt = existing.activated_at;
+
+    if (patch.destinationType !== undefined) {
+      nextDestinationType = patch.destinationType;
+    }
 
     if (patch.destinationUrl !== undefined) {
       const trimmed = (patch.destinationUrl ?? '').trim();
       if (!trimmed) {
-        if (existing.status === 'active') {
+        if (existing.status === 'active' && nextDestinationType === 'redirect') {
           throw new Error('Active QR codes require a valid https:// destination URL. Disable or reset the card instead.');
         }
         nextDestination = null;
@@ -494,6 +512,7 @@ export class TapifyStore implements QrRepository {
           throw new Error(check.error ?? 'Invalid destination URL.');
         }
         nextDestination = check.normalizedUrl;
+        nextDestinationType = 'redirect';
         if (existing.status === 'unassigned') {
           nextStatus = 'active';
           nextActivatedAt = new Date().toISOString();
@@ -504,11 +523,16 @@ export class TapifyStore implements QrRepository {
     const now = new Date().toISOString();
     const destinationChanged = existing.destination_url !== nextDestination;
 
+    if (nextDestinationType === 'redirect' && nextStatus === 'active' && !nextDestination) {
+      throw new Error('Add a https:// destination URL before switching this card to redirect mode.');
+    }
+
     const updated: QrLink = {
       ...existing,
       label: nextLabel,
       serial: nextSerial,
       destination_url: nextDestination,
+      destination_type: nextDestinationType,
       status: nextStatus,
       activated_at: nextActivatedAt,
       updated_at: now,
@@ -524,6 +548,7 @@ export class TapifyStore implements QrRepository {
         new_url: nextDestination,
         changed_by: changedBy,
         changed_at: now,
+        change_kind: 'destination',
       });
     }
 
@@ -561,6 +586,7 @@ export class TapifyStore implements QrRepository {
       ...existing,
       label: label !== undefined ? cleanOptionalText(label, 120) : existing.label,
       destination_url: check.normalizedUrl,
+      destination_type: 'redirect',
       status: 'active',
       activated_at: now,
       updated_at: now,
@@ -574,6 +600,7 @@ export class TapifyStore implements QrRepository {
       new_url: check.normalizedUrl,
       changed_by: changedBy,
       changed_at: now,
+      change_kind: 'destination',
     });
 
     return { ...updated };
@@ -585,9 +612,15 @@ export class TapifyStore implements QrRepository {
       throw new Error('QR code not found.');
     }
 
+    const profile = this.profiles.get(id);
+    const hasValidProfile = Boolean(
+      profile && profile.display_name.trim() && profile.links.some((link) => link.visible)
+    );
     const hasValidDest =
-      Boolean(existing.destination_url) &&
-      validateDestinationUrl(existing.destination_url ?? '').valid;
+      existing.destination_type === 'profile'
+        ? hasValidProfile
+        : Boolean(existing.destination_url) &&
+          validateDestinationUrl(existing.destination_url ?? '').valid;
 
     const transition = canTransitionStatus(existing.status, targetStatus, hasValidDest);
     if (!transition.allowed) {
@@ -627,8 +660,129 @@ export class TapifyStore implements QrRepository {
     return { ...updated };
   }
 
-  async recordScan(id: number, now = new Date()): Promise<void> {
+  async getProfileByQrId(qrId: number): Promise<ProfileSummary | null> {
+    const profile = this.profiles.get(qrId);
+    return profile ? this.copyProfile(profile) : null;
+  }
+
+  async getProfileByCode(rawCode: string): Promise<ProfileSummary | null> {
+    const code = normalizeCode(rawCode);
+    const id = this.codeIndex.get(code);
+    return id === undefined ? null : this.getProfileByQrId(id);
+  }
+
+  async getProfileAvatarByCode(rawCode: string): Promise<ProfileAvatarRecord | null> {
+    const code = normalizeCode(rawCode);
+    const id = this.codeIndex.get(code);
+    if (id === undefined) return null;
+    const profile = this.profiles.get(id);
+    if (!profile?.avatar_data || !profile.avatar_mime) return null;
+    return {
+      data: profile.avatar_data,
+      mime: profile.avatar_mime,
+      updated_at: profile.updated_at,
+    };
+  }
+
+  async saveProfile(
+    qrId: number,
+    profile: NormalizedProfile,
+    changedBy: string
+  ): Promise<ProfileSummary> {
+    const link = this.links.get(qrId);
+    if (!link) throw new Error('QR code not found.');
+
+    const now = new Date().toISOString();
+    const existing = this.profiles.get(qrId);
+    const id = existing?.id ?? this.nextProfileId++;
+    const links = profile.links.map((entry) => ({
+      id: this.nextProfileLinkId++,
+      profile_id: id,
+      kind: entry.kind,
+      label: entry.label,
+      url: entry.url,
+      position: entry.position,
+      visible: entry.visible,
+      created_at: now,
+      updated_at: now,
+    }));
+
+    const saved: StoredProfile = {
+      id,
+      qr_id: qrId,
+      display_name: profile.displayName,
+      headline: profile.headline,
+      bio: profile.bio,
+      has_avatar: Boolean(profile.avatar || existing?.avatar_data),
+      avatar_updated_at: profile.avatar ? now : (existing?.avatar_updated_at ?? null),
+      avatar_data: profile.avatar?.data ?? existing?.avatar_data ?? null,
+      avatar_mime: profile.avatar?.mime ?? existing?.avatar_mime ?? null,
+      links,
+      created_at: existing?.created_at ?? now,
+      updated_at: now,
+    };
+
+    this.profiles.set(qrId, saved);
+    this.links.set(qrId, {
+      ...link,
+      destination_type: 'profile',
+      status: link.status === 'unassigned' ? 'active' : link.status,
+      activated_at: link.status === 'unassigned' ? now : link.activated_at,
+      updated_at: now,
+    });
+    this.changes.push({
+      id: this.nextChangeId++,
+      qr_id: qrId,
+      old_url: existing ? `/p/${link.code}` : null,
+      new_url: `/p/${link.code}`,
+      changed_by: changedBy,
+      changed_at: now,
+      change_kind: 'profile',
+      detail: `${profile.displayName} · ${links.length} ${links.length === 1 ? 'link' : 'links'}`,
+    });
+
+    return this.copyProfile(saved);
+  }
+
+  async activateProfileByCode(
+    rawCode: string,
+    profile: NormalizedProfile,
+    label: string | null | undefined,
+    changedBy: string
+  ): Promise<QrLink> {
+    const code = normalizeCode(rawCode);
+    const id = this.codeIndex.get(code);
+    if (id === undefined) throw new Error('QR code not found.');
     const existing = this.links.get(id);
+    if (!existing) throw new Error('QR code not found.');
+    if (existing.status !== 'unassigned') {
+      throw new Error('This QR code is already activated or disabled. Edit it from the admin dashboard.');
+    }
+
+    await this.saveProfile(id, profile, changedBy);
+    const now = new Date().toISOString();
+    const updated: QrLink = {
+      ...existing,
+      label: label !== undefined ? cleanOptionalText(label, 120) : existing.label,
+      destination_url: null,
+      destination_type: 'profile',
+      status: 'active',
+      activated_at: now,
+      updated_at: now,
+    };
+    this.links.set(id, updated);
+    return { ...updated, destination_type: 'profile' };
+  }
+
+  private copyProfile(profile: StoredProfile): ProfileSummary {
+    const { avatar_data: _avatarData, avatar_mime: _avatarMime, ...summary } = profile;
+    return {
+      ...summary,
+      links: summary.links.map((link) => ({ ...link })),
+    };
+  }
+
+  async recordScan(id: number, now = new Date()): Promise<void> {    const existing = this.links.get(id);
     if (!existing) return;
 
     const iso = now.toISOString();
@@ -659,7 +813,12 @@ export class TapifyStore implements QrRepository {
       .sort((a, b) => b.id - a.id)
       .map((c) => ({ ...c }));
 
-    return { qr, analytics, changes };
+    return {
+      qr,
+      analytics,
+      changes,
+      profile: this.profiles.get(id) ? this.copyProfile(this.profiles.get(id)!) : null,
+    };
   }
 
   private computeQrAnalytics(qrId: number, total: number, seriesDays = 14): QrAnalyticsSummary {
@@ -756,7 +915,7 @@ export class TapifyStore implements QrRepository {
   async exportBackup(): Promise<TapifyBackupPayload> {
     return {
       exportedAt: new Date().toISOString(),
-      schemaVersion: '0001_init',
+      schemaVersion: '0004_profile_pages',
       storage: this.storageEngine,
       tables: {
         qr_links: Array.from(this.links.values())
@@ -768,6 +927,9 @@ export class TapifyStore implements QrRepository {
         qr_changes: [...this.changes]
           .sort((a, b) => a.id - b.id)
           .map((row) => ({ ...row })),
+        profiles: Array.from(this.profiles.values())
+          .sort((a, b) => a.qr_id - b.qr_id)
+          .map((row) => this.copyProfile(row)),
       },
     };
   }

@@ -5,6 +5,7 @@ import {
   isValidCode,
   NO_STORE_HEADERS,
   normalizeCode,
+  validateProfileInput,
   type QrStatus,
 } from '@tapify/core';
 import { generateQrSvg, type QrErrorCorrection } from '@tapify/qr';
@@ -18,6 +19,7 @@ import {
   updateClientAccount,
 } from './client-ops';
 import { D1QrRepository, type D1DatabaseLike } from './d1-repository';
+import { renderProfilePage } from './profile-page';
 import type { QrRepository } from './repository';
 
 export interface WorkerAssetsBinding {
@@ -169,7 +171,76 @@ export function createWorkerHandler(
           });
         }
 
+        if (decision.kind === 'profile') {
+          if (record) {
+            ctx.waitUntil(repo.recordScan(record.id));
+          }
+          return new Response(null, {
+            status: 302,
+            headers: {
+              Location: new URL(decision.location, url.origin).toString(),
+              ...decision.headers,
+            },
+          });
+        }
+
         return serveSpaFallback(request, env, decision.status);
+      }
+
+      // 2b. Hosted profile page and avatar (public, server-rendered for link previews)
+      const profileAvatarMatch = pathname.match(/^\/p\/([^/]+)\/avatar\/?$/);
+      if (method === 'GET' && profileAvatarMatch?.[1]) {
+        const avatar = await repo.getProfileAvatarByCode(decodeURIComponent(profileAvatarMatch[1]));
+        if (!avatar) return new Response('Not found', { status: 404 });
+        const binary = Uint8Array.from(atob(avatar.data), (char) => char.charCodeAt(0));
+        return new Response(binary, {
+          status: 200,
+          headers: {
+            'Content-Type': avatar.mime,
+            'Cache-Control': 'public, max-age=300',
+          },
+        });
+      }
+
+      const profileMatch = pathname.match(/^\/p\/([^/]+)\/?$/);
+      if (method === 'GET' && profileMatch?.[1]) {
+        const record = await repo.getByCode(decodeURIComponent(profileMatch[1]));
+        if (!record || record.status === 'unassigned') {
+          return new Response('<!doctype html><title>Profile not found</title><p>This profile page is not available.</p>', {
+            status: 404,
+            headers: { 'Content-Type': 'text/html; charset=utf-8', ...NO_STORE_HEADERS },
+          });
+        }
+        if (record.status === 'disabled') {
+          return new Response('<!doctype html><title>Profile disabled</title><p>This profile page is disabled.</p>', {
+            status: 410,
+            headers: { 'Content-Type': 'text/html; charset=utf-8', ...NO_STORE_HEADERS },
+          });
+        }
+        if (record.destination_type !== 'profile') {
+          return new Response('<!doctype html><title>Profile not found</title><p>This card does not have a profile page.</p>', {
+            status: 404,
+            headers: { 'Content-Type': 'text/html; charset=utf-8', ...NO_STORE_HEADERS },
+          });
+        }
+        const profile = await repo.getProfileByCode(record.code);
+        if (!profile) {
+          return new Response('<!doctype html><title>Profile not found</title><p>This profile page has not been set up.</p>', {
+            status: 404,
+            headers: { 'Content-Type': 'text/html; charset=utf-8', ...NO_STORE_HEADERS },
+          });
+        }
+        return new Response(
+          renderProfilePage(profile, {
+            code: record.code,
+            baseUrl,
+            hasAvatar: profile.has_avatar,
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=utf-8', ...NO_STORE_HEADERS },
+          }
+        );
       }
 
       // 3. Auth API
@@ -299,6 +370,8 @@ export function createWorkerHandler(
           code: record.code,
           serial: record.serial,
           status: record.status,
+          destinationType: record.destination_type,
+          profileUrl: `${baseUrl}/p/${encodeURIComponent(record.code)}`,
           redirectUrl: buildRedirectUrl(baseUrl, record.code),
         });
       }
@@ -322,6 +395,43 @@ export function createWorkerHandler(
         const changedBy = session?.sub ?? 'first-scan';
 
         try {
+          const mode = body.mode === 'profile' ? 'profile' : 'redirect';
+          if (mode === 'profile') {
+            const validation = validateProfileInput(
+              (body.profile ?? {}) as Parameters<typeof validateProfileInput>[0]
+            );
+            if (!validation.valid) {
+              auth.recordFailedAttempt(rateKey);
+              return jsonResponse(
+                { error: validation.errors[0] ?? 'Invalid profile.', errors: validation.errors },
+                400
+              );
+            }
+            const activated = await repo.activateProfileByCode(
+              decodeURIComponent(activateMatch[1]),
+              validation.value,
+              label,
+              changedBy
+            );
+            auth.clearRateLimit(rateKey);
+            return jsonResponse({
+              qr: session
+                ? activated
+                : {
+                    id: activated.id,
+                    code: activated.code,
+                    serial: activated.serial,
+                    label: activated.label,
+                    destination_url: activated.destination_url,
+                    destination_type: activated.destination_type,
+                    status: activated.status,
+                  },
+              destinationType: 'profile',
+              profileUrl: `${baseUrl}/p/${encodeURIComponent(activated.code)}`,
+              redirectUrl: buildRedirectUrl(baseUrl, activated.code),
+            });
+          }
+
           const activated = await repo.activateByCode(
             decodeURIComponent(activateMatch[1]),
             typeof body.destinationUrl === 'string' ? body.destinationUrl : '',
@@ -338,8 +448,10 @@ export function createWorkerHandler(
                   serial: activated.serial,
                   label: activated.label,
                   destination_url: activated.destination_url,
+                  destination_type: activated.destination_type,
                   status: activated.status,
                 },
+            destinationType: 'redirect',
             redirectUrl: buildRedirectUrl(baseUrl, activated.code),
           });
         } catch (err) {
@@ -494,16 +606,40 @@ export function createWorkerHandler(
           if (method === 'PATCH') {
             const body = await readJsonBody(request);
             try {
-              await repo.updateQr(
-                id,
-                {
-                  label: body.label !== undefined ? String(body.label ?? '') : undefined,
-                  serial: body.serial !== undefined ? String(body.serial ?? '') : undefined,
-                  destinationUrl:
-                    body.destinationUrl !== undefined ? String(body.destinationUrl ?? '') : undefined,
-                },
-                session.sub
-              );
+              const requestedType = body.mode ?? body.destinationType;
+              const mode =
+                requestedType === 'profile'
+                  ? 'profile'
+                  : requestedType === 'redirect'
+                    ? 'redirect'
+                    : null;
+              if (mode === 'profile') {
+                const validation = validateProfileInput(
+                  (body.profile ?? {}) as Parameters<typeof validateProfileInput>[0]
+                );
+                if (!validation.valid) {
+                  return jsonResponse(
+                    { error: validation.errors[0] ?? 'Invalid profile.', errors: validation.errors },
+                    400
+                  );
+                }
+                await repo.saveProfile(id, validation.value, session.sub);
+                if (body.label !== undefined) {
+                  await repo.updateQr(id, { label: String(body.label ?? '') }, session.sub);
+                }
+              } else {
+                await repo.updateQr(
+                  id,
+                  {
+                    label: body.label !== undefined ? String(body.label ?? '') : undefined,
+                    serial: body.serial !== undefined ? String(body.serial ?? '') : undefined,
+                    destinationUrl:
+                      body.destinationUrl !== undefined ? String(body.destinationUrl ?? '') : undefined,
+                    destinationType: mode === 'redirect' ? 'redirect' : undefined,
+                  },
+                  session.sub
+                );
+              }
               const detail = await repo.getDetail(id, 14);
               return jsonResponse({ ...detail, publicBaseUrl: baseUrl });
             } catch (err) {
@@ -715,25 +851,10 @@ export function createWorkerHandler(
             if (!existing || existing.owner_client_id !== clientId) {
               return jsonResponse({ error: 'QR code not found.' }, 404);
             }
-            const body = await readJsonBody(request);
-            try {
-              await repo.updateQr(
-                id,
-                {
-                  label: body.label !== undefined ? String(body.label ?? '') : undefined,
-                  destinationUrl:
-                    body.destinationUrl !== undefined ? String(body.destinationUrl ?? '') : undefined,
-                },
-                session.sub
-              );
-              const detail = await repo.getDetail(id, 14);
-              return jsonResponse({ ...detail, publicBaseUrl: baseUrl });
-            } catch (err) {
-              return jsonResponse(
-                { error: err instanceof Error ? err.message : 'Update failed.' },
-                400
-              );
-            }
+            return jsonResponse(
+              { error: 'Only an administrator can edit a card after activation.' },
+              403
+            );
           }
         }
 
@@ -745,21 +866,10 @@ export function createWorkerHandler(
           if (!existing || existing.owner_client_id !== clientId) {
             return jsonResponse({ error: 'QR code not found.' }, 404);
           }
-          const body = await readJsonBody(request);
-          const target = parseStatus(body.status);
-          if (target !== 'active' && target !== 'disabled') {
-            return jsonResponse({ error: 'Clients can set card status to active or disabled.' }, 400);
-          }
-          try {
-            await repo.updateStatus(id, target, session.sub);
-            const detail = await repo.getDetail(id, 14);
-            return jsonResponse({ ...detail, publicBaseUrl: baseUrl });
-          } catch (err) {
-            return jsonResponse(
-              { error: err instanceof Error ? err.message : 'Status update failed.' },
-              400
-            );
-          }
+          return jsonResponse(
+            { error: 'Only an administrator can change a card status.' },
+            403
+          );
         }
 
         const clientSvgMatch = pathname.match(/^\/api\/client\/qr\/(\d+)\/svg\/?$/);

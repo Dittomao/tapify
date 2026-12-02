@@ -614,11 +614,17 @@ export function OverviewPage() {
                                   </span>
                                   <span
                                     className="min-w-0 truncate font-mono text-[11px] text-muted"
-                                    title={item.destination_url ?? undefined}
+                                    title={
+                                      item.destination_type === 'profile'
+                                        ? `/p/${item.code}`
+                                        : (item.destination_url ?? undefined)
+                                    }
                                   >
-                                    {item.destination_url
-                                      ? truncateUrl(item.destination_url, 42)
-                                      : 'Not assigned yet'}
+                                    {item.destination_type === 'profile'
+                                      ? `/p/${item.code}`
+                                      : item.destination_url
+                                        ? truncateUrl(item.destination_url, 42)
+                                        : 'Not assigned yet'}
                                   </span>
                                 </div>
                                 <StatusText status={item.status} />
@@ -748,7 +754,11 @@ export function OverviewPage() {
                                   )}
                                 </div>
                                 <div className="mt-0.5 flex min-w-0">
-                                  {item.destination_url ? (
+                                  {item.destination_type === 'profile' ? (
+                                    <span className="block truncate font-mono text-[11px] text-muted">
+                                      /p/{item.code}
+                                    </span>
+                                  ) : item.destination_url ? (
                                     <span
                                       className="block truncate font-mono text-[11px] text-muted"
                                       title={item.destination_url}

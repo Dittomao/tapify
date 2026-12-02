@@ -781,9 +781,11 @@ export function ClientPortalPage({
                                       {item.label ?? 'Untitled card'}
                                     </span>
                                     <span className="mt-0.5 block truncate font-mono text-[11px] text-muted">
-                                      {item.destination_url
-                                        ? host ?? truncateUrl(item.destination_url, 42)
-                                        : 'No destination set'}
+                                      {item.destination_type === 'profile'
+                                        ? `/p/${item.code}`
+                                        : item.destination_url
+                                          ? host ?? truncateUrl(item.destination_url, 42)
+                                          : 'No destination set'}
                                     </span>
                                   </button>
 
@@ -899,15 +901,25 @@ export function ClientPortalPage({
                                       </p>
                                       <p
                                         className="mt-0.5 truncate font-mono text-[11px] text-faint xl:hidden"
-                                        title={item.destination_url ?? 'No destination set'}
+                                        title={
+                                          item.destination_type === 'profile'
+                                            ? `/p/${item.code}`
+                                            : (item.destination_url ?? 'No destination set')
+                                        }
                                       >
-                                        {item.destination_url
-                                          ? truncateUrl(item.destination_url, 40)
-                                          : 'No destination set'}
+                                        {item.destination_type === 'profile'
+                                          ? `/p/${item.code}`
+                                          : item.destination_url
+                                            ? truncateUrl(item.destination_url, 40)
+                                            : 'No destination set'}
                                       </p>
                                     </td>
                                     <td className="hidden max-w-[14rem] xl:table-cell">
-                                      {item.destination_url ? (
+                                      {item.destination_type === 'profile' ? (
+                                        <span className="block truncate font-mono text-[11px] text-muted">
+                                          /p/{item.code}
+                                        </span>
+                                      ) : item.destination_url ? (
                                         <span
                                           className="block truncate font-mono text-[11px] text-muted"
                                           title={item.destination_url}

@@ -38,6 +38,15 @@ export function evaluateRedirect(record: QrLink | null | undefined, rawCode: str
     };
   }
 
+  if (record.destination_type === 'profile') {
+    return {
+      kind: 'profile',
+      status: 302,
+      location: `/p/${encodeURIComponent(record.code)}`,
+      headers: { ...NO_STORE_HEADERS },
+    };
+  }
+
   if (!record.destination_url) {
     return {
       kind: 'activate',
@@ -86,7 +95,7 @@ export function canTransitionStatus(
   }
 
   if (to === 'active' && !hasValidDestination) {
-    return { allowed: false, reason: 'A valid https:// destination URL is required to activate a QR code.' };
+    return { allowed: false, reason: 'A valid https:// destination URL or a profile page is required to activate a QR code.' };
   }
 
   return { allowed: true };

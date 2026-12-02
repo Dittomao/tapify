@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { validateDestinationUrl } from '@tapify/core';
+import { validateDestinationUrl, validateProfileInput, type ProfileInput } from '@tapify/core';
 import { api, type PublicQrResponse } from '../lib/api';
 import { Link } from '../lib/router';
 import { PublicShell } from '../components/PublicShell';
 import { RedirectRoute } from '../components/RedirectRoute';
+import { ProfileEditor, emptyProfileInput } from '../components/ProfileEditor';
 import { Badge } from '../components/ui/Badge';
 import { Button, buttonClass } from '../components/ui/Button';
 
@@ -16,18 +17,24 @@ interface ActivatePageProps {
   adminEmail: string | null;
 }
 
+type SetupMode = 'redirect' | 'profile';
+
 export function ActivatePage({ code, authenticated }: ActivatePageProps) {
   const [info, setInfo] = useState<PublicQrResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [mode, setMode] = useState<SetupMode>('redirect');
   const [destinationUrl, setDestinationUrl] = useState('');
   const [label, setLabel] = useState('');
+  const [profile, setProfile] = useState<ProfileInput>(() => emptyProfileInput());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activatedResult, setActivatedResult] = useState<{
     id: number;
     code: string;
-    destinationUrl: string;
+    destinationType: 'redirect' | 'profile';
+    destinationUrl: string | null;
+    profileUrl?: string;
   } | null>(null);
 
   const loadStatus = useCallback(async () => {
@@ -46,6 +53,7 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
     setActivatedResult(null);
     setDestinationUrl('');
     setLabel('');
+    setProfile(emptyProfileInput());
     setError(null);
     void loadStatus();
   }, [loadStatus]);
@@ -61,20 +69,48 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
     e.preventDefault();
     setError(null);
 
-    const check = validateDestinationUrl(destinationUrl);
-    if (!check.valid) {
-      setError(check.error ?? 'Enter a valid https:// destination URL.');
-      return;
+    if (mode === 'redirect') {
+      const check = validateDestinationUrl(destinationUrl);
+      if (!check.valid) {
+        setError(check.error ?? 'Enter a valid https:// destination URL.');
+        return;
+      }
+    } else {
+      const candidate: ProfileInput = {
+        ...profile,
+        displayName: profile.displayName.trim() || label.trim(),
+      };
+      const validation = validateProfileInput(candidate);
+      if (!validation.valid) {
+        setError(validation.errors[0] ?? 'Check the profile page details.');
+        return;
+      }
     }
 
     setSubmitting(true);
     try {
-      const res = await api.activateQr(code, destinationUrl, label.trim() || undefined);
-      setActivatedResult({
-        id: res.qr.id,
-        code: res.qr.code,
-        destinationUrl: res.qr.destination_url ?? destinationUrl,
-      });
+      if (mode === 'profile') {
+        const candidate: ProfileInput = {
+          ...profile,
+          displayName: profile.displayName.trim() || label.trim(),
+        };
+        const res = await api.activateProfile(code, candidate, label.trim() || undefined);
+        setActivatedResult({
+          id: res.qr.id,
+          code: res.qr.code,
+          destinationType: 'profile',
+          destinationUrl: null,
+          profileUrl: res.profileUrl,
+        });
+      } else {
+        const res = await api.activateQr(code, destinationUrl, label.trim() || undefined);
+        setActivatedResult({
+          id: res.qr.id,
+          code: res.qr.code,
+          destinationType: 'redirect',
+          destinationUrl: res.qr.destination_url ?? destinationUrl,
+        });
+      }
       setInfo((prev) => (prev ? { ...prev, status: 'active' } : prev));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Activation failed.');
@@ -103,44 +139,61 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
                 <div className="skeleton h-11 w-full" />
                 <div className="skeleton h-3.5 w-64" />
               </div>
-              <div className="space-y-2">
-                <div className="skeleton h-3.5 w-28" />
-                <div className="skeleton h-11 w-full" />
-              </div>
               <div className="skeleton h-11 w-full" />
             </div>
           </div>
         ) : activatedResult ? (
           <div>
             <Badge tone="positive" dot>
-              Activated
+              {activatedResult.destinationType === 'profile' ? 'Profile page live' : 'Activated'}
             </Badge>
-            <RedirectRoute
-              className="mt-4"
-              code={activatedResult.code}
-              destination={activatedResult.destinationUrl}
-              status="active"
-            />
-            <h1 className={TITLE_CLASS}>Card activated</h1>
+            {activatedResult.destinationType === 'profile' ? (
+              <div className="mt-4 rounded-control border border-line bg-raised px-3 py-2.5">
+                <p className="text-[11px] font-medium text-muted">Profile page</p>
+                <p className="mt-1 font-mono text-[13px] break-all text-ink">
+                  {activatedResult.profileUrl}
+                </p>
+              </div>
+            ) : (
+              <RedirectRoute
+                className="mt-4"
+                code={activatedResult.code}
+                destination={activatedResult.destinationUrl}
+                status="active"
+              />
+            )}
+            <h1 className={TITLE_CLASS}>
+              {activatedResult.destinationType === 'profile'
+                ? 'Profile page activated'
+                : 'Card activated'}
+            </h1>
             <p className="mt-2 text-sm leading-6 text-muted">
               Every scan of{' '}
-              <span className="mono-id text-ink">/q/{activatedResult.code}</span> now opens this
-              destination.
+              <span className="mono-id text-ink">/q/{activatedResult.code}</span> now opens{' '}
+              {activatedResult.destinationType === 'profile'
+                ? 'your profile page.'
+                : 'this destination.'}
             </p>
-            <div className="mt-3 rounded-control border border-line bg-raised px-3.5 py-3">
-              <p className="text-[11px] font-medium text-muted">Destination</p>
-              <p className="mt-1 font-mono text-[13px] leading-5 break-all text-ink">
-                {activatedResult.destinationUrl}
-              </p>
-            </div>
+            {activatedResult.destinationType === 'redirect' && (
+              <div className="mt-3 rounded-control border border-line bg-raised px-3.5 py-3">
+                <p className="text-[11px] font-medium text-muted">Destination</p>
+                <p className="mt-1 font-mono text-[13px] leading-5 break-all text-ink">
+                  {activatedResult.destinationUrl}
+                </p>
+              </div>
+            )}
             <div className="mt-6 flex flex-col gap-2.5">
               <a
-                href={`/q/${encodeURIComponent(activatedResult.code)}`}
+                href={
+                  activatedResult.destinationType === 'profile'
+                    ? `/p/${encodeURIComponent(activatedResult.code)}`
+                    : `/q/${encodeURIComponent(activatedResult.code)}`
+                }
                 target="_blank"
                 rel="noopener noreferrer"
                 className={buttonClass({ variant: 'primary', size: 'lg', className: ACTION_CLASS })}
               >
-                Test redirect
+                {activatedResult.destinationType === 'profile' ? 'Open profile page' : 'Test redirect'}
               </a>
               {authenticated && (
                 <Link
@@ -195,20 +248,25 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
             <RedirectRoute
               className="mt-4"
               code={info.code}
-              destination="Set"
+              destination={info.destinationType === 'profile' ? 'Profile page' : 'Set'}
               status="active"
             />
             <h1 className={TITLE_CLASS}>No setup needed</h1>
             <p className="mt-2 text-sm leading-6 text-muted">
-              Every scan already redirects. To change where this card sends people, use the
-              dashboard.
+              {info.destinationType === 'profile'
+                ? 'Every scan already opens this profile page. To change it, use the dashboard.'
+                : 'Every scan already redirects. To change where this card sends people, use the dashboard.'}
             </p>
             <div className="mt-6 flex flex-col gap-2.5">
               <a
-                href={`/q/${encodeURIComponent(info.code)}`}
+                href={
+                  info.destinationType === 'profile'
+                    ? `/p/${encodeURIComponent(info.code)}`
+                    : `/q/${encodeURIComponent(info.code)}`
+                }
                 className={buttonClass({ variant: 'primary', size: 'lg', className: ACTION_CLASS })}
               >
-                Continue to destination
+                {info.destinationType === 'profile' ? 'Open profile page' : 'Continue to destination'}
               </a>
               {authenticated && (
                 <Link
@@ -237,8 +295,8 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
             />
             <h1 className={TITLE_CLASS}>This card is disabled</h1>
             <p className="mt-2 text-sm leading-6 text-muted">
-              The administrator disabled this card, so scans do not redirect. Contact the card
-              issuer if this is unexpected.
+              The administrator disabled this card, so scans do not open its destination. Contact the
+              card issuer if this is unexpected.
             </p>
             {authenticated && (
               <div className="mt-6">
@@ -256,7 +314,7 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
             )}
           </div>
         ) : (
-          // Unassigned card: direct first-scan destination setup (no login required)
+          // Unassigned card: first-scan setup is open; choose one destination type.
           <form onSubmit={handleActivate} className="space-y-5" noValidate>
             <div>
               <Badge tone="warning" dot>
@@ -268,49 +326,57 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
                 destination="Not set"
                 status="unassigned"
               />
-              <h1 className={TITLE_CLASS}>Set the destination</h1>
+              <h1 className={TITLE_CLASS}>Set up this card</h1>
               <p className="mt-2 text-sm leading-6 text-muted">
-                This is the first scan. Set where{' '}
+                This is the first scan. Choose where{' '}
                 <span className="mono-id text-ink">/q/{info.code}</span> should send people.
               </p>
             </div>
 
-            <div>
-              <label htmlFor="activate-destination" className="label">
-                Destination URL
-              </label>
-              <input
-                id="activate-destination"
-                type="url"
-                required
-                value={destinationUrl}
-                onChange={(e) => setDestinationUrl(e.target.value)}
-                placeholder="https://g.page/r/your-business/review"
-                aria-invalid={destinationInvalid ? true : undefined}
-                aria-describedby={
-                  destinationInvalid
-                    ? 'activate-destination-hint activate-destination-error'
-                    : 'activate-destination-hint'
-                }
-                className="input min-h-[44px] font-mono sm:min-h-10"
-              />
-              <p id="activate-destination-hint" className="hint">
-                HTTPS only. You can change this later from the dashboard.
-              </p>
-              {destinationInvalid && (
-                <p
-                  id="activate-destination-error"
-                  className="mt-1.5 text-[12px] leading-5 text-negative-ink"
-                  role="alert"
-                >
-                  {urlCheck?.error ?? 'Enter a valid https:// destination URL.'}
-                </p>
-              )}
+            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Destination type">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={mode === 'redirect'}
+                onClick={() => {
+                  setMode('redirect');
+                  setError(null);
+                }}
+                className={`rounded-card border p-4 text-left transition-colors ${
+                  mode === 'redirect'
+                    ? 'border-accent bg-accent-soft'
+                    : 'border-line bg-surface hover:border-line-strong'
+                }`}
+              >
+                <span className="block text-[13px] font-semibold text-ink">Redirect to a link</span>
+                <span className="mt-1 block text-[12px] leading-5 text-muted">
+                  One destination URL. Every scan opens it directly.
+                </span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={mode === 'profile'}
+                onClick={() => {
+                  setMode('profile');
+                  setError(null);
+                }}
+                className={`rounded-card border p-4 text-left transition-colors ${
+                  mode === 'profile'
+                    ? 'border-accent bg-accent-soft'
+                    : 'border-line bg-surface hover:border-line-strong'
+                }`}
+              >
+                <span className="block text-[13px] font-semibold text-ink">Create a profile page</span>
+                <span className="mt-1 block text-[12px] leading-5 text-muted">
+                  A hosted page with your links, socials, and contact details.
+                </span>
+              </button>
             </div>
 
             <div>
               <label htmlFor="activate-label" className="label">
-                Card name (optional)
+                Card name <span className="font-normal text-muted">(optional)</span>
               </label>
               <input
                 id="activate-label"
@@ -322,6 +388,47 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
                 className="input min-h-[44px] sm:min-h-10"
               />
             </div>
+
+            {mode === 'redirect' ? (
+              <div>
+                <label htmlFor="activate-destination" className="label">
+                  Destination URL
+                </label>
+                <input
+                  id="activate-destination"
+                  type="url"
+                  required
+                  value={destinationUrl}
+                  onChange={(e) => setDestinationUrl(e.target.value)}
+                  placeholder="https://g.page/r/your-business/review"
+                  aria-invalid={destinationInvalid ? true : undefined}
+                  aria-describedby={
+                    destinationInvalid
+                      ? 'activate-destination-hint activate-destination-error'
+                      : 'activate-destination-hint'
+                  }
+                  className="input min-h-[44px] font-mono sm:min-h-10"
+                />
+                <p id="activate-destination-hint" className="hint">
+                  HTTPS only. You can change this later from the dashboard.
+                </p>
+                {destinationInvalid && (
+                  <p
+                    id="activate-destination-error"
+                    className="mt-1.5 text-[12px] leading-5 text-negative-ink"
+                    role="alert"
+                  >
+                    {urlCheck?.error ?? 'Enter a valid https:// destination URL.'}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <ProfileEditor
+                value={profile}
+                onChange={setProfile}
+                disabled={submitting}
+              />
+            )}
 
             {error && (
               <p
@@ -340,7 +447,11 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
                 disabled={submitting}
                 className={ACTION_CLASS}
               >
-                {submitting ? 'Activating…' : 'Activate card'}
+                {submitting
+                  ? 'Activating…'
+                  : mode === 'profile'
+                    ? 'Activate profile page'
+                    : 'Activate card'}
               </Button>
               {authenticated && (
                 <Link

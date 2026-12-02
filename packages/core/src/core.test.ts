@@ -30,6 +30,7 @@ function makeLink(overrides: Partial<QrLink> = {}): QrLink {
     serial: 'TPF-0001',
     label: 'Sharma Dental — Front Desk',
     destination_url: 'https://g.page/r/sharma-dental/review',
+    destination_type: 'redirect',
     status: 'active',
     redirect_mode: 'direct',
     scan_count: 10,

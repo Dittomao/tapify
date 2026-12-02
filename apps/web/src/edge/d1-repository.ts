@@ -8,7 +8,10 @@ import {
   validateDestinationUrl,
   type ClientAccountSummary,
   type DailySeriesPoint,
+  type NormalizedProfile,
   type OverviewResponse,
+  type ProfileLink,
+  type ProfileSummary,
   type QrChange,
   type QrDailyStat,
   type QrDetailResponse,
@@ -22,6 +25,7 @@ import type {
   ClientAccountInternal,
   CreateClientInput,
   CreateQrInput,
+  ProfileAvatarRecord,
   QrRepository,
   ReviewQrRequestInput,
   TapifyBackupPayload,
@@ -80,6 +84,7 @@ function cleanOptionalText(value: string | null | undefined, maxLen = 120): stri
 export class D1QrRepository implements QrRepository {
   readonly storageEngine = 'd1' as const;
   private clientSchemaReady = false;
+  private profileSchemaReady = false;
 
   constructor(private readonly db: D1DatabaseLike) {}
 
@@ -158,6 +163,87 @@ export class D1QrRepository implements QrRepository {
     this.clientSchemaReady = true;
   }
 
+  /**
+   * Idempotently ensures the profile tables and the destination_type column exist.
+   * Mirrors migrations/0004_profile_pages.sql for local/partial deployments.
+   */
+  private async ensureProfileSchema(): Promise<void> {
+    if (this.profileSchemaReady) return;
+    const { results: cols } = await this.db
+      .prepare('PRAGMA table_info(qr_links)')
+      .all<{ name: string }>();
+    const existingCols = new Set(cols.map((column) => column.name));
+    if (!existingCols.has('destination_type')) {
+      try {
+        await this.db
+          .prepare(
+            "ALTER TABLE qr_links ADD COLUMN destination_type TEXT NOT NULL DEFAULT 'redirect'"
+          )
+          .run();
+      } catch {
+        // Concurrent deployment may have added it.
+      }
+    }
+
+    await this.db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS profiles (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          qr_id INTEGER NOT NULL UNIQUE,
+          display_name TEXT NOT NULL,
+          headline TEXT,
+          bio TEXT,
+          avatar_data TEXT,
+          avatar_mime TEXT,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (qr_id) REFERENCES qr_links (id) ON DELETE CASCADE
+        )`
+      )
+      .run();
+    await this.db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS profile_links (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          profile_id INTEGER NOT NULL,
+          kind TEXT NOT NULL,
+          label TEXT,
+          url TEXT NOT NULL,
+          position INTEGER NOT NULL DEFAULT 0,
+          visible INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (profile_id) REFERENCES profiles (id) ON DELETE CASCADE
+        )`
+      )
+      .run();
+    await this.db
+      .prepare('CREATE INDEX IF NOT EXISTS idx_profile_links_profile ON profile_links (profile_id, position)')
+      .run();
+
+    const { results: changeCols } = await this.db
+      .prepare('PRAGMA table_info(qr_changes)')
+      .all<{ name: string }>();
+    const changeNames = new Set(changeCols.map((column) => column.name));
+    if (!changeNames.has('change_kind')) {
+      try {
+        await this.db
+          .prepare("ALTER TABLE qr_changes ADD COLUMN change_kind TEXT NOT NULL DEFAULT 'destination'")
+          .run();
+      } catch {
+        // Already added.
+      }
+    }
+    if (!changeNames.has('detail')) {
+      try {
+        await this.db.prepare('ALTER TABLE qr_changes ADD COLUMN detail TEXT').run();
+      } catch {
+        // Already added.
+      }
+    }
+    this.profileSchemaReady = true;
+  }
+
   async ping(): Promise<boolean> {
     const row = await this.db.prepare('SELECT 1 AS ok').first<{ ok: number }>();
     return row?.ok === 1;
@@ -194,7 +280,7 @@ export class D1QrRepository implements QrRepository {
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-    const sql = `SELECT q.id, q.code, q.serial, q.label, q.batch_id, q.batch_name, q.destination_url, q.status, q.redirect_mode, q.scan_count, q.last_scan_at, q.created_at, q.activated_at, q.updated_at, q.owner_client_id, c.name AS owner_client_name
+    const sql = `SELECT q.id, q.code, q.serial, q.label, q.batch_id, q.batch_name, q.destination_url, q.destination_type, q.status, q.redirect_mode, q.scan_count, q.last_scan_at, q.created_at, q.activated_at, q.updated_at, q.owner_client_id, c.name AS owner_client_name
       FROM qr_links q
       LEFT JOIN client_accounts c ON c.id = q.owner_client_id
       ${whereClause}
@@ -208,7 +294,7 @@ export class D1QrRepository implements QrRepository {
     await this.ensureClientSchema();
     return this.db
       .prepare(
-        `SELECT q.id, q.code, q.serial, q.label, q.batch_id, q.batch_name, q.destination_url, q.status, q.redirect_mode, q.scan_count, q.last_scan_at, q.created_at, q.activated_at, q.updated_at, q.owner_client_id, c.name AS owner_client_name
+        `SELECT q.id, q.code, q.serial, q.label, q.batch_id, q.batch_name, q.destination_url, q.destination_type, q.status, q.redirect_mode, q.scan_count, q.last_scan_at, q.created_at, q.activated_at, q.updated_at, q.owner_client_id, c.name AS owner_client_name
          FROM qr_links q
          LEFT JOIN client_accounts c ON c.id = q.owner_client_id
          WHERE q.id = ?`
@@ -224,7 +310,7 @@ export class D1QrRepository implements QrRepository {
     const code = normalizeCode(rawCode);
     return this.db
       .prepare(
-        'SELECT id, code, serial, label, destination_url, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at FROM qr_links WHERE code = ?'
+        'SELECT id, code, serial, label, destination_url, destination_type, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at FROM qr_links WHERE code = ?'
       )
       .bind(code)
       .first<QrLink>();
@@ -302,8 +388,8 @@ export class D1QrRepository implements QrRepository {
 
     const insertRes = await this.db
       .prepare(
-        `INSERT INTO qr_links (code, serial, label, batch_id, batch_name, destination_url, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at, owner_client_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'direct', 0, NULL, ?, ?, ?, ?)`
+        `INSERT INTO qr_links (code, serial, label, batch_id, batch_name, destination_url, destination_type, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at, owner_client_id)
+         VALUES (?, ?, ?, ?, ?, ?, 'redirect', ?, 'direct', 0, NULL, ?, ?, ?, ?)`
       )
       .bind(
         code,
@@ -401,13 +487,18 @@ export class D1QrRepository implements QrRepository {
     }
 
     let nextDestination = existing.destination_url;
+    let nextDestinationType = existing.destination_type;
     let nextStatus = existing.status;
     let nextActivatedAt = existing.activated_at;
+
+    if (patch.destinationType !== undefined) {
+      nextDestinationType = patch.destinationType;
+    }
 
     if (patch.destinationUrl !== undefined) {
       const trimmed = (patch.destinationUrl ?? '').trim();
       if (!trimmed) {
-        if (existing.status === 'active') {
+        if (existing.status === 'active' && nextDestinationType === 'redirect') {
           throw new Error(
             'Active QR codes require a valid https:// destination URL. Disable or reset the card instead.'
           );
@@ -419,6 +510,7 @@ export class D1QrRepository implements QrRepository {
           throw new Error(check.error ?? 'Invalid destination URL.');
         }
         nextDestination = check.normalizedUrl;
+        nextDestinationType = 'redirect';
         if (existing.status === 'unassigned') {
           nextStatus = 'active';
           nextActivatedAt = new Date().toISOString();
@@ -429,23 +521,27 @@ export class D1QrRepository implements QrRepository {
     const now = new Date().toISOString();
     const destinationChanged = existing.destination_url !== nextDestination;
 
+    if (nextDestinationType === 'redirect' && nextStatus === 'active' && !nextDestination) {
+      throw new Error('Add a https:// destination URL before switching this card to redirect mode.');
+    }
+
     const statements: D1PreparedStatementLike[] = [
       this.db
         .prepare(
           `UPDATE qr_links
-           SET label = ?, serial = ?, destination_url = ?, status = ?, activated_at = ?, updated_at = ?
+           SET label = ?, serial = ?, destination_url = ?, destination_type = ?, status = ?, activated_at = ?, updated_at = ?
            WHERE id = ?`
         )
-        .bind(nextLabel, nextSerial, nextDestination, nextStatus, nextActivatedAt, now, id),
+        .bind(nextLabel, nextSerial, nextDestination, nextDestinationType, nextStatus, nextActivatedAt, now, id),
     ];
 
     if (destinationChanged) {
       statements.push(
         this.db
           .prepare(
-            'INSERT INTO qr_changes (qr_id, old_url, new_url, changed_by, changed_at) VALUES (?, ?, ?, ?, ?)'
+            'INSERT INTO qr_changes (qr_id, old_url, new_url, changed_by, changed_at, change_kind) VALUES (?, ?, ?, ?, ?, ?)'
           )
-          .bind(id, existing.destination_url, nextDestination, changedBy, now)
+          .bind(id, existing.destination_url, nextDestination, changedBy, now, 'destination')
       );
     }
 
@@ -488,7 +584,7 @@ export class D1QrRepository implements QrRepository {
     const updateRes = await this.db
       .prepare(
         `UPDATE qr_links
-         SET label = ?, destination_url = ?, status = 'active', activated_at = ?, updated_at = ?
+         SET label = ?, destination_url = ?, destination_type = 'redirect', status = 'active', activated_at = ?, updated_at = ?
          WHERE id = ? AND status = 'unassigned'`
       )
       .bind(nextLabel, check.normalizedUrl, now, now, existing.id)
@@ -502,9 +598,9 @@ export class D1QrRepository implements QrRepository {
 
     await this.db
       .prepare(
-        'INSERT INTO qr_changes (qr_id, old_url, new_url, changed_by, changed_at) VALUES (?, NULL, ?, ?, ?)'
+        'INSERT INTO qr_changes (qr_id, old_url, new_url, changed_by, changed_at, change_kind) VALUES (?, NULL, ?, ?, ?, ?)'
       )
-      .bind(existing.id, check.normalizedUrl, changedBy, now)
+      .bind(existing.id, check.normalizedUrl, changedBy, now, 'destination')
       .run();
 
     const updated = await this.getById(existing.id);
@@ -514,15 +610,193 @@ export class D1QrRepository implements QrRepository {
     return updated;
   }
 
+  async getProfileByQrId(qrId: number): Promise<ProfileSummary | null> {
+    await this.ensureProfileSchema();
+    const profile = await this.db
+      .prepare(
+        `SELECT id, qr_id, display_name, headline, bio,
+                CASE WHEN avatar_data IS NOT NULL THEN 1 ELSE 0 END AS has_avatar,
+                updated_at AS avatar_updated_at,
+                created_at, updated_at
+         FROM profiles WHERE qr_id = ?`
+      )
+      .bind(qrId)
+      .first<Omit<ProfileSummary, 'has_avatar' | 'links'> & { has_avatar: number }>();
+    if (!profile) return null;
+    const { results: links } = await this.db
+      .prepare(
+        `SELECT id, profile_id, kind, label, url, position, visible, created_at, updated_at
+         FROM profile_links WHERE profile_id = ? AND visible = 1 ORDER BY position ASC, id ASC`
+      )
+      .bind(profile.id)
+      .all<Omit<ProfileLink, 'visible'> & { visible: number }>();
+    return {
+      ...profile,
+      has_avatar: Boolean(profile.has_avatar),
+      avatar_updated_at: profile.has_avatar ? profile.updated_at : null,
+      links: links.map((link) => ({ ...link, visible: Boolean(link.visible) })),
+    };
+  }
+
+  async getProfileByCode(rawCode: string): Promise<ProfileSummary | null> {
+    const record = await this.getByCode(rawCode);
+    return record ? this.getProfileByQrId(record.id) : null;
+  }
+
+  async getProfileAvatarByCode(rawCode: string): Promise<ProfileAvatarRecord | null> {
+    const code = normalizeCode(rawCode);
+    const row = await this.db
+      .prepare(
+        `SELECT p.avatar_data, p.avatar_mime, p.updated_at
+         FROM profiles p JOIN qr_links q ON q.id = p.qr_id
+         WHERE q.code = ? AND p.avatar_data IS NOT NULL`
+      )
+      .bind(code)
+      .first<{ avatar_data: string; avatar_mime: string; updated_at: string }>();
+    if (!row?.avatar_data || !row.avatar_mime) return null;
+    return { data: row.avatar_data, mime: row.avatar_mime, updated_at: row.updated_at };
+  }
+
+  async saveProfile(
+    qrId: number,
+    profile: NormalizedProfile,
+    changedBy: string
+  ): Promise<ProfileSummary> {
+    await this.ensureProfileSchema();
+    const link = await this.getById(qrId);
+    if (!link) throw new Error('QR code not found.');
+
+    const existing = await this.db
+      .prepare('SELECT id, avatar_data, avatar_mime, created_at FROM profiles WHERE qr_id = ?')
+      .bind(qrId)
+      .first<{ id: number; avatar_data: string | null; avatar_mime: string | null; created_at: string }>();
+
+    const now = new Date().toISOString();
+    const avatarData = profile.avatar?.data ?? existing?.avatar_data ?? null;
+    const avatarMime = profile.avatar?.mime ?? existing?.avatar_mime ?? null;
+
+    let profileId = existing?.id;
+    if (existing) {
+      await this.db
+        .prepare(
+          `UPDATE profiles
+           SET display_name = ?, headline = ?, bio = ?, avatar_data = ?, avatar_mime = ?, updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(
+          profile.displayName,
+          profile.headline,
+          profile.bio,
+          avatarData,
+          avatarMime,
+          now,
+          existing.id
+        )
+        .run();
+    } else {
+      const inserted = await this.db
+        .prepare(
+          `INSERT INTO profiles (qr_id, display_name, headline, bio, avatar_data, avatar_mime, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(qrId, profile.displayName, profile.headline, profile.bio, avatarData, avatarMime, now, now)
+        .run();
+      profileId = inserted.meta?.last_row_id;
+    }
+    if (!profileId) {
+      const found = await this.db
+        .prepare('SELECT id FROM profiles WHERE qr_id = ?')
+        .bind(qrId)
+        .first<{ id: number }>();
+      profileId = found?.id;
+    }
+    if (!profileId) throw new Error('Could not save the profile page.');
+
+    const statements: D1PreparedStatementLike[] = [
+      this.db.prepare('DELETE FROM profile_links WHERE profile_id = ?').bind(profileId),
+      this.db
+        .prepare(
+          `UPDATE qr_links
+           SET destination_type = 'profile',
+               status = CASE WHEN status = 'unassigned' THEN 'active' ELSE status END,
+               activated_at = CASE WHEN status = 'unassigned' THEN ? ELSE activated_at END,
+               updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(now, now, qrId),
+      this.db
+        .prepare(
+          `INSERT INTO qr_changes (qr_id, old_url, new_url, changed_by, changed_at, change_kind, detail)
+           VALUES (?, ?, ?, ?, ?, 'profile', ?)`
+        )
+        .bind(
+          qrId,
+          existing ? `/p/${link.code}` : null,
+          `/p/${link.code}`,
+          changedBy,
+          now,
+          `${profile.displayName} · ${profile.links.length} ${profile.links.length === 1 ? 'link' : 'links'}`
+        ),
+    ];
+    profile.links.forEach((entry) => {
+      statements.push(
+        this.db
+          .prepare(
+            `INSERT INTO profile_links (profile_id, kind, label, url, position, visible, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 1, ?, ?)`
+          )
+          .bind(profileId, entry.kind, entry.label, entry.url, entry.position, now, now)
+      );
+    });
+    await this.db.batch(statements);
+
+    const saved = await this.getProfileByQrId(qrId);
+    if (!saved) throw new Error('Could not read the saved profile page.');
+    return saved;
+  }
+
+  async activateProfileByCode(
+    rawCode: string,
+    profile: NormalizedProfile,
+    label: string | null | undefined,
+    changedBy: string
+  ): Promise<QrLink> {
+    const existing = await this.getByCode(rawCode);
+    if (!existing) throw new Error('QR code not found.');
+    if (existing.status !== 'unassigned') {
+      throw new Error('This QR code is already activated or disabled. Edit it from the admin dashboard.');
+    }
+
+    await this.saveProfile(existing.id, profile, changedBy);
+    const now = new Date().toISOString();
+    const nextLabel = label !== undefined ? cleanOptionalText(label, 120) : existing.label;
+    await this.db
+      .prepare(
+        `UPDATE qr_links
+         SET label = ?, destination_url = NULL, destination_type = 'profile', status = 'active', activated_at = COALESCE(activated_at, ?), updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(nextLabel, now, now, existing.id)
+      .run();
+
+    const updated = await this.getById(existing.id);
+    if (!updated) throw new Error('QR code not found after activation.');
+    return updated;
+  }
+
   async updateStatus(id: number, targetStatus: QrStatus, changedBy: string): Promise<QrLink> {
     const existing = await this.getById(id);
     if (!existing) {
       throw new Error('QR code not found.');
     }
 
+    const profile =
+      existing.destination_type === 'profile' ? await this.getProfileByQrId(id) : null;
     const hasValidDest =
-      Boolean(existing.destination_url) &&
-      validateDestinationUrl(existing.destination_url ?? '').valid;
+      existing.destination_type === 'profile'
+        ? Boolean(profile && profile.display_name.trim() && profile.links.some((link) => link.visible))
+        : Boolean(existing.destination_url) &&
+          validateDestinationUrl(existing.destination_url ?? '').valid;
 
     const transition = canTransitionStatus(existing.status, targetStatus, hasValidDest);
     if (!transition.allowed) {
@@ -552,9 +826,9 @@ export class D1QrRepository implements QrRepository {
       statements.push(
         this.db
           .prepare(
-            'INSERT INTO qr_changes (qr_id, old_url, new_url, changed_by, changed_at) VALUES (?, ?, NULL, ?, ?)'
+            'INSERT INTO qr_changes (qr_id, old_url, new_url, changed_by, changed_at, change_kind) VALUES (?, ?, NULL, ?, ?, ?)'
           )
-          .bind(id, existing.destination_url, changedBy, now)
+          .bind(id, existing.destination_url, changedBy, now, 'destination')
       );
     }
 
@@ -605,7 +879,7 @@ export class D1QrRepository implements QrRepository {
         .all<QrDailyStat>(),
       this.db
         .prepare(
-          'SELECT id, qr_id, old_url, new_url, changed_by, changed_at FROM qr_changes WHERE qr_id = ? ORDER BY id DESC LIMIT 50'
+          'SELECT id, qr_id, old_url, new_url, changed_by, changed_at, change_kind, detail FROM qr_changes WHERE qr_id = ? ORDER BY id DESC LIMIT 50'
         )
         .bind(id)
         .all<QrChange>(),
@@ -639,6 +913,7 @@ export class D1QrRepository implements QrRepository {
         daily,
       },
       changes: changeRows,
+      profile: await this.getProfileByQrId(id),
     };
   }
 
@@ -762,7 +1037,7 @@ export class D1QrRepository implements QrRepository {
     const [{ results: qrLinks }, { results: dailyStats }, { results: changes }] = await Promise.all([
       this.db
         .prepare(
-          'SELECT id, code, serial, label, batch_id, batch_name, destination_url, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at, owner_client_id FROM qr_links ORDER BY id ASC'
+          'SELECT id, code, serial, label, batch_id, batch_name, destination_url, destination_type, status, redirect_mode, scan_count, last_scan_at, created_at, activated_at, updated_at, owner_client_id FROM qr_links ORDER BY id ASC'
         )
         .all<QrLink>(),
       this.db
@@ -770,19 +1045,27 @@ export class D1QrRepository implements QrRepository {
         .all<QrDailyStat>(),
       this.db
         .prepare(
-          'SELECT id, qr_id, old_url, new_url, changed_by, changed_at FROM qr_changes ORDER BY id ASC'
+          'SELECT id, qr_id, old_url, new_url, changed_by, changed_at, change_kind, detail FROM qr_changes ORDER BY id ASC'
         )
         .all<QrChange>(),
     ]);
+    const profileRows = (
+      await Promise.all(
+        qrLinks
+          .filter((link) => link.destination_type === 'profile')
+          .map((link) => this.getProfileByQrId(link.id))
+      )
+    ).filter((profile): profile is ProfileSummary => profile !== null);
 
     return {
       exportedAt: new Date().toISOString(),
-      schemaVersion: '0001_init',
+      schemaVersion: '0004_profile_pages',
       storage: this.storageEngine,
       tables: {
         qr_links: qrLinks,
         qr_daily_stats: dailyStats,
         qr_changes: changes,
+        profiles: profileRows,
       },
     };
   }

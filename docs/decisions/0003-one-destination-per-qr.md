@@ -1,6 +1,7 @@
 # 0003 — One destination per QR
 
-**Status:** accepted
+**Status:** accepted; extended by ADR 0006 (the destination may now be a redirect URL or a hosted profile page)
+
 **Date:** 2026-11-28
 
 ## Context

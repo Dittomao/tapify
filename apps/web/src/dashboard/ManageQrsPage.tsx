@@ -1200,9 +1200,11 @@ export function ManageQrsPage() {
                           </span>
                           <span className="mt-1 flex min-w-0 items-center justify-between gap-2 text-[11px] leading-4">
                             <span className="min-w-0 truncate font-mono text-muted">
-                              {item.destination_url
-                                ? truncateUrl(item.destination_url, 30)
-                                : 'No destination yet'}
+                              {item.destination_type === 'profile'
+                                ? `/p/${item.code}`
+                                : item.destination_url
+                                  ? truncateUrl(item.destination_url, 30)
+                                  : 'No destination yet'}
                             </span>
                             <span className="shrink-0 whitespace-nowrap text-faint tabular-nums">
                               <span className="font-mono font-medium text-ink">
@@ -1380,7 +1382,11 @@ export function ManageQrsPage() {
                             </td>
 
                             <td className="max-w-[16rem] px-3 py-2">
-                              {item.destination_url ? (
+                              {item.destination_type === 'profile' ? (
+                                <div className="mono-id truncate text-[12px] text-muted">
+                                  /p/{item.code}
+                                </div>
+                              ) : item.destination_url ? (
                                 <div
                                   className="mono-id truncate text-[12px] text-muted"
                                   title={item.destination_url}

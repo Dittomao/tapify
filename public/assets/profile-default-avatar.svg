@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Tapify default profile">
+  <rect width="256" height="256" fill="#e1f0eb"/>
+  <circle cx="128" cy="128" r="78" fill="#ffffff" opacity="0.55"/>
+  <g transform="translate(88 88) scale(2.5)">
+    <rect x="0" y="0" width="32" height="32" rx="8" fill="#171916"/>
+    <rect x="6" y="6" width="10" height="10" rx="2.5" fill="#e1f0eb"/>
+    <rect x="9" y="9" width="4" height="4" rx="1" fill="#171916"/>
+    <path d="M20.5 12.5a6.5 6.5 0 0 1 5 5" fill="none" stroke="#0f6b5c" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M20.5 7.5a11.5 11.5 0 0 1 8 8" fill="none" stroke="#0f6b5c" stroke-width="2.4" stroke-linecap="round" opacity="0.55"/>
+  </g>
+</svg>

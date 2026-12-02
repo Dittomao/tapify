@@ -353,7 +353,11 @@ export function QrInspectorDrawer({
               <div className="space-y-2">
                 <RedirectRoute
                   code={detail.qr.code}
-                  destination={detail.qr.destination_url}
+                  destination={
+                    detail.qr.destination_type === 'profile'
+                      ? 'Profile page'
+                      : detail.qr.destination_url
+                  }
                   status={detail.qr.status}
                 />
                 <div className="flex flex-wrap items-center gap-2">
@@ -405,6 +409,7 @@ export function QrInspectorDrawer({
                 />
               </section>
 
+              {mode === 'admin' ? (
               <form onSubmit={handleSave} className="space-y-4 border-t border-line pt-5" noValidate>
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold text-ink">Destination</h3>
@@ -435,25 +440,35 @@ export function QrInspectorDrawer({
                   />
                 </div>
 
-                <div>
-                  <label htmlFor="inspector-destination" className="label">
-                    Destination URL
-                  </label>
-                  <input
-                    id="inspector-destination"
-                    type="url"
-                    value={destinationUrl}
-                    onChange={(e) => setDestinationUrl(e.target.value)}
-                    placeholder="https://g.page/r/your-business/review"
-                    className="input font-mono text-[13px]"
-                  />
-                  <p className="hint">HTTPS only. The printed QR never changes.</p>
-                  {urlCheck && !urlCheck.valid && (
-                    <p className="mt-1 text-[12px] text-negative" role="alert">
-                      {urlCheck.error}
+                {detail.qr.destination_type === 'profile' ? (
+                  <div className="rounded-control border border-line bg-raised px-3 py-2.5">
+                    <p className="text-[12px] font-medium text-ink">Hosted profile page</p>
+                    <p className="mt-0.5 text-[12px] leading-5 text-muted">
+                      This card opens <span className="mono-id text-[11px]">/p/{detail.qr.code}</span>.
+                      Open the full detail page to edit the profile and its links.
                     </p>
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  <div>
+                    <label htmlFor="inspector-destination" className="label">
+                      Destination URL
+                    </label>
+                    <input
+                      id="inspector-destination"
+                      type="url"
+                      value={destinationUrl}
+                      onChange={(e) => setDestinationUrl(e.target.value)}
+                      placeholder="https://g.page/r/your-business/review"
+                      className="input font-mono text-[13px]"
+                    />
+                    <p className="hint">HTTPS only. The printed QR never changes.</p>
+                    {urlCheck && !urlCheck.valid && (
+                      <p className="mt-1 text-[12px] text-negative" role="alert">
+                        {urlCheck.error}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {saveError && (
                   <p
@@ -523,6 +538,11 @@ export function QrInspectorDrawer({
                   )}
                 </div>
               </form>
+              ) : (
+                <p className="rounded-control border border-line bg-raised px-3 py-2.5 text-[12px] leading-5 text-muted">
+                  Only the administrator can edit this card after activation.
+                </p>
+              )}
 
               <section aria-label="Print card template" className="space-y-3.5 border-t border-line pt-5">
                 <div className="flex items-center justify-between gap-2">

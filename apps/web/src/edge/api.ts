@@ -6,6 +6,7 @@ import {
   isValidCode,
   NO_STORE_HEADERS,
   normalizeCode,
+  validateProfileInput,
   type QrLink,
   type QrStatus,
 } from '@tapify/core';
@@ -25,6 +26,7 @@ import {
   reviewQrRequestAction,
   updateClientAccount,
 } from './client-ops';
+import { renderProfilePage } from './profile-page';
 
 interface AuthenticatedRequest extends Request {
   adminSession?: SessionPayload;
@@ -152,6 +154,14 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
     }
 
     if (decision.kind === 'redirect') {
+      if (record) {
+        await store.recordScan(record.id);
+      }
+      res.redirect(302, decision.location);
+      return;
+    }
+
+    if (decision.kind === 'profile') {
       if (record) {
         await store.recordScan(record.id);
       }
@@ -314,8 +324,58 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
       code: record.code,
       serial: record.serial,
       status: record.status,
+      destinationType: record.destination_type,
+      profileUrl: `${resolvePublicBaseUrl(req)}/p/${encodeURIComponent(record.code)}`,
       redirectUrl: buildRedirectUrl(resolvePublicBaseUrl(req), record.code),
     });
+  });
+
+  // =========================================================================
+  // 3b. HOSTED PROFILE PAGE (public, server-rendered for link previews)
+  // =========================================================================
+  router.get('/p/:code/avatar', async (req: Request, res: Response) => {
+    const rawCode = String(req.params.code ?? '');
+    const avatar = await store.getProfileAvatarByCode(rawCode);
+    if (!avatar) {
+      res.status(404).send('Not found');
+      return;
+    }
+    res.setHeader('Content-Type', avatar.mime);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(Buffer.from(avatar.data, 'base64'));
+  });
+
+  router.get('/p/:code', async (req: Request, res: Response) => {
+    res.set(NO_STORE_HEADERS);
+    const rawCode = String(req.params.code ?? '');
+    const record = await store.getByCode(rawCode);
+    if (!record || record.status === 'unassigned') {
+      res.status(404).type('html').send('<!doctype html><title>Profile not found</title><p>This profile page is not available.</p>');
+      return;
+    }
+    if (record.status === 'disabled') {
+      res.status(410).type('html').send('<!doctype html><title>Profile disabled</title><p>This profile page is disabled.</p>');
+      return;
+    }
+    if (record.destination_type !== 'profile') {
+      res.status(404).type('html').send('<!doctype html><title>Profile not found</title><p>This card does not have a profile page.</p>');
+      return;
+    }
+    const profile = await store.getProfileByCode(record.code);
+    if (!profile) {
+      res.status(404).type('html').send('<!doctype html><title>Profile not found</title><p>This profile page has not been set up.</p>');
+      return;
+    }
+    res
+      .status(200)
+      .type('html')
+      .send(
+        renderProfilePage(profile, {
+          code: record.code,
+          baseUrl: resolvePublicBaseUrl(req),
+          hasAvatar: profile.has_avatar,
+        })
+      );
   });
 
   router.post('/api/activate/:code', async (req: Request, res: Response) => {
@@ -331,6 +391,7 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
     }
 
     const rawCode = String(req.params.code ?? '');
+    const mode = req.body?.mode === 'profile' ? 'profile' : 'redirect';
     const destinationUrl =
       typeof req.body?.destinationUrl === 'string' ? req.body.destinationUrl : '';
     const trimmedLabel = typeof req.body?.label === 'string' ? req.body.label.trim() : '';
@@ -340,6 +401,41 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
     const changedBy = session?.sub ?? 'first-scan';
 
     try {
+      if (mode === 'profile') {
+        const validation = validateProfileInput(
+          (req.body?.profile ?? {}) as Parameters<typeof validateProfileInput>[0]
+        );
+        if (!validation.valid) {
+          auth.recordFailedAttempt(rateKey);
+          res.status(400).json({ error: validation.errors[0] ?? 'Invalid profile.', errors: validation.errors });
+          return;
+        }
+        const activated = await store.activateProfileByCode(
+          rawCode,
+          validation.value,
+          label,
+          changedBy
+        );
+        auth.clearRateLimit(rateKey);
+        res.json({
+          qr: session
+            ? activated
+            : {
+                id: activated.id,
+                code: activated.code,
+                serial: activated.serial,
+                label: activated.label,
+                destination_url: activated.destination_url,
+                destination_type: activated.destination_type,
+                status: activated.status,
+              },
+          destinationType: 'profile',
+          profileUrl: `${resolvePublicBaseUrl(req)}/p/${encodeURIComponent(activated.code)}`,
+          redirectUrl: buildRedirectUrl(resolvePublicBaseUrl(req), activated.code),
+        });
+        return;
+      }
+
       const activated = await store.activateByCode(
         rawCode,
         destinationUrl,
@@ -356,8 +452,10 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
               serial: activated.serial,
               label: activated.label,
               destination_url: activated.destination_url,
+              destination_type: activated.destination_type,
               status: activated.status,
             },
+        destinationType: 'redirect',
         redirectUrl: buildRedirectUrl(resolvePublicBaseUrl(req), activated.code),
       });
     } catch (err) {
@@ -593,18 +691,40 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
       }
 
       try {
-        await store.updateQr(
-          id,
-          {
-            label: req.body?.label !== undefined ? String(req.body.label ?? '') : undefined,
-            serial: req.body?.serial !== undefined ? String(req.body.serial ?? '') : undefined,
-            destinationUrl:
-              req.body?.destinationUrl !== undefined
-                ? String(req.body.destinationUrl ?? '')
-                : undefined,
-          },
-          req.adminSession?.sub ?? 'admin'
-        );
+        const requestedType = req.body?.mode ?? req.body?.destinationType;
+        const mode =
+          requestedType === 'profile'
+            ? 'profile'
+            : requestedType === 'redirect'
+              ? 'redirect'
+              : null;
+        if (mode === 'profile') {
+          const validation = validateProfileInput(
+            (req.body?.profile ?? {}) as Parameters<typeof validateProfileInput>[0]
+          );
+          if (!validation.valid) {
+            res.status(400).json({ error: validation.errors[0] ?? 'Invalid profile.', errors: validation.errors });
+            return;
+          }
+          await store.saveProfile(id, validation.value, req.adminSession?.sub ?? 'admin');
+          if (req.body?.label !== undefined) {
+            await store.updateQr(id, { label: String(req.body.label ?? '') }, req.adminSession?.sub ?? 'admin');
+          }
+        } else {
+          await store.updateQr(
+            id,
+            {
+              label: req.body?.label !== undefined ? String(req.body.label ?? '') : undefined,
+              serial: req.body?.serial !== undefined ? String(req.body.serial ?? '') : undefined,
+              destinationUrl:
+                req.body?.destinationUrl !== undefined
+                  ? String(req.body.destinationUrl ?? '')
+                  : undefined,
+              destinationType: mode === 'redirect' ? 'redirect' : undefined,
+            },
+            req.adminSession?.sub ?? 'admin'
+          );
+        }
         const detail = await store.getDetail(id, 14);
         res.json({
           ...detail,
@@ -904,22 +1024,7 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
       res.status(404).json({ error: 'QR code not found.' });
       return;
     }
-    try {
-      // Clients can update label and destinationUrl ONLY (serial and ownership stay admin-controlled)
-      await store.updateQr(
-        id,
-        {
-          label: req.body?.label !== undefined ? String(req.body.label ?? '') : undefined,
-          destinationUrl:
-            req.body?.destinationUrl !== undefined ? String(req.body.destinationUrl ?? '') : undefined,
-        },
-        req.clientSession!.sub
-      );
-      const detail = await store.getDetail(id, 14);
-      res.json({ ...detail, publicBaseUrl: resolvePublicBaseUrl(req) });
-    } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Update failed.' });
-    }
+    res.status(403).json({ error: 'Only an administrator can edit a card after activation.' });
   });
 
   router.post(
@@ -937,18 +1042,7 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
         res.status(404).json({ error: 'QR code not found.' });
         return;
       }
-      const target = parseStatusParam(req.body?.status);
-      if (target !== 'active' && target !== 'disabled') {
-        res.status(400).json({ error: 'Clients can set card status to active or disabled.' });
-        return;
-      }
-      try {
-        await store.updateStatus(id, target, req.clientSession!.sub);
-        const detail = await store.getDetail(id, 14);
-        res.json({ ...detail, publicBaseUrl: resolvePublicBaseUrl(req) });
-      } catch (err) {
-        res.status(400).json({ error: err instanceof Error ? err.message : 'Status update failed.' });
-      }
+      res.status(403).json({ error: 'Only an administrator can change a card status.' });
     }
   );
 

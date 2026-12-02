@@ -1,7 +1,10 @@
 import type {
   ClientAccountSummary,
   ClientStatus,
+  DestinationType,
+  NormalizedProfile,
   OverviewResponse,
+  ProfileSummary,
   QrChange,
   QrDailyStat,
   QrDetailResponse,
@@ -34,6 +37,13 @@ export interface UpdateQrInput {
   label?: string | null;
   serial?: string | null;
   destinationUrl?: string | null;
+  destinationType?: DestinationType;
+}
+
+export interface ProfileAvatarRecord {
+  data: string;
+  mime: string;
+  updated_at: string;
 }
 
 export interface ClientAccountInternal {
@@ -73,12 +83,13 @@ export interface ReviewQrRequestInput {
 
 export interface TapifyBackupPayload {
   exportedAt: string;
-  schemaVersion: '0001_init';
+  schemaVersion: '0004_profile_pages';
   storage: 'd1' | 'memory';
   tables: {
     qr_links: QrLink[];
     qr_daily_stats: QrDailyStat[];
     qr_changes: QrChange[];
+    profiles: ProfileSummary[];
   };
 }
 
@@ -106,6 +117,20 @@ export interface QrRepository {
     label: string | null | undefined,
     changedBy: string
   ): Promise<QrLink>;
+  activateProfileByCode(
+    rawCode: string,
+    profile: NormalizedProfile,
+    label: string | null | undefined,
+    changedBy: string
+  ): Promise<QrLink>;
+  getProfileByQrId(qrId: number): Promise<ProfileSummary | null>;
+  getProfileByCode(rawCode: string): Promise<ProfileSummary | null>;
+  getProfileAvatarByCode(rawCode: string): Promise<ProfileAvatarRecord | null>;
+  saveProfile(
+    qrId: number,
+    profile: NormalizedProfile,
+    changedBy: string
+  ): Promise<ProfileSummary>;
   updateStatus(id: number, targetStatus: QrStatus, changedBy: string): Promise<QrLink>;
   recordScan(id: number, now?: Date): Promise<void>;
   getDetail(id: number, days?: number): Promise<QrDetailResponse | null>;

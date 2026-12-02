@@ -1,11 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, Copy, ExternalLink } from 'lucide-react';
-import { buildRedirectUrl, validateDestinationUrl, type QrStatus } from '@tapify/core';
+import {
+  buildRedirectUrl,
+  validateDestinationUrl,
+  validateProfileInput,
+  type ProfileInput,
+  type ProfileSummary,
+  type QrStatus,
+} from '@tapify/core';
 import { api, type QrDetailWithOrigin } from '../lib/api';
 import { cn } from '../lib/cn';
 import { formatDateTime } from '../lib/format';
 import { Link } from '../lib/router';
 import { QrPreviewCard } from '../components/QrPreviewCard';
+import { ProfileEditor, emptyProfileInput } from '../components/ProfileEditor';
 import { RedirectRoute } from '../components/RedirectRoute';
 import { ScanChart } from '../components/ScanChart';
 import { StatusText } from '../components/StatusText';
@@ -14,6 +22,21 @@ import { PageHeader } from '../components/ui/PageHeader';
 
 interface QrDetailPageProps {
   qrId: number;
+}
+
+function profileInputFromSummary(profile: ProfileSummary | null | undefined): ProfileInput {
+  if (!profile) return emptyProfileInput();
+  return {
+    displayName: profile.display_name,
+    headline: profile.headline ?? '',
+    bio: profile.bio ?? '',
+    avatarDataUrl: null,
+    links: profile.links.map((link) => ({
+      kind: link.kind,
+      label: link.label ?? '',
+      url: link.url,
+    })),
+  };
 }
 
 const STATUS_CONFIRMATION: Record<
@@ -48,6 +71,8 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
 
   const [label, setLabel] = useState('');
   const [destinationUrl, setDestinationUrl] = useState('');
+  const [mode, setMode] = useState<'redirect' | 'profile'>('redirect');
+  const [profile, setProfile] = useState<ProfileInput>(() => emptyProfileInput());
 
   const [saving, setSaving] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
@@ -63,6 +88,12 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
     setDetail(res);
     setLabel(res.qr.label ?? '');
     setDestinationUrl(res.qr.destination_url ?? '');
+    setMode(res.qr.destination_type === 'profile' ? 'profile' : 'redirect');
+    setProfile(
+      res.profile
+        ? profileInputFromSummary(res.profile)
+        : emptyProfileInput(res.qr.label ?? '')
+    );
   }, []);
 
   const loadDetail = useCallback(async () => {
@@ -95,21 +126,46 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
     e.preventDefault();
     setFeedback(null);
 
-    if (destinationUrl.trim() && urlCheck && !urlCheck.valid) {
-      setFeedback({ type: 'error', message: urlCheck.error ?? 'Invalid destination URL.' });
-      return;
+    if (mode === 'redirect') {
+      if (destinationUrl.trim() && urlCheck && !urlCheck.valid) {
+        setFeedback({ type: 'error', message: urlCheck.error ?? 'Invalid destination URL.' });
+        return;
+      }
+    } else {
+      const validation = validateProfileInput({
+        ...profile,
+        displayName: profile.displayName.trim() || label.trim(),
+      });
+      if (!validation.valid) {
+        setFeedback({ type: 'error', message: validation.errors[0] ?? 'Check the profile page.' });
+        return;
+      }
     }
 
     setSaving(true);
     try {
-      const updated = await api.updateQr(qrId, {
-        label,
-        destinationUrl,
-      });
+      const updated =
+        mode === 'profile'
+          ? await api.saveQrProfile(
+              qrId,
+              {
+                ...profile,
+                displayName: profile.displayName.trim() || label.trim(),
+              },
+              label
+            )
+          : await api.updateQr(qrId, {
+              label,
+              destinationUrl,
+              destinationType: 'redirect',
+            });
       hydrate(updated);
       setFeedback({
         type: 'success',
-        message: 'Mapping saved. The next scan of this QR uses the updated destination immediately.',
+        message:
+          mode === 'profile'
+            ? 'Profile page saved. The next scan opens the updated page immediately.'
+            : 'Mapping saved. The next scan of this QR uses the updated destination immediately.',
       });
     } catch (err) {
       setFeedback({
@@ -264,18 +320,26 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
 
   const statusCopy =
     qr.status === 'active'
-      ? 'Scans forward to the destination above.'
+      ? qr.destination_type === 'profile'
+        ? 'Scans open the hosted profile page.'
+        : 'Scans forward to the destination above.'
       : qr.status === 'disabled'
         ? 'Scans show the inactive page. The printed address still resolves.'
         : 'No destination yet. The first scan opens first-scan setup.';
 
   const destinationDescription =
-    qr.status === 'unassigned'
-      ? 'This card has no destination yet. Save an HTTPS address to activate it.'
-      : 'Every scan follows this URL. The printed code keeps its address.';
+    mode === 'profile'
+      ? 'A hosted page with your display name, links and socials. The printed code never changes.'
+      : qr.status === 'unassigned'
+        ? 'This card has no destination yet. Save an HTTPS address to activate it.'
+        : 'Every scan follows this URL. The printed code keeps its address.';
 
   const saveLabel =
-    qr.status === 'unassigned' && destinationUrl.trim() ? 'Save & activate' : 'Save changes';
+    mode === 'profile'
+      ? 'Save profile page'
+      : qr.status === 'unassigned' && destinationUrl.trim()
+        ? 'Save & activate'
+        : 'Save changes';
 
   const confirmation = pendingStatus ? STATUS_CONFIRMATION[pendingStatus] : null;
 
@@ -294,6 +358,8 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                 </>
               ) : null}
               {' · '}created {formatDateTime(qr.created_at)}
+              {' · '}
+              {mode === 'profile' ? 'Profile page' : 'Redirect'}
             </>
           }
           actions={
@@ -341,7 +407,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
 
         <RedirectRoute
           code={qr.code}
-          destination={qr.destination_url}
+          destination={mode === 'profile' ? 'Profile page' : qr.destination_url}
           status={qr.status}
           className="mt-4"
         />
@@ -370,7 +436,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
             <div className="panel-header">
               <div>
                 <h2 id="destination-panel-title" className="panel-title">
-                  Destination
+                  {mode === 'profile' ? 'Profile page' : 'Destination'}
                 </h2>
                 <p className="panel-desc">{destinationDescription}</p>
               </div>
@@ -378,6 +444,41 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
 
             <form onSubmit={handleSave} noValidate>
               <div className="panel-body space-y-5">
+                <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Destination type">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === 'redirect'}
+                    onClick={() => setMode('redirect')}
+                    className={`rounded-card border p-3 text-left transition-colors ${
+                      mode === 'redirect'
+                        ? 'border-accent bg-accent-soft'
+                        : 'border-line bg-surface hover:border-line-strong'
+                    }`}
+                  >
+                    <span className="block text-[13px] font-semibold text-ink">Redirect to a link</span>
+                    <span className="mt-0.5 block text-[11px] leading-4 text-muted">
+                      One destination URL.
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === 'profile'}
+                    onClick={() => setMode('profile')}
+                    className={`rounded-card border p-3 text-left transition-colors ${
+                      mode === 'profile'
+                        ? 'border-accent bg-accent-soft'
+                        : 'border-line bg-surface hover:border-line-strong'
+                    }`}
+                  >
+                    <span className="block text-[13px] font-semibold text-ink">Profile page</span>
+                    <span className="mt-0.5 block text-[11px] leading-4 text-muted">
+                      Multiple links on a hosted page.
+                    </span>
+                  </button>
+                </div>
+
                 <div>
                   <label htmlFor="detail-label" className="label">
                     Card name
@@ -397,38 +498,53 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                   </p>
                 </div>
 
-                <div>
-                  <label htmlFor="detail-destination" className="label">
-                    Destination URL
-                  </label>
-                  <input
-                    id="detail-destination"
-                    type="url"
-                    value={destinationUrl}
-                    onChange={(e) => setDestinationUrl(e.target.value)}
-                    placeholder="https://g.page/r/your-business/review"
-                    aria-invalid={urlCheck && !urlCheck.valid ? true : undefined}
-                    aria-describedby={
-                      urlCheck && !urlCheck.valid
-                        ? 'detail-destination-error'
-                        : 'detail-destination-hint'
+                {mode === 'redirect' ? (
+                  <div>
+                    <label htmlFor="detail-destination" className="label">
+                      Destination URL
+                    </label>
+                    <input
+                      id="detail-destination"
+                      type="url"
+                      value={destinationUrl}
+                      onChange={(e) => setDestinationUrl(e.target.value)}
+                      placeholder="https://g.page/r/your-business/review"
+                      aria-invalid={urlCheck && !urlCheck.valid ? true : undefined}
+                      aria-describedby={
+                        urlCheck && !urlCheck.valid
+                          ? 'detail-destination-error'
+                          : 'detail-destination-hint'
+                      }
+                      className="input h-11 font-mono sm:h-10"
+                    />
+                    {urlCheck && !urlCheck.valid ? (
+                      <p
+                        id="detail-destination-error"
+                        className="hint text-negative-ink"
+                        role="alert"
+                      >
+                        {urlCheck.error}
+                      </p>
+                    ) : (
+                      <p id="detail-destination-hint" className="hint">
+                        HTTPS only. The next scan uses this address immediately.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <ProfileEditor
+                    value={profile}
+                    onChange={setProfile}
+                    disabled={saving}
+                    avatarPreviewUrl={
+                      detail.profile?.has_avatar
+                        ? `/p/${encodeURIComponent(qr.code)}/avatar?v=${encodeURIComponent(
+                            detail.profile.avatar_updated_at ?? detail.profile.updated_at
+                          )}`
+                        : null
                     }
-                    className="input h-11 font-mono sm:h-10"
                   />
-                  {urlCheck && !urlCheck.valid ? (
-                    <p
-                      id="detail-destination-error"
-                      className="hint text-negative-ink"
-                      role="alert"
-                    >
-                      {urlCheck.error}
-                    </p>
-                  ) : (
-                    <p id="detail-destination-hint" className="hint">
-                      HTTPS only. The next scan uses this address immediately.
-                    </p>
-                  )}
-                </div>
+                )}
 
                 <div className="flex flex-col gap-2.5 border-t border-line pt-5 sm:flex-row sm:items-center">
                   <Button
