@@ -109,7 +109,7 @@ export function renderProfilePage(
     .social:hover { color: var(--accent); border-color: var(--accent); }
     .social svg { width: 18px; height: 18px; }
     .empty { margin-top: 28px; padding: 24px; border: 1px dashed #cfc8b8; border-radius: 18px; color: var(--muted); text-align: center; font-size: 14px; }
-    footer { display: flex; justify-content: center; align-items: center; gap: 7px; margin-top: 48px; color: #8e897e; font-size: 11px; }
+    footer { display: flex; justify-content: center; align-items: center; gap: 7px; margin-top: 48px; color: var(--muted); font-size: 11px; }
     .brand { font-family: "Tanker", "Satoshi", sans-serif; font-size: 13px; color: var(--ink); letter-spacing: .01em; }
     @media (max-width: 420px) { main { padding-top: 34px; } h1 { font-size: 25px; } }
     @media (prefers-reduced-motion: reduce) { .link-card { transition: none; } }
