@@ -15,7 +15,6 @@ import {
   Package,
   Power,
   Printer,
-  Search,
   SlidersHorizontal,
   Tag,
   Users,
@@ -39,6 +38,7 @@ import { formatDateTime, truncateUrl } from '../lib/format';
 import { Link } from '../lib/router';
 import { StatusText } from '../components/StatusText';
 import { LabelInput } from '../components/ui/LabelInput';
+import { Search } from '../components/ui/Search';
 import { useToast } from '../components/ui/ToastStack';
 import { QrInspectorDrawer } from '../components/QrInspectorDrawer';
 import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
@@ -56,8 +56,8 @@ const SORT_OPTIONS: Array<{ value: QrSortKey; label: string }> = [
   { value: 'created_desc', label: 'Newest first' },
   { value: 'scans_desc', label: 'Most scanned' },
   { value: 'last_scan_desc', label: 'Recently scanned' },
-  { value: 'code_asc', label: 'QR ID (Aâ€“Z)' },
-  { value: 'client_asc', label: 'Card name (Aâ€“Z)' },
+  { value: 'code_asc', label: 'QR ID (A–Z)' },
+  { value: 'client_asc', label: 'Card name (A–Z)' },
   { value: 'destination_asc', label: 'Destination (Aâ€“Z)' },
   { value: 'scans_asc', label: 'Least scanned' },
   { value: 'created_asc', label: 'Oldest first' },
@@ -90,7 +90,7 @@ export function ManageQrsPage() {
   const [batchFilter, setBatchFilter] = useState('all');
   const [sortBy, setSortBy] = useState<QrSortKey>('created_desc');
   const [page, setPage] = useState(1);
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   // View mode & drag-and-drop state
   const [viewMode, setViewMode] = useState<'list' | 'batches'>('list');
@@ -189,7 +189,6 @@ export function ManageQrsPage() {
     batchFilter !== 'all';
 
   const activeFilterCount =
-    (sortBy !== 'created_desc' ? 1 : 0) +
     (ownerFilter !== 'all' ? 1 : 0) +
     (clientFilter !== 'all' ? 1 : 0) +
     (domainFilter !== 'all' ? 1 : 0) +
@@ -449,7 +448,7 @@ export function ManageQrsPage() {
   const selectedCount = selectedIds.size;
   const catalogSummary = `${statusCounts.all.toLocaleString()} ${
     statusCounts.all === 1 ? 'card' : 'cards'
-  } Â· ${statusCounts.active.toLocaleString()} active Â· ${statusCounts.unassigned.toLocaleString()} waiting for a destination Â· ${statusCounts.disabled.toLocaleString()} disabled`;
+  } · ${statusCounts.active.toLocaleString()} active · ${statusCounts.unassigned.toLocaleString()} waiting for a destination · ${statusCounts.disabled.toLocaleString()} disabled`;
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -554,66 +553,26 @@ export function ManageQrsPage() {
             </button>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <p className="hidden text-[12px] text-muted tabular-nums sm:block">
-              {filteredLinks.length.toLocaleString()}{' '}
-              {filteredLinks.length === 1 ? 'card' : 'cards'}
-              {hasActiveFilters ? ' in view' : ' in the catalog'}
-            </p>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setMobileFiltersOpen((prev) => !prev)}
-              aria-expanded={mobileFiltersOpen}
-              aria-controls="catalog-filters"
-              aria-label={
-                activeFilterCount > 0 ? `Filters, ${activeFilterCount} active` : 'Filters'
-              }
-              className={`min-h-11 gap-1.5 lg:hidden ${
-                activeFilterCount > 0 || mobileFiltersOpen
-                  ? 'border-accent/40 bg-accent-soft text-ink'
-                  : ''
-              }`}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              Filters
-              {activeFilterCount > 0 && (
-                <span className="font-mono text-[11px] tabular-nums text-accent">
-                  Â· {activeFilterCount} active
-                </span>
-              )}
-            </Button>
-          </div>
+          <p className="hidden text-[12px] text-muted tabular-nums sm:block">
+            {filteredLinks.length.toLocaleString()}{' '}
+            {filteredLinks.length === 1 ? 'card' : 'cards'}
+            {hasActiveFilters ? ' in view' : ' in the catalog'}
+          </p>
         </div>
 
-        <div className="relative mt-3">
+        {/* one toolbar: search, status, sort, filters */}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search code, card, batchâ€¦"
-            aria-label="Search QR codes by any parameter"
-            className="input h-11 pl-9 pr-12 sm:h-10"
+            onChange={setSearch}
+            label="Search QR codes by any parameter"
+            placeholder="Search code, card, batch…"
+            compact
+            give={20}
           />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              aria-label="Clear search"
-              className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-control text-faint transition-colors hover:bg-raised hover:text-ink sm:h-9 sm:w-9"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
-        </div>
 
-        <div className="mt-3 grid grid-cols-2 items-center gap-2 lg:flex lg:flex-wrap lg:gap-1.5">
           <div
-            className="segmented no-scrollbar col-span-2 w-full max-w-full overflow-x-auto lg:w-auto"
+            className="segmented no-scrollbar w-full max-w-full overflow-x-auto sm:w-auto"
             role="tablist"
             aria-label="Filter by status"
           >
@@ -637,18 +596,13 @@ export function ManageQrsPage() {
             })}
           </div>
 
-          <div
-            id="catalog-filters"
-            className={`col-span-2 grid grid-cols-2 gap-2 lg:contents ${
-              mobileFiltersOpen ? '' : 'hidden'
-            }`}
-          >
+          <div className="ms-auto flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
             <select
               id="qr-sort-select"
               aria-label="Sort QR codes"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as QrSortKey)}
-              className="select h-11 w-full pl-2.5 pr-7 lg:h-10 lg:w-auto lg:pl-3 lg:pr-8 lg:max-w-[11rem]"
+              className="select h-11 min-w-0 flex-1 pl-2.5 pr-7 sm:h-10 sm:w-auto sm:flex-none sm:pl-3 sm:pr-8"
             >
               {SORT_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -657,85 +611,143 @@ export function ManageQrsPage() {
               ))}
             </select>
 
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setFiltersOpen((prev) => !prev)}
+              aria-expanded={filtersOpen}
+              aria-controls="catalog-filters"
+              aria-label={
+                activeFilterCount > 0 ? `Filters, ${activeFilterCount} active` : 'Filters'
+              }
+              className={`min-h-11 gap-1.5 sm:min-h-10 ${
+                activeFilterCount > 0 || filtersOpen
+                  ? 'border-accent/40 bg-accent-soft text-ink'
+                  : ''
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              Filters
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-surface px-1.5 font-mono text-[11px] leading-4 tabular-nums text-accent">
+                  {activeFilterCount}
+                </span>
+              )}
+            </Button>
+          </div>
+        </div>
+
+        {/* the four facets, folded behind one control */}
+        <div
+          id="catalog-filters"
+          className={filtersOpen ? 'mt-3 border-t border-line pt-3' : 'hidden'}
+        >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {clientAccounts.length > 0 && (
-              <select
-                aria-label="Filter by client account"
-                value={ownerFilter}
-                onChange={(e) => setOwnerFilter(e.target.value)}
-                className="select h-11 w-full pl-2.5 pr-7 lg:h-10 lg:w-auto lg:pl-3 lg:pr-8 lg:max-w-[12rem]"
-              >
-                <option value="all">All owners</option>
-                <option value="unowned">Admin only (unowned)</option>
-                {clientAccounts.map((c) => (
-                  <option key={c.id} value={String(c.id)}>
-                    {c.name} ({c.qr_count})
-                  </option>
-                ))}
-              </select>
+              <div>
+                <label htmlFor="filter-owner" className="label">
+                  Owner
+                </label>
+                <select
+                  id="filter-owner"
+                  aria-label="Filter by client account"
+                  value={ownerFilter}
+                  onChange={(e) => setOwnerFilter(e.target.value)}
+                  className="select h-11 w-full sm:h-10"
+                >
+                  <option value="all">All owners</option>
+                  <option value="unowned">Admin only (unowned)</option>
+                  {clientAccounts.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.name} ({c.qr_count})
+                    </option>
+                  ))}
+                </select>
+              </div>
             )}
 
-            <select
-              aria-label="Filter by customer"
-              value={clientFilter}
-              onChange={(e) => setClientFilter(e.target.value)}
-              className="select h-11 w-full pl-2.5 pr-7 lg:h-10 lg:w-auto lg:pl-3 lg:pr-8 lg:max-w-[12rem]"
-            >
-              <option value="all">All customers</option>
-              {facets.clients.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.value} ({c.count})
-                </option>
-              ))}
-              <option value="__unlabeled__">Unassigned / No customer</option>
-            </select>
-
-            <select
-              aria-label="Filter by destination domain"
-              value={domainFilter}
-              onChange={(e) => setDomainFilter(e.target.value)}
-              className="select h-11 w-full pl-2.5 pr-7 lg:h-10 lg:w-auto lg:pl-3 lg:pr-8 lg:max-w-[11.5rem]"
-            >
-              <option value="all">All domains</option>
-              <option value="__profile__">
-                Tapify profile pages{profileDomainCount > 0 ? ` (${profileDomainCount})` : ''}
-              </option>
-              {facets.domains
-                .filter((d) => d.value !== '__profile__')
-                .map((d) => (
-                  <option key={d.value} value={d.value}>
-                    {d.value} ({d.count})
+            <div>
+              <label htmlFor="filter-customer" className="label">
+                Customer
+              </label>
+              <select
+                id="filter-customer"
+                aria-label="Filter by customer"
+                value={clientFilter}
+                onChange={(e) => setClientFilter(e.target.value)}
+                className="select h-11 w-full sm:h-10"
+              >
+                <option value="all">All customers</option>
+                {facets.clients.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.value} ({c.count})
                   </option>
                 ))}
-              <option value="__none__">No destination link</option>
-            </select>
+                <option value="__unlabeled__">Unassigned / No customer</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="filter-domain" className="label">
+                Destination
+              </label>
+              <select
+                id="filter-domain"
+                aria-label="Filter by destination domain"
+                value={domainFilter}
+                onChange={(e) => setDomainFilter(e.target.value)}
+                className="select h-11 w-full sm:h-10"
+              >
+                <option value="all">All domains</option>
+                <option value="__profile__">
+                  Tapify profile pages{profileDomainCount > 0 ? ` (${profileDomainCount})` : ''}
+                </option>
+                {facets.domains
+                  .filter((d) => d.value !== '__profile__')
+                  .map((d) => (
+                    <option key={d.value} value={d.value}>
+                      {d.value} ({d.count})
+                    </option>
+                  ))}
+                <option value="__none__">No destination link</option>
+              </select>
+            </div>
 
             {facets.batches.length > 0 && (
-              <select
-                aria-label="Filter by batch"
-                value={batchFilter}
-                onChange={(e) => setBatchFilter(e.target.value)}
-                className="select h-11 w-full pl-2.5 pr-7 lg:h-10 lg:w-auto lg:pl-3 lg:pr-8 lg:max-w-[13rem]"
-              >
-                <option value="all">All batches</option>
-                {facets.batches.map((b) => (
-                  <option key={b.value} value={b.value}>
-                    {b.label ?? b.value} ({b.count})
-                  </option>
-                ))}
-              </select>
+              <div>
+                <label htmlFor="filter-batch" className="label">
+                  Batch
+                </label>
+                <select
+                  id="filter-batch"
+                  aria-label="Filter by batch"
+                  value={batchFilter}
+                  onChange={(e) => setBatchFilter(e.target.value)}
+                  className="select h-11 w-full sm:h-10"
+                >
+                  <option value="all">All batches</option>
+                  {facets.batches.map((b) => (
+                    <option key={b.value} value={b.value}>
+                      {b.label ?? b.value} ({b.count})
+                    </option>
+                  ))}
+                </select>
+              </div>
             )}
+          </div>
 
-            {hasActiveFilters && (
+          {hasActiveFilters && (
+            <div className="mt-3 flex justify-end">
               <Button
                 variant="ghost"
                 onClick={resetFilters}
-                className="min-h-11 w-full text-muted lg:min-h-10 lg:w-auto"
+                className="min-h-11 text-muted sm:min-h-9"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
                 Clear filters
               </Button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -1122,7 +1134,7 @@ export function ManageQrsPage() {
                 </label>
               )}
               <span className="truncate text-[12px] text-muted tabular-nums">
-                Showing {filteredLinks.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}â€“
+                Showing {filteredLinks.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
                 {Math.min(safePage * PAGE_SIZE, filteredLinks.length)} of{' '}
                 {filteredLinks.length.toLocaleString()}
               </span>
@@ -1148,7 +1160,7 @@ export function ManageQrsPage() {
               <p className="max-w-md text-[12px] leading-5 text-muted">
                 {links.length === 0
                   ? 'Create your first card or generate a bulk batch to start managing destinations and scans.'
-                  : 'Try a different code, name, client, or domain â€” or clear the active filters.'}
+                  : 'Try a different code, name, client, or domain, or clear the active filters.'}
               </p>
               <div className="mt-2">
                 {hasActiveFilters ? (
