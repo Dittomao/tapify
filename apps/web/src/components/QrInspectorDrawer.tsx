@@ -188,10 +188,12 @@ export function QrInspectorDrawer({
               label: label.trim(),
               destinationUrl: destinationUrl.trim(),
             })
-          : await api.updateQr(detail.qr.id, {
-              label: label.trim(),
-              destinationUrl: destinationUrl.trim(),
-            });
+          : detail.qr.destination_type === 'profile'
+            ? await api.updateQr(detail.qr.id, { label: label.trim() })
+            : await api.updateQr(detail.qr.id, {
+                label: label.trim(),
+                destinationUrl: destinationUrl.trim(),
+              });
       setDetail(updated);
       setLabel(updated.qr.label ?? '');
       setDestinationUrl(updated.qr.destination_url ?? '');
@@ -502,7 +504,12 @@ export function QrInspectorDrawer({
                     <Button
                       variant="secondary"
                       onClick={() => void handleToggleStatus('active')}
-                      disabled={togglingStatus || !detail.qr.destination_url}
+                      disabled={
+                        togglingStatus ||
+                        (detail.qr.destination_type === 'profile'
+                          ? !detail.profile?.links.length
+                          : !detail.qr.destination_url)
+                      }
                       className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
                     >
                       <Power className="h-3.5 w-3.5" aria-hidden="true" />

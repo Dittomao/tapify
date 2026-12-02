@@ -67,6 +67,7 @@ export function renderProfilePage(
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>${escapeHtml(title)}</title>
   <meta name="description" content="${escapeHtml(description)}">
+  <link rel="canonical" href="${escapeHtml(`${base}/p/${encodeURIComponent(options.code)}`)}">
   <meta property="og:type" content="profile">
   <meta property="og:title" content="${escapeHtml(title)}">
   <meta property="og:description" content="${escapeHtml(description)}">

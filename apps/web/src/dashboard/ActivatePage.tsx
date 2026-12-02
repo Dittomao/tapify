@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Check, Copy } from 'lucide-react';
 import { validateDestinationUrl, validateProfileInput, type ProfileInput } from '@tapify/core';
 import { api, type PublicQrResponse } from '../lib/api';
 import { Link } from '../lib/router';
@@ -29,6 +30,7 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
   const [profile, setProfile] = useState<ProfileInput>(() => emptyProfileInput());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copiedProfileLink, setCopiedProfileLink] = useState(false);
   const [activatedResult, setActivatedResult] = useState<{
     id: number;
     code: string;
@@ -51,6 +53,7 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
 
   useEffect(() => {
     setActivatedResult(null);
+    setCopiedProfileLink(false);
     setDestinationUrl('');
     setLabel('');
     setProfile(emptyProfileInput());
@@ -64,6 +67,17 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
   }, [destinationUrl]);
 
   const destinationInvalid = Boolean(destinationUrl.trim() && urlCheck && !urlCheck.valid);
+
+  const handleCopyProfileLink = async () => {
+    if (!activatedResult?.profileUrl) return;
+    try {
+      await navigator.clipboard.writeText(activatedResult.profileUrl);
+      setCopiedProfileLink(true);
+      window.setTimeout(() => setCopiedProfileLink(false), 1800);
+    } catch {
+      // Clipboard fallback unavailable in restricted frames
+    }
+  };
 
   const handleActivate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -150,9 +164,27 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
             {activatedResult.destinationType === 'profile' ? (
               <div className="mt-4 rounded-control border border-line bg-raised px-3 py-2.5">
                 <p className="text-[11px] font-medium text-muted">Profile page</p>
-                <p className="mt-1 font-mono text-[13px] break-all text-ink">
-                  {activatedResult.profileUrl}
-                </p>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <p className="min-w-0 flex-1 font-mono text-[13px] break-all text-ink">
+                    {activatedResult.profileUrl}
+                  </p>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void handleCopyProfileLink()}
+                    aria-label={
+                      copiedProfileLink ? 'Profile link copied' : 'Copy profile link'
+                    }
+                    className="shrink-0"
+                  >
+                    {copiedProfileLink ? (
+                      <Check className="h-3.5 w-3.5 text-positive" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {copiedProfileLink ? 'Copied' : 'Copy'}
+                  </Button>
+                </div>
               </div>
             ) : (
               <RedirectRoute
@@ -248,7 +280,7 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
             <RedirectRoute
               className="mt-4"
               code={info.code}
-              destination={info.destinationType === 'profile' ? 'Profile page' : 'Set'}
+              destination={info.destinationType === 'profile' ? `/p/${info.code}` : 'Set'}
               status="active"
             />
             <h1 className={TITLE_CLASS}>No setup needed</h1>

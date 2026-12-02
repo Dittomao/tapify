@@ -315,6 +315,8 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
 
   const { qr, analytics, changes, publicBaseUrl } = detail;
   const redirectUrl = buildRedirectUrl(publicBaseUrl, qr.code);
+  const profilePageUrl = `${publicBaseUrl.replace(/\/+$/, '')}/p/${encodeURIComponent(qr.code)}`;
+  const shareUrl = qr.destination_type === 'profile' ? profilePageUrl : redirectUrl;
   const cardTitle = qr.label?.trim() || qr.code;
   const contextName = qr.owner_client_name?.trim() || qr.batch_name?.trim() || null;
 
@@ -367,7 +369,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => void handleCopyRedirect(redirectUrl)}
+                onClick={() => void handleCopyRedirect(shareUrl)}
                 className="min-h-11 sm:min-h-9"
               >
                 {copied ? (
@@ -375,7 +377,11 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                 ) : (
                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
-                {copied ? 'Copied' : 'Copy redirect URL'}
+                {copied
+                  ? 'Copied'
+                  : qr.destination_type === 'profile'
+                    ? 'Copy profile link'
+                    : 'Copy redirect URL'}
               </Button>
               <a
                 href={`/q/${encodeURIComponent(qr.code)}`}
@@ -388,7 +394,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                 })}
               >
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                Test redirect
+                {qr.destination_type === 'profile' ? 'Test scan' : 'Test redirect'}
               </a>
               <Link
                 to="/admin/manage"
@@ -407,7 +413,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
 
         <RedirectRoute
           code={qr.code}
-          destination={mode === 'profile' ? 'Profile page' : qr.destination_url}
+          destination={mode === 'profile' ? `/p/${qr.code}` : qr.destination_url}
           status={qr.status}
           className="mt-4"
         />
