@@ -366,6 +366,16 @@ test('Hosted profile mode activates without login, redirects /q to /p, renders O
     assert.equal(profileDetail.profile?.display_name, 'Kora Coffee Roasters');
     assert.equal(profileDetail.profile?.links.length, 4);
 
+    // A label-only edit must not silently switch the card back to redirect mode.
+    const labelOnly = await fetch(`${base}/api/admin/qr/${record.id}`, {
+      method: 'PATCH',
+      headers: adminHeaders,
+      body: JSON.stringify({ label: 'Kora Coffee Roasters' }),
+    });
+    assert.equal(labelOnly.status, 200);
+    const labelOnlyDetail = (await labelOnly.json()) as { qr: { destination_type: string } };
+    assert.equal(labelOnlyDetail.qr.destination_type, 'profile');
+
     // Disabled profile pages return 410 instead of leaking content.
     const disabled = await fetch(`${base}/api/admin/qr/${record.id}/status`, {
       method: 'POST',
