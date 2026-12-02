@@ -4,12 +4,14 @@
   "private": true,
   "type": "module",
   "description": "Tapify — QR redirect bridge and admin dashboard",
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
   "engines": {
     "node": ">=22"
+  },
+  "packageManager": "pnpm@10.0.0",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
   },
   "scripts": {
     "dev": "tsx server.ts",
