@@ -827,7 +827,10 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
               id="delete-confirm"
               label={`Type ${qr.code} to confirm`}
               value={deleteConfirm}
-              onChange={setDeleteConfirm}
+              onChange={(value) => {
+                setDeleteConfirm(value);
+                if (deleteError) setDeleteError(null);
+              }}
               length={qr.code.length}
               describedBy="delete-confirm-help"
               invalid={Boolean(deleteError)}
