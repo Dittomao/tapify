@@ -2,6 +2,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "paths": {
+      "@/*": ["./apps/web/src/*"],
       "@tapify/core": ["./packages/core/src/index.ts"],
       "@tapify/qr": ["./packages/qr/src/index.ts"]
     },

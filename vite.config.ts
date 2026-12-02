@@ -10,6 +10,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
+      '@': path.resolve(rootDir, 'apps/web/src'),
       '@tapify/core': path.resolve(rootDir, 'packages/core/src/index.ts'),
       '@tapify/qr': path.resolve(rootDir, 'packages/qr/src/index.ts'),
     },

@@ -544,6 +544,7 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
                   </div>
                 ) : (
                   <ProfileEditor
+                    key={qr.id}
                     value={profile}
                     onChange={setProfile}
                     disabled={saving}

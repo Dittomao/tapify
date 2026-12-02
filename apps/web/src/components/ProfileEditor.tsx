@@ -1,5 +1,5 @@
-import React, { useId, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import {
   MAX_PROFILE_LINKS,
   PROFILE_LINK_KINDS,
@@ -9,6 +9,7 @@ import {
   type ProfileLinkKind,
 } from '@tapify/core';
 import { fileToAvatarDataUrl } from '../lib/avatar';
+import { DitherUpload, type DitherUploadFile } from './ui/chatcn/dither-upload';
 import { Button } from './ui/Button';
 
 export function ProfileEditor({
@@ -23,11 +24,87 @@ export function ProfileEditor({
   avatarPreviewUrl?: string | null;
 }) {
   const prefix = useId();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [imageError, setImageError] = useState<string | null>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const avatarUrlRef = useRef<string | null>(null);
+  const avatarSourceRef = useRef<File | null>(null);
+  const avatarJobRef = useRef(0);
+  const previousAvatarPreview = useRef(avatarPreviewUrl ?? null);
+  const [avatarFile, setAvatarFile] = useState<DitherUploadFile | null>(null);
+  const [avatarProgress, setAvatarProgress] = useState(0);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
   const links = value.links ?? [];
 
+  useEffect(
+    () => () => {
+      avatarJobRef.current += 1;
+      if (avatarUrlRef.current) URL.revokeObjectURL(avatarUrlRef.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const next = avatarPreviewUrl ?? null;
+    if (previousAvatarPreview.current === next) return;
+    previousAvatarPreview.current = next;
+    // A save refreshes the server avatar URL. Clear the staged uploader so the
+    // saved picture is shown by the circle, not as an unsaved upload.
+    avatarJobRef.current += 1;
+    const srcToRevoke = avatarUrlRef.current;
+    avatarUrlRef.current = null;
+    avatarSourceRef.current = null;
+    setAvatarFile(null);
+    setAvatarError(null);
+    setAvatarProgress(0);
+    if (srcToRevoke) window.setTimeout(() => URL.revokeObjectURL(srcToRevoke), 700);
+  }, [avatarPreviewUrl]);
+
   const patch = (next: Partial<ProfileInput>) => onChange({ ...value, ...next });
+
+  const processAvatar = async (file: File) => {
+    const job = ++avatarJobRef.current;
+    setAvatarError(null);
+    setAvatarProgress(0.01);
+    try {
+      const dataUrl = await fileToAvatarDataUrl(file, (value) => {
+        if (job === avatarJobRef.current) setAvatarProgress(value);
+      });
+      if (job !== avatarJobRef.current) return;
+      onChange({ ...valueRef.current, avatarDataUrl: dataUrl });
+      setAvatarProgress(1);
+    } catch (err) {
+      if (job !== avatarJobRef.current) return;
+      setAvatarError(err instanceof Error ? err.message : 'Could not use that image.');
+      setAvatarProgress(0);
+    }
+  };
+
+  const handleAvatarFiles = (files: File[]) => {
+    const file = files[0];
+    if (!file) return;
+    if (avatarUrlRef.current) URL.revokeObjectURL(avatarUrlRef.current);
+    const src = URL.createObjectURL(file);
+    avatarUrlRef.current = src;
+    avatarSourceRef.current = file;
+    setAvatarFile({ name: file.name, size: file.size, src });
+    void processAvatar(file);
+  };
+
+  const handleAvatarRemove = () => {
+    avatarJobRef.current += 1;
+    const srcToRevoke = avatarUrlRef.current;
+    avatarUrlRef.current = null;
+    avatarSourceRef.current = null;
+    setAvatarFile(null);
+    setAvatarError(null);
+    setAvatarProgress(0);
+    onChange({ ...valueRef.current, avatarDataUrl: null });
+    if (srcToRevoke) window.setTimeout(() => URL.revokeObjectURL(srcToRevoke), 700);
+  };
+
+  const handleAvatarRetry = () => {
+    if (avatarSourceRef.current) void processAvatar(avatarSourceRef.current);
+  };
 
   const updateLink = (index: number, next: Partial<ProfileLinkInput>) => {
     patch({
@@ -58,56 +135,43 @@ export function ProfileEditor({
     patch({ links: next });
   };
 
-  const handleAvatar = async (file: File | undefined) => {
-    if (!file) return;
-    setImageError(null);
-    try {
-      const dataUrl = await fileToAvatarDataUrl(file);
-      patch({ avatarDataUrl: dataUrl });
-    } catch (err) {
-      setImageError(err instanceof Error ? err.message : 'Could not use that image.');
-    } finally {
-      if (fileRef.current) fileRef.current.value = '';
-    }
-  };
-
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-4 rounded-card border border-line bg-raised p-4">
-        <img
-          src={value.avatarDataUrl || avatarPreviewUrl || '/assets/profile-default-avatar.svg'}
-          alt="Profile picture preview"
-          className="h-20 w-20 shrink-0 rounded-full border border-line bg-surface object-cover"
-        />
-        <div className="min-w-0">
-          <p className="text-[13px] font-medium text-ink">Profile picture</p>
-          <p className="mt-0.5 text-[12px] leading-5 text-muted">
-            Square images work best. A default is used if you skip this.
-          </p>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            disabled={disabled}
-            onChange={(event) => void handleAvatar(event.target.files?.[0])}
+      <div className="rounded-card border border-line bg-raised p-4">
+        <div className="flex items-center gap-4">
+          <img
+            src={value.avatarDataUrl || avatarPreviewUrl || '/assets/profile-default-avatar.svg'}
+            alt="Profile picture preview"
+            className="h-20 w-20 shrink-0 rounded-full border border-line bg-surface object-cover"
           />
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={disabled}
-            onClick={() => fileRef.current?.click()}
-            className="mt-2 min-h-11 sm:min-h-8"
-          >
-            <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-            {value.avatarDataUrl ? 'Replace photo' : 'Upload photo'}
-          </Button>
-          {imageError && (
-            <p className="mt-1 text-[12px] text-negative-ink" role="alert">
-              {imageError}
+          <div className="min-w-0">
+            <p className="text-[13px] font-medium text-ink">Profile picture</p>
+            <p className="mt-0.5 text-[12px] leading-5 text-muted">
+              {value.avatarDataUrl || avatarPreviewUrl
+                ? 'Drop a new photo to replace the current one.'
+                : 'Square images work best. A default is used if you skip this.'}
             </p>
-          )}
+          </div>
         </div>
+
+        <DitherUpload
+          className="mx-auto mt-4 w-full max-w-[18rem] border-0 bg-transparent p-0 shadow-none"
+          zoneClassName="aspect-square"
+          file={avatarFile}
+          progress={avatarProgress}
+          onFiles={handleAvatarFiles}
+          onRemove={handleAvatarRemove}
+          error={avatarError ?? undefined}
+          onRetry={avatarSourceRef.current ? handleAvatarRetry : undefined}
+          accept="image/*"
+          maxSize={8 * 1024 * 1024}
+          hint={
+            value.avatarDataUrl || avatarPreviewUrl
+              ? 'Drop a new photo to replace the current one'
+              : 'PNG, JPEG, WebP or HEIC · or browse'
+          }
+          disabled={disabled}
+        />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">

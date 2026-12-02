@@ -456,6 +456,7 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
               </div>
             ) : (
               <ProfileEditor
+                key={info.code}
                 value={profile}
                 onChange={setProfile}
                 disabled={submitting}

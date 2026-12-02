@@ -1,11 +1,17 @@
 const MAX_BYTES = 250_000;
 const MAX_EDGE = 512;
 
-function readAsDataUrl(file: File): Promise<string> {
+type ProgressCallback = (progress: number) => void;
+
+function readAsDataUrl(file: File, onProgress?: ProgressCallback): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result ?? ''));
     reader.onerror = () => reject(new Error('Could not read that image.'));
+    reader.onprogress = (event) => {
+      if (!event.lengthComputable || event.total <= 0) return;
+      onProgress?.(0.05 + (event.loaded / event.total) * 0.4);
+    };
     reader.readAsDataURL(file);
   });
 }
@@ -23,7 +29,10 @@ function loadImage(src: string): Promise<HTMLImageElement> {
  * Compresses an uploaded profile picture to a small square data URL.
  * D1 stores the base64 string; the public avatar endpoint serves the bytes.
  */
-export async function fileToAvatarDataUrl(file: File): Promise<string> {
+export async function fileToAvatarDataUrl(
+  file: File,
+  onProgress?: ProgressCallback,
+): Promise<string> {
   const looksLikeImage = file.type
     ? file.type.startsWith('image/')
     : /\.(png|jpe?g|webp|heic|heif|avif)$/i.test(file.name);
@@ -34,8 +43,11 @@ export async function fileToAvatarDataUrl(file: File): Promise<string> {
     throw new Error('Choose an image smaller than 8 MB.');
   }
 
-  const original = await readAsDataUrl(file);
+  onProgress?.(0.05);
+  const original = await readAsDataUrl(file, onProgress);
+  onProgress?.(0.48);
   const image = await loadImage(original);
+  onProgress?.(0.7);
   const side = Math.min(image.width, image.height);
   const sx = Math.max(0, (image.width - side) / 2);
   const sy = Math.max(0, (image.height - side) / 2);
@@ -50,6 +62,7 @@ export async function fileToAvatarDataUrl(file: File): Promise<string> {
   context.fillRect(0, 0, target, target);
   context.drawImage(image, sx, sy, side, side, 0, 0, target, target);
 
+  onProgress?.(0.85);
   let dataUrl = canvas.toDataURL('image/jpeg', 0.82);
   if (dataUrl.length > MAX_BYTES) {
     dataUrl = canvas.toDataURL('image/jpeg', 0.68);
@@ -57,5 +70,6 @@ export async function fileToAvatarDataUrl(file: File): Promise<string> {
   if (dataUrl.length > MAX_BYTES) {
     throw new Error('That image is still too large. Choose a simpler photo.');
   }
+  onProgress?.(0.98);
   return dataUrl;
 }
