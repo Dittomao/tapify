@@ -7,6 +7,26 @@
    shadow is a hairline ring because this system does not use
    shadows at rest. */
 
+/* Keeps the row footprint closed; the open pill floats left over the row. */
+.ub-slot {
+  position: relative;
+  display: inline-flex;
+  inline-size: var(--ub-size, 50px);
+  block-size: var(--ub-size, 50px);
+  flex: none;
+}
+
+.ub-slot > .ub-btn {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+}
+
+.ub-slot:hover,
+.ub-slot:focus-within {
+  z-index: 20;
+}
+
 .ub-btn {
   width: var(--ub-size, 50px);
   height: var(--ub-size, 50px);

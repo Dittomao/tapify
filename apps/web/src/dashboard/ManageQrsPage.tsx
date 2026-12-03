@@ -1484,16 +1484,16 @@ export function ManageQrsPage() {
                                 >
                                   Inspect
                                 </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
+                                <ExpandButton
+                                  overlay
+                                  label="Delete"
+                                  icon={Trash2}
+                                  tone="danger"
+                                  size={32}
+                                  expandWidth={92}
                                   onClick={() => setDeleteTarget(item)}
-                                  title="Delete card"
-                                  aria-label={`Delete QR ${item.code}`}
-                                  className="h-8 w-8 min-h-8 min-w-8 text-muted hover:bg-negative-soft hover:text-negative-ink"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                </Button>
+                                  ariaLabel={`Delete QR ${item.code}`}
+                                />
                               </div>
                             </td>
                           </tr>

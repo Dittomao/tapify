@@ -37,6 +37,7 @@ import { StatusText } from './StatusText';
 import { ScanChart } from './ScanChart';
 import { RedirectRoute } from './RedirectRoute';
 import { Button } from './ui/Button';
+import { ExpandButton } from './ui/ExpandButton';
 import { Generate } from './Generate';
 
 interface QrInspectorDrawerProps {
@@ -402,14 +403,16 @@ export function QrInspectorDrawer({
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </a>
                   {mode === 'admin' && onRequestDelete && (
-                    <button
-                      type="button"
+                    <ExpandButton
+                      label="Delete card"
+                      icon={Trash2}
+                      tone="danger"
+                      size={38}
+                      expandWidth={124}
                       onClick={() => onRequestDelete(detail.qr)}
-                      className="btn btn-ghost btn-sm ml-auto text-negative hover:bg-negative-soft hover:text-negative-ink"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Delete card
-                    </button>
+                      ariaLabel={`Delete QR ${detail.qr.code}`}
+                      className="ml-auto"
+                    />
                   )}
                 </div>
               </div>

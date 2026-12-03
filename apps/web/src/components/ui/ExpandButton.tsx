@@ -22,8 +22,13 @@ export interface ExpandButtonProps {
   tone?: ExpandTone;
   /** Width of the open pill, px. Fit the label. */
   expandWidth?: number;
-  /** Closed circle diameter, px. 50 is the source; 46 fits a 48px bar. */
+  /** Closed circle diameter, px. 50 is the source; 38 fits a 48px bar. */
   size?: number;
+  /**
+   * Keep the closed footprint and let the open pill grow left over neighbouring
+   * content instead of reflowing the row. Use inside tables and dense toolbars.
+   */
+  overlay?: boolean;
   /** Render as the app's client-side Link instead of a button. */
   to?: string;
   onClick?: () => void;
@@ -39,6 +44,7 @@ export function ExpandButton({
   tone = 'accent',
   expandWidth = 160,
   size = 50,
+  overlay = false,
   to,
   onClick,
   type = 'button',
@@ -60,21 +66,17 @@ export function ExpandButton({
   } as CSSProperties;
   const classes = `ub-btn${className ? ` ${className}` : ''}`;
 
-  if (to) {
-    return (
-      <Link
-        to={to}
-        className={classes}
-        style={style}
-        data-tone={tone}
-        aria-label={ariaLabel ?? label}
-      >
-        {content}
-      </Link>
-    );
-  }
-
-  return (
+  const element = to ? (
+    <Link
+      to={to}
+      className={classes}
+      style={style}
+      data-tone={tone}
+      aria-label={ariaLabel ?? label}
+    >
+      {content}
+    </Link>
+  ) : (
     <button
       type={type}
       className={classes}
@@ -87,4 +89,14 @@ export function ExpandButton({
       {content}
     </button>
   );
+
+  if (overlay) {
+    return (
+      <span className="ub-slot" style={style}>
+        {element}
+      </span>
+    );
+  }
+
+  return element;
 }
