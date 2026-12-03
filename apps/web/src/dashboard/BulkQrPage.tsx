@@ -6,6 +6,7 @@
   useState,
   type DragEvent,
   type FormEvent,
+  type SyntheticEvent,
 } from 'react';
 import {
   AlertCircle,
@@ -471,8 +472,9 @@ export function BulkQrPage() {
     setActiveDrag(payload);
   };
 
-  const handleStartAnotherBatch = (event?: FormEvent) => {
+  const handleStartAnotherBatch = (event?: SyntheticEvent) => {
     event?.preventDefault();
+    event?.stopPropagation();
     setCreatedItems([]);
     setCreatedBatch(null);
     setSelectedIds(new Set());
@@ -670,7 +672,7 @@ export function BulkQrPage() {
                 variant="secondary"
                 size="lg"
                 className="bulk-generate-btn"
-                onClick={() => handleStartAnotherBatch()}
+                onClick={handleStartAnotherBatch}
                 disabled={
                   downloadingCardsZip ||
                   downloadingZip ||
