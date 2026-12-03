@@ -65,7 +65,9 @@ export function CardTemplatePicker({
                 selected ? 'text-accent-ink' : 'text-ink'
               )}
             >
-              {tpl.shortName}
+              {compact
+                ? tpl.shortName.replace(' Review', '').replace(' Platforms', '')
+                : tpl.shortName}
             </span>
             {selected ? <SelectionCheck /> : null}
           </button>

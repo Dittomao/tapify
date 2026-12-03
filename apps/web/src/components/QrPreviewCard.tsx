@@ -15,6 +15,7 @@ import {
 } from '../lib/cardRenderer';
 import { CardTemplatePicker } from './CardTemplatePicker';
 import { Button, buttonClass } from './ui/Button';
+import { SegmentedControl } from './ui/SegmentedControl';
 import { Switch } from './ui/Switch';
 import { Generate } from './Generate';
 
@@ -247,28 +248,18 @@ export function QrPreviewCard({
         </div>
 
         <div className="flex flex-col justify-between gap-3 border-t border-line pt-4 sm:flex-row sm:flex-wrap sm:items-center">
-          <div
-            className="segmented w-full sm:w-auto"
-            role="group"
-            aria-label="Error correction level"
-          >
-            <button
-              type="button"
-              onClick={() => setEcLevel('Q')}
-              aria-pressed={ecLevel === 'Q'}
-              className={`min-h-11 flex-1 sm:min-h-9 ${ecLevel === 'Q' ? 'bg-surface text-ink shadow-none' : ''}`}
-            >
-              Level Q (25%)
-            </button>
-            <button
-              type="button"
-              onClick={() => setEcLevel('H')}
-              aria-pressed={ecLevel === 'H'}
-              className={`min-h-11 flex-1 sm:min-h-9 ${ecLevel === 'H' ? 'bg-surface text-ink shadow-none' : ''}`}
-            >
-              Level H (30%)
-            </button>
-          </div>
+          <SegmentedControl
+            options={[
+              { label: 'Q · 25%', value: 'Q' },
+              { label: 'H · 30%', value: 'H' },
+            ]}
+            value={ecLevel}
+            onChange={setEcLevel}
+            ariaLabel="Error correction level"
+            fullWidth
+            size="sm"
+            className="w-full sm:w-auto"
+          />
 
           <Switch checked={includeCaption} onChange={setIncludeCaption} className="py-1">
             {selectedTemplate ? 'Stamp QR ID on card' : 'Print QR ID caption'}
