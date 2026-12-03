@@ -124,7 +124,7 @@ including table headers; no all-caps tracked labels.
 | `--radius-lg` | 20px |
 | `--radius-xl` | 26px |
 | `--radius-pill` | 999px |
-| Product card / control / sheet | 16px / 12px / 20px (`--radius-card`, `--radius-control`, `--radius-sheet`) |
+| Product card / control / sheet | 16px / 12px / 34px mobile · 20px desktop (`--radius-card`, `--radius-control`, `--radius-sheet`) |
 | Control height | 36px desktop / 44px mobile; icon 36 / 44 |
 | Large action | 44px desktop / 48px mobile |
 | Field height | 44px desktop / 48px mobile |
