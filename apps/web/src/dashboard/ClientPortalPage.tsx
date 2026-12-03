@@ -30,7 +30,7 @@ import { Button } from '../components/ui/Button';
 import { CardMixBar } from '../components/ui/CardMixBar';
 import { PageHeader } from '../components/ui/PageHeader';
 import { RollingStat } from '../components/ui/RollingStat';
-import { Switch } from '../components/ui/Switch';
+import { Checkbox } from '../components/ui/Checkbox';
 import { useToast } from '../components/ui/ToastStack';
 import { StatusText } from '../components/StatusText';
 import { ScanChart } from '../components/ScanChart';
@@ -759,14 +759,13 @@ export function ClientPortalPage({
                           <span className="text-[12px] text-muted tabular-nums">
                             {filteredLinks.length.toLocaleString()} shown
                           </span>
-                          <Switch
-                            size="sm"
+                          <Checkbox
                             checked={allFilteredSelected}
                             onChange={toggleAllFiltered}
                             className="min-h-[44px]"
                           >
                             Select all
-                          </Switch>
+                          </Checkbox>
                         </div>
 
                         <ul className="divide-y divide-line lg:hidden" aria-label="Assigned cards">
@@ -779,8 +778,7 @@ export function ClientPortalPage({
                                 className={cn('p-4', isChecked && 'bg-raised')}
                               >
                                 <div className="flex items-start gap-3">
-                                  <Switch
-                                    size="sm"
+                                  <Checkbox
                                     checked={isChecked}
                                     onChange={() => toggleRowSelection(item.id)}
                                     ariaLabel={`Select card ${item.code}`}
@@ -869,8 +867,7 @@ export function ClientPortalPage({
                             <thead>
                               <tr>
                                 <th scope="col" className="w-10">
-                                  <Switch
-                                    size="sm"
+                                  <Checkbox
                                     checked={allFilteredSelected}
                                     onChange={toggleAllFiltered}
                                     ariaLabel="Select all cards in this view"
@@ -903,8 +900,7 @@ export function ClientPortalPage({
                                     )}
                                   >
                                     <td onClick={(e) => e.stopPropagation()}>
-                                      <Switch
-                                        size="sm"
+                                      <Checkbox
                                         checked={isChecked}
                                         onChange={() => toggleRowSelection(item.id)}
                                         ariaLabel={`Select card ${item.code}`}

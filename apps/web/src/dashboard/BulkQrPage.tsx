@@ -32,6 +32,7 @@ import {
 import { CardTemplatePicker } from '../components/CardTemplatePicker';
 import { RollingCounter } from '../components/RollingCounter';
 import { LabelInput } from '../components/ui/LabelInput';
+import { Checkbox } from '../components/ui/Checkbox';
 import { Switch } from '../components/ui/Switch';
 import { useToast } from '../components/ui/ToastStack';
 import {
@@ -790,8 +791,7 @@ export function BulkQrPage() {
                   <li key={item.id} className={isChecked ? 'bg-accent-soft' : undefined}>
                     <div className="px-4 py-2.5">
                       <div className="flex items-center gap-2.5">
-                        <Switch
-                          size="sm"
+                        <Checkbox
                           checked={isChecked}
                           onChange={() => toggleRowSelection(item.id)}
                           ariaLabel={`Select ${item.code}`}
@@ -872,8 +872,7 @@ export function BulkQrPage() {
                 <thead>
                   <tr>
                     <th scope="col" className="w-16 pl-4 pr-2">
-                      <Switch
-                        size="sm"
+                      <Checkbox
                         checked={allSelected}
                         onChange={toggleAllRows}
                         ariaLabel="Select all generated QR codes"
@@ -909,8 +908,7 @@ export function BulkQrPage() {
                               className="h-3.5 w-3.5 shrink-0 text-faint"
                               aria-hidden="true"
                             />
-                            <Switch
-                              size="sm"
+                            <Checkbox
                               checked={isChecked}
                               onChange={() => toggleRowSelection(item.id)}
                               ariaLabel={`Select ${item.code}`}

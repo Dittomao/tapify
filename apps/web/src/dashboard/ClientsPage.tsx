@@ -29,7 +29,7 @@ import { Button } from '../components/ui/Button';
 import { ExpandButton } from '../components/ui/ExpandButton';
 import { PageHeader } from '../components/ui/PageHeader';
 import { LabelInput } from '../components/ui/LabelInput';
-import { Switch } from '../components/ui/Switch';
+import { Checkbox } from '../components/ui/Checkbox';
 import { useToast } from '../components/ui/ToastStack';
 import { RollingCounter } from '../components/RollingCounter';
 
@@ -1366,9 +1366,8 @@ export function ClientsPage() {
                               className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 border-b border-line px-3 py-2 text-[12px] transition-colors last:border-b-0 hover:bg-raised"
                             >
                               <span className="flex min-w-0 items-center gap-2.5">
-                                <Switch
+                                <Checkbox
                                   bare
-                                  size="sm"
                                   checked={checked}
                                   onChange={() => {
                                     setInitialPickedIds((prev) => {
@@ -1617,9 +1616,8 @@ export function ClientsPage() {
                               className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 border-b border-line px-3 py-2 text-[12px] transition-colors last:border-b-0 hover:bg-raised"
                             >
                               <span className="flex min-w-0 items-center gap-2.5">
-                                <Switch
+                                <Checkbox
                                   bare
-                                  size="sm"
                                   checked={assignPickedIds.has(q.id)}
                                   onChange={() =>
                                     setAssignPickedIds((prev) => {
@@ -1707,8 +1705,7 @@ export function ClientsPage() {
                           )}
                         >
                           <div className="flex min-w-0 items-start gap-2.5">
-                            <Switch
-                              size="sm"
+                            <Checkbox
                               checked={isChecked}
                               onChange={() => toggleDrawerQr(q.id)}
                               ariaLabel={`Select assigned QR ${q.code}`}
