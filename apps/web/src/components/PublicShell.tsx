@@ -1,8 +1,48 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from '../lib/router';
 import { cn } from '../lib/cn';
 import { BrandMark } from './BrandMark';
 import { ThemeToggle } from './ThemeToggle';
+
+function DefaultPublicShell({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  return (
+    <div data-ui="ios26" className="ui-public">
+      <header
+        className="ui-public-bar ui-glass ui-scroll-edge"
+        data-scrolled={scrolled ? 'true' : 'false'}
+      >
+        <Link to="/" className="ui-brand" aria-label="Tapify home">
+          <BrandMark className="h-7 w-7 text-ink" />
+          <span className="ui-wordmark">Tapify</span>
+        </Link>
+        <ThemeToggle className="h-11 w-11 lg:h-9 lg:w-9" />
+      </header>
+
+      <main className="ui-public-main">
+        <div className={cn('ui-public-content', className)}>{children}</div>
+      </main>
+
+      <footer className="ui-public-footer">
+        302 · no-store — the printed code never changes.
+      </footer>
+    </div>
+  );
+}
 
 export function PublicShell({
   children,
@@ -19,22 +59,8 @@ export function PublicShell({
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-canvas text-ink">
-      <header className="flex items-center justify-between px-5 py-4 sm:px-8">
-        <Link to="/" className="inline-flex min-h-11 items-center gap-2.5" aria-label="Tapify home">
-          <BrandMark className="h-7 w-7 text-ink" />
-          <span className="font-display text-[16px]">Tapify</span>
-        </Link>
-        <ThemeToggle className="h-11 w-11" />
-      </header>
-
-      <main className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6">
-        <div className={cn('w-full', className)}>{children}</div>
-      </main>
-
-      <footer className="px-5 pb-6 text-center text-[11px] text-muted">
-        302 · no-store — the printed code never changes.
-      </footer>
-    </div>
+    <DefaultPublicShell className={className}>
+      {children}
+    </DefaultPublicShell>
   );
 }

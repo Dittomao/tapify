@@ -1,0 +1,1103 @@
+/* ══ Tapify iOS 26 ═══════════════════════════════════════════
+   Scoped product skin. Every token and rule here is gated by
+   [data-ui="ios26"], so the frozen auth screens never see it.
+   The old paper/ledger palette stays on :root for /login and
+   /portal/login. See docs/design/ios26-direction.md. */
+
+[data-ui="ios26"] {
+  /* Colour — light */
+  --canvas: #f2f2f7;
+  --surface: #ffffff;
+  --raised: #f7f7fa;
+  --active: #e5e5ea;
+  --line: #d1d1d6;
+  --line-strong: #c7c7cc;
+  --ink: #000000;
+  --muted: #545456;
+  --faint: #6c6c70;
+  --accent: #0f766e;
+  --accent-soft: #d9f3ee;
+  --accent-ink: #064e45;
+  --positive: #1f7a36;
+  --positive-soft: #dff5e5;
+  --positive-ink: #0b3d1c;
+  --negative: #d70015;
+  --negative-soft: #ffe5e7;
+  --negative-ink: #5c0011;
+  --warning: #c93400;
+  --warning-soft: #fff1e0;
+  --warning-ink: #5c1a00;
+  --neutral-soft: #e9e9ee;
+  --neutral-ink: #3a3a3c;
+  --primary: #0b0b0c;
+  --primary-ink: #ffffff;
+  --focus: #0f766e;
+  --chart: #0f766e;
+  --chart-grid: #e5e5ea;
+
+  /* Glass */
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-strong: rgba(255, 255, 255, 0.88);
+  --glass-border: rgba(255, 255, 255, 0.65);
+  --glass-shadow: rgba(0, 0, 0, 0.1);
+
+  /* Geometry */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 26px;
+  --radius-pill: 999px;
+  /* Product radii consumed by the legacy .panel / .btn / .sheet classes. */
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --radius-sheet: 20px;
+
+  /* Shell */
+  --ui-sidebar-width: 248px;
+  --ui-inset: 12px;
+  --ui-toolbar-height: 56px;
+  --ui-tabbar-height: 64px;
+  --ui-content-max: 1280px;
+  --ui-shell-radius: 26px;
+
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root[data-theme="dark"] [data-ui="ios26"] {
+  --canvas: #000000;
+  --surface: #1c1c1e;
+  --raised: #2c2c2e;
+  --active: #3a3a3c;
+  --line: #38383a;
+  --line-strong: #48484a;
+  --ink: #ffffff;
+  --muted: #b0b0b8;
+  --faint: #8e8e93;
+  --accent: #5eead4;
+  --accent-soft: #133b36;
+  --accent-ink: #a7f3e8;
+  --positive: #30d158;
+  --positive-soft: #12351f;
+  --positive-ink: #b7f7c8;
+  --negative: #ff453a;
+  --negative-soft: #3a1212;
+  --negative-ink: #ffd5d2;
+  --warning: #ffb340;
+  --warning-soft: #3a2a0a;
+  --warning-ink: #ffe0a3;
+  --neutral-soft: #2c2c2e;
+  --neutral-ink: #d1d1d6;
+  --primary: #ffffff;
+  --primary-ink: #000000;
+  --focus: #5eead4;
+  --chart: #5eead4;
+  --chart-grid: #2c2c2e;
+  --glass: rgba(28, 28, 30, 0.72);
+  --glass-strong: rgba(28, 28, 30, 0.88);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-shadow: rgba(0, 0, 0, 0.5);
+}
+
+/* ── Type ────────────────────────────────────────────────────
+   Satoshi runs the app. Tanker survives on the wordmark only. */
+[data-ui="ios26"] :where(h1, h2, h3, h4) {
+  font-family: var(--font-body);
+  text-wrap: balance;
+}
+
+[data-ui="ios26"] h1 {
+  font-size: 26px;
+  line-height: 30px;
+}
+
+@media (min-width: 1024px) {
+  [data-ui="ios26"] h1 {
+    font-size: 30px;
+    line-height: 34px;
+  }
+}
+
+[data-ui="ios26"] h2 {
+  font-size: 20px;
+  line-height: 24px;
+}
+
+[data-ui="ios26"] h3 {
+  font-size: 17px;
+  line-height: 22px;
+}
+
+[data-ui="ios26"] h4 {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+/* The legacy base layer pins heading weight and tracking with !important.
+   Match it from inside the same layer so app headings can be 700/600. */
+@layer base {
+  [data-ui="ios26"] h1 {
+    font-weight: 700 !important;
+    letter-spacing: -0.02em !important;
+  }
+
+  [data-ui="ios26"] h2 {
+    font-weight: 600 !important;
+    letter-spacing: -0.01em !important;
+  }
+
+  [data-ui="ios26"] h3 {
+    font-weight: 600 !important;
+    letter-spacing: -0.005em !important;
+  }
+
+  [data-ui="ios26"] h4 {
+    font-weight: 600 !important;
+    letter-spacing: 0 !important;
+  }
+}
+
+[data-ui="ios26"] .ui-page-title {
+  font-family: var(--font-body);
+  font-size: 26px;
+  line-height: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+@media (min-width: 1024px) {
+  [data-ui="ios26"] .ui-page-title {
+    font-size: 30px;
+    line-height: 34px;
+  }
+}
+
+[data-ui="ios26"] .ui-section-title {
+  font-family: var(--font-body);
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* The old display face is retired on app surfaces. */
+[data-ui="ios26"] .font-display:not(.ui-wordmark),
+[data-ui="ios26"] .panel-title {
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 22px;
+}
+
+[data-ui="ios26"] .ui-wordmark {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+  line-height: 20px;
+}
+
+[data-ui="ios26"] .label,
+[data-ui="ios26"] .ui-label {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+[data-ui="ios26"] .hint,
+[data-ui="ios26"] .ui-meta {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+[data-ui="ios26"] .btn {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+[data-ui="ios26"] .btn-sm {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+[data-ui="ios26"] .input,
+[data-ui="ios26"] .select,
+[data-ui="ios26"] .textarea {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+@media (max-width: 640px) {
+  [data-ui="ios26"] .input,
+  [data-ui="ios26"] .select,
+  [data-ui="ios26"] .textarea {
+    font-size: 16px;
+  }
+}
+
+[data-ui="ios26"] .kpi-value {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 34px;
+}
+
+[data-ui="ios26"] .num,
+[data-ui="ios26"] .mono-id,
+[data-ui="ios26"] .kpi-value,
+[data-ui="ios26"] [data-numeric],
+[data-ui="ios26"] output,
+[data-ui="ios26"] time {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui="ios26"] .mono-id {
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 20px;
+}
+
+/* Page agents still write rounded-card / rounded-control / rounded-sheet
+   in old markup. Map those utilities to the iOS radii inside the shell so
+   the grouped surfaces update without a markup sweep. */
+[data-ui="ios26"] .rounded-card {
+  border-radius: var(--radius-card);
+}
+
+[data-ui="ios26"] .rounded-control {
+  border-radius: var(--radius-control);
+}
+
+[data-ui="ios26"] .rounded-sheet {
+  border-radius: var(--radius-sheet);
+}
+
+[data-ui="ios26"] .rounded-t-sheet {
+  border-top-left-radius: var(--radius-sheet);
+  border-top-right-radius: var(--radius-sheet);
+}
+
+/* ── Page header ─────────────────────────────────────────── */
+[data-ui="ios26"] .ui-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (min-width: 640px) {
+  [data-ui="ios26"] .ui-page-header {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+  }
+}
+
+[data-ui="ios26"] .ui-page-header-text {
+  min-width: 0;
+}
+
+[data-ui="ios26"] .ui-page-desc {
+  max-width: 68ch;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+[data-ui="ios26"] .ui-page-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 10px;
+}
+
+[data-ui="ios26"] .ui-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Material utilities ──────────────────────────────────── */
+[data-ui="ios26"] .ui-glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid color-mix(in srgb, var(--glass-border) 80%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--glass-border),
+    0 0 0 1px color-mix(in srgb, var(--ink) 5%, transparent),
+    0 24px 48px -32px var(--glass-shadow);
+}
+
+[data-ui="ios26"] .ui-glass-strong {
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(40px) saturate(180%);
+  backdrop-filter: blur(40px) saturate(180%);
+  border: 1px solid color-mix(in srgb, var(--glass-border) 80%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--glass-border),
+    0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent),
+    0 40px 80px -36px var(--glass-shadow);
+}
+
+[data-ui="ios26"] .ui-group {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+[data-ui="ios26"] .ui-inset {
+  background: var(--raised);
+  border-radius: var(--radius-control);
+}
+
+[data-ui="ios26"] .ui-scroll-edge {
+  transition:
+    background-color 200ms ease,
+    box-shadow 200ms ease,
+    border-color 200ms ease;
+}
+
+[data-ui="ios26"] .ui-scroll-edge[data-scrolled="true"] {
+  background: var(--glass-strong);
+  border-color: color-mix(in srgb, var(--line) 55%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--glass-border),
+    0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent),
+    0 12px 32px -24px var(--glass-shadow);
+}
+
+[data-ui="ios26"] ::selection {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+[data-ui="ios26"] :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[data-ui="ios26"] {
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+[data-ui="ios26"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+[data-ui="ios26"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-ui="ios26"] ::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: 999px;
+}
+
+/* ── App shell ───────────────────────────────────────────── */
+[data-ui="ios26"].ui-app {
+  min-height: 100dvh;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+[data-ui="ios26"] .ui-main {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+
+[data-ui="ios26"] .ui-skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 80;
+  transform: translateY(-180%);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  padding: 10px 14px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  transition: transform 160ms ease;
+}
+
+[data-ui="ios26"] .ui-skip-link:focus,
+[data-ui="ios26"] .ui-skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+/* Sidebar */
+[data-ui="ios26"] .ui-sidebar {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  [data-ui="ios26"] .ui-sidebar {
+    position: fixed;
+    top: var(--ui-inset);
+    bottom: var(--ui-inset);
+    left: var(--ui-inset);
+    z-index: 40;
+    display: flex;
+    width: var(--ui-sidebar-width);
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--ui-shell-radius);
+  }
+
+  [data-ui="ios26"] .ui-main {
+    padding-left: calc(var(--ui-sidebar-width) + (var(--ui-inset) * 2));
+  }
+}
+
+[data-ui="ios26"] .ui-sidebar-head,
+[data-ui="ios26"] .ui-sheet-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 64px;
+  padding: 0 10px 0 16px;
+}
+
+[data-ui="ios26"] .ui-brand {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+}
+
+[data-ui="ios26"] .ui-brand svg {
+  flex: none;
+}
+
+[data-ui="ios26"] .ui-sidebar-nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 12px 16px;
+}
+
+[data-ui="ios26"] .ui-nav-group + .ui-nav-group {
+  margin-top: 20px;
+}
+
+[data-ui="ios26"] .ui-nav-group-label {
+  padding: 0 10px 6px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+[data-ui="ios26"] .ui-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+[data-ui="ios26"] .ui-nav-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: left;
+  text-decoration: none;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+[data-ui="ios26"] .ui-nav-item svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--faint);
+  transition: color 160ms ease;
+}
+
+@media (hover: hover) {
+  [data-ui="ios26"] .ui-nav-item:hover {
+    background: var(--active);
+    color: var(--ink);
+  }
+
+  [data-ui="ios26"] .ui-nav-item:hover svg {
+    color: var(--ink);
+  }
+}
+
+[data-ui="ios26"] .ui-nav-item[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+[data-ui="ios26"] .ui-nav-item[aria-current="page"] svg {
+  color: var(--accent);
+}
+
+[data-ui="ios26"] .ui-sidebar-foot {
+  flex: none;
+  padding: 12px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+
+[data-ui="ios26"] .ui-policy {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: 10px 12px;
+}
+
+[data-ui="ios26"] .ui-policy-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+[data-ui="ios26"] .ui-policy-head svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+
+[data-ui="ios26"] .ui-policy-code {
+  margin-top: 5px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+}
+
+[data-ui="ios26"] .ui-policy-note {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+[data-ui="ios26"] .ui-account {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+[data-ui="ios26"] .ui-account-email {
+  overflow: hidden;
+  padding: 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-ui="ios26"] .ui-signout {
+  display: flex;
+  width: 100%;
+  height: 44px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  border-radius: var(--radius-control);
+  padding: 0 10px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: left;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+[data-ui="ios26"] .ui-signout svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+@media (hover: hover) {
+  [data-ui="ios26"] .ui-signout:hover {
+    background: var(--active);
+    color: var(--ink);
+  }
+}
+
+/* Toolbar */
+[data-ui="ios26"] .ui-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 35;
+  flex: none;
+  padding-top: env(safe-area-inset-top);
+}
+
+@media (min-width: 1024px) {
+  [data-ui="ios26"] .ui-toolbar {
+    top: var(--ui-inset);
+    width: calc(100% - (var(--ui-inset) * 2));
+    max-width: var(--ui-content-max);
+    margin: var(--ui-inset) auto 0;
+    border-radius: 18px;
+    padding-top: 0;
+  }
+}
+
+[data-ui="ios26"] .ui-toolbar-inner {
+  display: flex;
+  height: calc(var(--ui-toolbar-height) - 2px);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 10px 0 8px;
+}
+
+@media (min-width: 1024px) {
+  [data-ui="ios26"] .ui-toolbar-inner {
+    padding: 0 12px 0 18px;
+  }
+}
+
+[data-ui="ios26"] .ui-toolbar-lead {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+[data-ui="ios26"] .ui-toolbar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-ui="ios26"] .ui-menu-button {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+[data-ui="ios26"] .ui-menu-button svg {
+  width: 21px;
+  height: 21px;
+}
+
+@media (hover: hover) {
+  [data-ui="ios26"] .ui-menu-button:hover {
+    background: var(--active);
+    color: var(--ink);
+  }
+}
+
+@media (min-width: 1024px) {
+  [data-ui="ios26"] .ui-menu-button {
+    display: none;
+  }
+}
+
+[data-ui="ios26"] .ui-breadcrumb {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+[data-ui="ios26"] .ui-breadcrumb a,
+[data-ui="ios26"] .ui-breadcrumb-link {
+  min-width: 0;
+  max-width: 10rem;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 160ms ease;
+}
+
+[data-ui="ios26"] .ui-breadcrumb a:hover {
+  color: var(--ink);
+}
+
+[data-ui="ios26"] .ui-breadcrumb-sep {
+  flex: none;
+  color: var(--faint);
+  user-select: none;
+}
+
+[data-ui="ios26"] .ui-breadcrumb-current {
+  max-width: 14rem;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Content */
+[data-ui="ios26"] .ui-content {
+  width: 100%;
+  max-width: var(--ui-content-max);
+  flex: 1;
+  margin: 0 auto;
+  padding: 20px 16px calc(var(--ui-tabbar-height) + 40px + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 640px) {
+  [data-ui="ios26"] .ui-content {
+    padding: 24px 24px calc(var(--ui-tabbar-height) + 48px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 1024px) {
+  [data-ui="ios26"] .ui-content {
+    padding: 28px 28px 48px;
+  }
+}
+
+/* Mobile navigation sheet */
+[data-ui="ios26"] .ui-mobile-nav {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+
+[data-ui="ios26"] .ui-scrim {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  background: rgba(0, 0, 0, 0.36);
+  animation: ui-fade-in 180ms ease-out both;
+}
+
+[data-ui="ios26"] .ui-mobile-sheet {
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  left: 8px;
+  display: flex;
+  max-height: 88dvh;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--ui-shell-radius) var(--ui-shell-radius) 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: ui-sheet-up 260ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+[data-ui="ios26"] .ui-grabber {
+  width: 36px;
+  height: 5px;
+  flex: none;
+  margin: 6px auto 0;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+[data-ui="ios26"] .ui-mobile-sheet .ui-sidebar-foot {
+  padding-bottom: 12px;
+}
+
+[data-ui="ios26"] .ui-sheet-close {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+}
+
+[data-ui="ios26"] .ui-sheet-close:hover {
+  background: var(--active);
+  color: var(--ink);
+}
+
+[data-ui="ios26"] .ui-sheet-close svg {
+  width: 19px;
+  height: 19px;
+}
+
+@media (min-width: 1024px) {
+  [data-ui="ios26"] .ui-mobile-nav {
+    display: none;
+  }
+}
+
+/* Bottom tab bar */
+[data-ui="ios26"] .ui-mobile-tabs {
+  position: fixed;
+  right: 8px;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  left: 8px;
+  z-index: 40;
+  display: grid;
+  height: var(--ui-tabbar-height);
+  align-items: stretch;
+  border-radius: 22px;
+  padding: 0 6px;
+}
+
+[data-ui="ios26"] .ui-tab-item {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 13px;
+  text-decoration: none;
+}
+
+[data-ui="ios26"] .ui-tab-icon {
+  display: grid;
+  width: 38px;
+  height: 26px;
+  place-items: center;
+  border-radius: 999px;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+[data-ui="ios26"] .ui-tab-item svg {
+  width: 20px;
+  height: 20px;
+}
+
+[data-ui="ios26"] .ui-tab-item[aria-current="page"] {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+[data-ui="ios26"] .ui-tab-item[aria-current="page"] .ui-tab-icon {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+@media (min-width: 1024px) {
+  [data-ui="ios26"] .ui-mobile-tabs {
+    display: none;
+  }
+}
+
+/* ── Public shell ────────────────────────────────────────── */
+[data-ui="ios26"].ui-public {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+[data-ui="ios26"] .ui-public-bar {
+  position: sticky;
+  top: 12px;
+  z-index: 30;
+  display: flex;
+  width: calc(100% - 24px);
+  max-width: var(--ui-content-max);
+  height: var(--ui-toolbar-height);
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px auto 0;
+  border-radius: 18px;
+  padding: 0 10px 0 16px;
+}
+
+@media (max-width: 639px) {
+  [data-ui="ios26"] .ui-public-bar {
+    top: 8px;
+    width: calc(100% - 16px);
+    margin-top: 8px;
+    border-radius: 16px;
+  }
+}
+
+[data-ui="ios26"] .ui-public-main {
+  display: flex;
+  width: 100%;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+@media (min-width: 640px) {
+  [data-ui="ios26"] .ui-public-main {
+    padding: 32px 24px;
+  }
+}
+
+[data-ui="ios26"] .ui-public-content {
+  width: 100%;
+}
+
+[data-ui="ios26"] .ui-public-content:not([class*="max-w-"]) {
+  max-width: 560px;
+}
+
+[data-ui="ios26"] .ui-public-footer {
+  padding: 0 16px calc(20px + env(safe-area-inset-bottom));
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* ── Motion ──────────────────────────────────────────────── */
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ui-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── Fallbacks ───────────────────────────────────────────── */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-ui="ios26"] .ui-glass,
+  [data-ui="ios26"] .ui-glass-strong {
+    background: var(--surface);
+  }
+
+  [data-ui="ios26"] .ui-scroll-edge[data-scrolled="true"] {
+    background: var(--surface);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-ui="ios26"] .ui-glass,
+  [data-ui="ios26"] .ui-glass-strong,
+  [data-ui="ios26"] .ui-scroll-edge[data-scrolled="true"] {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="ios26"] .ui-scrim,
+  [data-ui="ios26"] .ui-mobile-sheet {
+    animation: none;
+  }
+
+  [data-ui="ios26"] .ui-skip-link,
+  [data-ui="ios26"] .ui-nav-item,
+  [data-ui="ios26"] .ui-nav-item svg,
+  [data-ui="ios26"] .ui-tab-icon,
+  [data-ui="ios26"] .ui-scroll-edge,
+  [data-ui="ios26"] .ui-menu-button,
+  [data-ui="ios26"] .ui-signout {
+    transition-duration: 0.01ms;
+  }
+}
+
+@media (prefers-contrast: more) {
+  [data-ui="ios26"] .ui-glass,
+  [data-ui="ios26"] .ui-glass-strong {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--ink);
+  }
+
+  [data-ui="ios26"] .ui-nav-item[aria-current="page"],
+  [data-ui="ios26"] .ui-tab-item[aria-current="page"] .ui-tab-icon {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+  }
+}
+
+@media (forced-colors: active) {
+  [data-ui="ios26"] .ui-glass,
+  [data-ui="ios26"] .ui-glass-strong,
+  [data-ui="ios26"] .ui-scroll-edge[data-scrolled="true"] {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  [data-ui="ios26"] .ui-nav-item[aria-current="page"],
+  [data-ui="ios26"] .ui-tab-item[aria-current="page"],
+  [data-ui="ios26"] .ui-tab-item[aria-current="page"] .ui-tab-icon {
+    border: 1px solid Highlight;
+    color: Highlight;
+  }
+
+  [data-ui="ios26"] .ui-policy {
+    border: 1px solid CanvasText;
+  }
+
+  [data-ui="ios26"] :focus-visible {
+    outline: 2px solid Highlight;
+  }
+}

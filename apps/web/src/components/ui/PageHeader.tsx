@@ -17,22 +17,28 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        'flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between',
+        'ui-page-header flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between',
         className
       )}
     >
-      <div className="min-w-0">
-        <h1 className="break-words text-[1.5rem] leading-[1.1] text-ink sm:text-[1.75rem]">
+      <div className="ui-page-header-text min-w-0">
+        <h1 className="ui-page-title break-words text-[1.5rem] leading-[1.1] text-ink sm:text-[1.75rem]">
           {title}
         </h1>
         {description && (
-          <p className="mt-1.5 max-w-[68ch] text-[0.8125rem] leading-6 text-muted">
+          <p className="ui-page-desc mt-1.5 max-w-[68ch] text-[0.8125rem] leading-6 text-muted">
             {description}
           </p>
         )}
-        {meta && <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">{meta}</div>}
+        {meta && (
+          <div className="ui-page-meta mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+            {meta}
+          </div>
+        )}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && (
+        <div className="ui-page-actions flex flex-wrap items-center gap-2">{actions}</div>
+      )}
     </header>
   );
 }
