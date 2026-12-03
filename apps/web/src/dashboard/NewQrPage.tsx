@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { generateCode } from '@tapify/core';
 import { api } from '../lib/api';
 import { useRouter } from '../lib/router';
@@ -113,8 +113,8 @@ export function NewQrPage() {
               <ExpandButton
                 type="submit"
                 label="Create unassigned QR"
-                icon={Plus}
-                tone="accent"
+                icon={Check}
+                tone="success"
                 expandWidth={232}
                 disabled={submitting}
               />
@@ -122,7 +122,7 @@ export function NewQrPage() {
                 to="/admin"
                 label="Cancel"
                 icon={X}
-                tone="accent"
+                tone="danger"
                 expandWidth={110}
                 className="self-start sm:self-auto"
               />

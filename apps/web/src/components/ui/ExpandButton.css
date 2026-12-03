@@ -11,19 +11,19 @@
   width: var(--ub-size, 50px);
   height: var(--ub-size, 50px);
   border-radius: 50%;
-  background-color: var(--ink);
+  background-color: var(--ub-base, var(--ink));
   border: none;
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
+  box-shadow: 0 0 0 1px var(--ub-ring, color-mix(in srgb, var(--ink) 12%, transparent));
   cursor: pointer;
   transition-duration: 0.3s;
   overflow: hidden;
   position: relative;
   flex: none;
-  color: var(--surface);
+  color: var(--ub-base-fg, var(--surface));
   font-family: var(--font-body);
 }
 
@@ -41,7 +41,7 @@
   transition-duration: 0.3s;
   background-color: var(--ub-hover);
   color: var(--ub-hover-fg);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ub-hover) 55%, transparent);
+  box-shadow: 0 0 0 1px var(--ub-hover-ring, color-mix(in srgb, var(--ub-hover) 55%, transparent));
 }
 
 .ub-btn:not(:disabled):hover .ub-icon,
@@ -85,6 +85,25 @@
 .ub-btn[data-tone='warning'] {
   --ub-hover: var(--warning);
   --ub-hover-fg: var(--primary-ink);
+}
+
+/* Static tones keep their colour through the open animation. */
+.ub-btn[data-tone='success'] {
+  --ub-base: #b7e4a8;
+  --ub-base-fg: #0b2f1a;
+  --ub-hover: #b7e4a8;
+  --ub-hover-fg: #0b2f1a;
+  --ub-ring: color-mix(in srgb, #b7e4a8 55%, transparent);
+  --ub-hover-ring: color-mix(in srgb, #b7e4a8 55%, transparent);
+}
+
+.ub-btn[data-tone='danger'] {
+  --ub-base: var(--negative);
+  --ub-base-fg: var(--primary-ink);
+  --ub-hover: var(--negative);
+  --ub-hover-fg: var(--primary-ink);
+  --ub-ring: color-mix(in srgb, var(--negative) 45%, transparent);
+  --ub-hover-ring: color-mix(in srgb, var(--negative) 45%, transparent);
 }
 
 .ub-btn:focus-visible {

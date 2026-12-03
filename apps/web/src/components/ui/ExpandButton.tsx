@@ -13,7 +13,7 @@ import './ExpandButton.css';
    original's: the circle widens into a pill while the icon grows
    and drops out of the bottom and the label rises into the top. */
 
-type ExpandTone = 'accent' | 'positive' | 'warning';
+type ExpandTone = 'accent' | 'positive' | 'warning' | 'success' | 'danger';
 
 export interface ExpandButtonProps {
   /** The pill's label; also the accessible name unless ariaLabel is set. */
