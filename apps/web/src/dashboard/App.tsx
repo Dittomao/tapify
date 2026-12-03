@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import type { UserRole } from '@tapify/core';
 import { api, setAuthToken, type AuthSessionResponse } from '../lib/api';
 import { RouterProvider, useRouter } from '../lib/router';
-import { AppShell } from '../components/AppShell';
+import { AppShell, type AppShellBreadcrumb } from '../components/AppShell';
 import { ExpandButton } from '../components/ui/ExpandButton';
 import { LoginPage } from './LoginPage';
 import { OverviewPage } from './OverviewPage';
@@ -203,101 +203,57 @@ function TapifyRoutes() {
     />
   );
 
-  // /admin/manage
-  if (pathname === '/admin/manage') {
-    return (
-      <AppShell
-        breadcrumbs={[
-          { label: 'Overview', to: '/admin' },
-          { label: 'Cards' },
-        ]}
-        primaryAction={newQrButton}
-        adminEmail={adminEmail}
-        onLogout={handleLogout}
-      >
-        <ManageQrsPage />
-      </AppShell>
-    );
-  }
+  // One persistent AppShell for every admin route. Keeping the shell at the
+  // same tree position preserves its state and lets the page content change
+  // inside it, which is what makes the route transition a content crossfade.
+  let shellBreadcrumbs: AppShellBreadcrumb[] = [{ label: 'Overview' }];
+  let shellPrimaryAction: ReactNode = newQrButton;
+  let shellPage: ReactNode = <OverviewPage />;
 
-  // /admin/clients
-  if (pathname === '/admin/clients') {
-    return (
-      <AppShell
-        breadcrumbs={[
-          { label: 'Overview', to: '/admin' },
-          { label: 'Clients' },
-        ]}
-        primaryAction={newQrButton}
-        adminEmail={adminEmail}
-        onLogout={handleLogout}
-      >
-        <ClientsPage />
-      </AppShell>
-    );
-  }
-
-  // /admin/qr/new
-  if (pathname === '/admin/qr/new') {
-    return (
-      <AppShell
-        breadcrumbs={[
-          { label: 'Overview', to: '/admin' },
-          { label: 'New QR code' },
-        ]}
-        adminEmail={adminEmail}
-        onLogout={handleLogout}
-      >
-        <NewQrPage />
-      </AppShell>
-    );
-  }
-
-  // /admin/qr/bulk
-  if (pathname === '/admin/qr/bulk') {
-    return (
-      <AppShell
-        breadcrumbs={[
-          { label: 'Overview', to: '/admin' },
-          { label: 'Bulk generate' },
-        ]}
-        primaryAction={newQrButton}
-        adminEmail={adminEmail}
-        onLogout={handleLogout}
-      >
-        <BulkQrPage />
-      </AppShell>
-    );
-  }
-
-  // /admin/qr/:id
   const detailMatch = pathname.match(/^\/admin\/qr\/(\d+)\/?$/);
-  if (detailMatch?.[1]) {
+
+  if (pathname === '/admin/manage') {
+    shellBreadcrumbs = [
+      { label: 'Overview', to: '/admin' },
+      { label: 'Cards' },
+    ];
+    shellPage = <ManageQrsPage />;
+  } else if (pathname === '/admin/clients') {
+    shellBreadcrumbs = [
+      { label: 'Overview', to: '/admin' },
+      { label: 'Clients' },
+    ];
+    shellPage = <ClientsPage />;
+  } else if (pathname === '/admin/qr/new') {
+    shellBreadcrumbs = [
+      { label: 'Overview', to: '/admin' },
+      { label: 'New QR code' },
+    ];
+    shellPrimaryAction = null;
+    shellPage = <NewQrPage />;
+  } else if (pathname === '/admin/qr/bulk') {
+    shellBreadcrumbs = [
+      { label: 'Overview', to: '/admin' },
+      { label: 'Bulk generate' },
+    ];
+    shellPage = <BulkQrPage />;
+  } else if (detailMatch?.[1]) {
     const id = Number(detailMatch[1]);
-    return (
-      <AppShell
-        breadcrumbs={[
-          { label: 'Cards', to: '/admin/manage' },
-          { label: `QR #${id}` },
-        ]}
-        primaryAction={newQrButton}
-        adminEmail={adminEmail}
-        onLogout={handleLogout}
-      >
-        <QrDetailPage qrId={id} />
-      </AppShell>
-    );
+    shellBreadcrumbs = [
+      { label: 'Cards', to: '/admin/manage' },
+      { label: `QR #${id}` },
+    ];
+    shellPage = <QrDetailPage qrId={id} />;
   }
 
-  // Default: / or /admin
   return (
     <AppShell
-      breadcrumbs={[{ label: 'Overview' }]}
-      primaryAction={newQrButton}
+      breadcrumbs={shellBreadcrumbs}
+      primaryAction={shellPrimaryAction}
       adminEmail={adminEmail}
       onLogout={handleLogout}
     >
-      <OverviewPage />
+      {shellPage}
     </AppShell>
   );
 }

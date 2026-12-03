@@ -2269,6 +2269,14 @@ html[data-vt='qr-close']::view-transition-image-pair(qr-preview) {
 }
 ```
 
+**Implementation note (verified during the Foundation 4 pass).** `::view-transition-*` pseudo-elements
+inherit from the document root element, not from a `[data-ui="ios26"]` element inside `<body>`. The
+page-transition rules above therefore cannot read the scoped `--motion-page-*` tokens directly. The
+implementation mirrors the four page values (`--motion-page-out`, `--motion-page-in`,
+`--motion-ease-out`, `--motion-ease-in`) on `html[data-vt]` for the lifetime of a transition only.
+Because the attribute is set by the router and removed in `finally`, the auth routes still never carry
+a motion token. The scoped token block remains the single source for every other value.
+
 ---
 
 ## Appendix B — Spring math and linear() generation

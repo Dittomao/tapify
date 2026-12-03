@@ -1,0 +1,282 @@
+/* ══ Tapify iOS 26 motion ══════════════════════════════════
+   The single source of motion values. Every token and rule is
+   scoped to [data-ui="ios26"], except the page-transition
+   pseudo-elements, which the router gates with html[data-vt].
+   The frozen auth screens receive neither attribute.
+
+   Source of truth: docs/design/ios26-motion.md. */
+
+[data-ui="ios26"] {
+  /* Duration */
+  --motion-instant: 0ms;
+  --motion-press: 120ms;
+  --motion-hover: 120ms;
+  --motion-fast: 160ms;
+  --motion-ui: 200ms;
+  --motion-panel: 240ms;
+  --motion-sheet-in: 360ms;
+  --motion-sheet-out: 240ms;
+  --motion-page-out: 160ms;
+  --motion-page-in: 240ms;
+  --motion-shared: 360ms;
+  --motion-chart: 400ms;
+  --motion-data: 320ms;
+  --motion-toast-in: 200ms;
+  --motion-toast-out: 160ms;
+  --motion-skeleton: 160ms;
+
+  /* Easing. Only these five curves, plus linear for progress. */
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --motion-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --motion-ease-spring: linear(
+    0,
+    0.0432 4.2%,
+    0.1402 8.3%,
+    0.2575 12.5%,
+    0.3764 16.7%,
+    0.4867 20.8%,
+    0.584 25%,
+    0.667 29.2%,
+    0.7361 33.3%,
+    0.7925 37.5%,
+    0.838 41.7%,
+    0.8743 45.8%,
+    0.9029 50%,
+    0.9254 54.2%,
+    0.9428 58.3%,
+    0.9564 62.5%,
+    0.9668 66.7%,
+    0.9748 70.8%,
+    0.9809 75%,
+    0.9856 79.2%,
+    0.9892 83.3%,
+    0.9918 87.5%,
+    0.9939 91.7%,
+    0.9954 95.8%,
+    1
+  );
+  --motion-ease-linear: linear;
+
+  /* Distance and scale */
+  --motion-distance-1: 4px;
+  --motion-distance-2: 8px;
+  --motion-distance-3: 12px;
+  --motion-distance-4: 16px;
+  --motion-distance-dialog: 24px;
+  --motion-scale-press: 0.97;
+  --motion-scale-press-sm: 0.94;
+  --motion-scale-enter: 0.98;
+  --motion-scale-exit: 0.99;
+  --motion-scale-drag: 1.015;
+  --motion-scale-surface: 0.985;
+
+  /* Material and stagger */
+  --motion-opacity-scrim: 0.32;
+  --motion-stagger: 40ms;
+  --motion-stagger-max: 6;
+  --motion-stagger-total: 200ms;
+  --motion-blur-nav: 24px;
+  --motion-blur-overlay: 24px;
+}
+
+/* ── Page transitions ────────────────────────────────────────
+   ::view-transition-* pseudo-elements inherit from the document
+   root, not from [data-ui="ios26"] inside <body>. Mirror only the
+   page values on html while a transition runs, so the values reach
+   the pseudo tree and the auth routes still never carry a motion
+   token. This is the one duplication in the file. */
+html[data-vt] {
+  --motion-page-out: 160ms;
+  --motion-page-in: 240ms;
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* The fixed shell is lifted out of the root snapshot and frozen. */
+html[data-vt] [data-ui="ios26"] .ui-sidebar {
+  view-transition-name: app-sidebar;
+}
+
+html[data-vt] [data-ui="ios26"] .ui-toolbar {
+  view-transition-name: app-topbar;
+}
+
+html[data-vt] [data-ui="ios26"] .ui-mobile-tabs {
+  view-transition-name: app-tabbar;
+}
+
+html[data-vt]::view-transition-old(app-sidebar),
+html[data-vt]::view-transition-new(app-sidebar),
+html[data-vt]::view-transition-old(app-topbar),
+html[data-vt]::view-transition-new(app-topbar),
+html[data-vt]::view-transition-old(app-tabbar),
+html[data-vt]::view-transition-new(app-tabbar) {
+  animation: none;
+}
+
+/* The root carries the content and the canvas ground. It is
+   viewport-sized, so it crossfades and never translates. */
+html[data-vt]::view-transition-old(root) {
+  animation: motion-page-out var(--motion-page-out) var(--motion-ease-in) both;
+}
+
+html[data-vt]::view-transition-new(root) {
+  animation: motion-page-in var(--motion-page-in) var(--motion-ease-out) both;
+}
+
+@keyframes motion-page-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-page-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The toolbar's material must not transition while the shell is
+   snapshotted; the state change snaps under the frozen chrome. */
+html[data-vt] [data-ui="ios26"] .ui-scroll-edge {
+  transition: none;
+}
+
+/* Scroll edge: opacity/colour only, token timing, no size change. */
+[data-ui="ios26"] .ui-scroll-edge {
+  transition:
+    background-color var(--motion-fast) var(--motion-ease-out),
+    border-color var(--motion-fast) var(--motion-ease-out),
+    box-shadow var(--motion-fast) var(--motion-ease-out);
+}
+
+/* Fallback when document.startViewTransition is unavailable: the
+   router commits first and marks main with data-route-fade. */
+@keyframes motion-route-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+[data-ui="ios26"] [data-route-fade="fast"] {
+  animation: motion-route-fade var(--motion-fast) var(--motion-ease-out) both;
+}
+
+/* Route announcer: visually hidden, still announced. */
+[data-ui="ios26"] .ui-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Reduced motion ──────────────────────────────────────────
+   Collapse distance and scale, keep short opacity feedback, and
+   make positional controls jump. The router skips view transitions
+   entirely; these rules are the CSS safety net if one runs. */
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="ios26"] {
+    --motion-distance-1: 0px;
+    --motion-distance-2: 0px;
+    --motion-distance-3: 0px;
+    --motion-distance-4: 0px;
+    --motion-distance-dialog: 0px;
+    --motion-scale-press: 1;
+    --motion-scale-press-sm: 1;
+    --motion-scale-enter: 1;
+    --motion-scale-exit: 1;
+    --motion-scale-drag: 1;
+    --motion-scale-surface: 1;
+    --motion-stagger: 0ms;
+    --motion-stagger-total: 0ms;
+    --motion-page-out: 100ms;
+    --motion-page-in: 120ms;
+    --motion-sheet-in: 120ms;
+    --motion-sheet-out: 100ms;
+    --motion-shared: 0ms;
+    --motion-chart: 0ms;
+    --motion-data: 0ms;
+    --motion-toast-in: 120ms;
+    --motion-toast-out: 100ms;
+    --motion-skeleton: 80ms;
+  }
+
+  html[data-vt] {
+    --motion-page-out: 100ms;
+    --motion-page-in: 120ms;
+  }
+
+  [data-ui="ios26"] .segmented-thumb,
+  [data-ui="ios26"] .tab-indicator,
+  [data-ui="ios26"] .nav-pill,
+  [data-ui="ios26"] .switch-knob {
+    transition: none;
+  }
+}
+
+/* ── Reduced transparency ────────────────────────────────────
+   Glass chrome becomes opaque. The content surfaces are already
+   opaque, so only the shell needs the fallback. */
+@media (prefers-reduced-transparency: reduce) {
+  [data-ui="ios26"] .ui-sidebar,
+  [data-ui="ios26"] .ui-toolbar,
+  [data-ui="ios26"] .ui-mobile-tabs,
+  [data-ui="ios26"] .ui-mobile-sheet,
+  [data-ui="ios26"] .ui-public-bar {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--line-strong);
+  }
+}
+
+/* Safari has no prefers-reduced-transparency support; increased
+   contrast is the proxy for an opaque, strongly edged shell. */
+@media (prefers-contrast: more) {
+  [data-ui="ios26"] .ui-sidebar,
+  [data-ui="ios26"] .ui-toolbar,
+  [data-ui="ios26"] .ui-mobile-tabs,
+  [data-ui="ios26"] .ui-mobile-sheet,
+  [data-ui="ios26"] .ui-public-bar {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--ink);
+  }
+
+  [data-ui="ios26"] :focus-visible {
+    outline-width: 3px;
+  }
+}
+
+/* ── Forced colors ───────────────────────────────────────────
+   System palette, no material effects, a visible focus ring. */
+@media (forced-colors: active) {
+  [data-ui="ios26"] .ui-sidebar,
+  [data-ui="ios26"] .ui-toolbar,
+  [data-ui="ios26"] .ui-mobile-tabs,
+  [data-ui="ios26"] .ui-mobile-sheet,
+  [data-ui="ios26"] .ui-public-bar {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  [data-ui="ios26"] :focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}

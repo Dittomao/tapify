@@ -10,7 +10,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { Link, useRouter } from '../lib/router';
+import { Link, useRouteAnnouncement, useRouter } from '../lib/router';
 import { cn } from '../lib/cn';
 import { BrandMark } from './BrandMark';
 import { ThemeToggle } from './ThemeToggle';
@@ -130,12 +130,14 @@ function NavTarget({
   active,
   onNavigate,
   className,
+  focusKey,
   children,
 }: {
   item: AppShellNavItem;
   active: boolean;
   onNavigate: () => void;
   className: string;
+  focusKey?: string;
   children: React.ReactNode;
 }) {
   const ariaCurrent = active ? ('page' as const) : undefined;
@@ -150,6 +152,7 @@ function NavTarget({
         to={item.to}
         onClick={activate}
         aria-current={ariaCurrent}
+        data-focus-key={focusKey}
         className={className}
       >
         {children}
@@ -162,6 +165,7 @@ function NavTarget({
       type="button"
       onClick={activate}
       aria-current={ariaCurrent}
+      data-focus-key={focusKey}
       className={className}
     >
       {children}
@@ -183,6 +187,7 @@ export function AppShell({
   policyCard,
 }: AppShellProps) {
   const { pathname } = useRouter();
+  const routeAnnouncement = useRouteAnnouncement();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -265,6 +270,7 @@ export function AppShell({
       to={resolvedBrandHref}
       onClick={closeMenu}
       className="ui-brand"
+      data-focus-key={`brand:${resolvedBrandHref}`}
       aria-label={brandLabel}
     >
       <BrandMark className="h-7 w-7 text-ink" />
@@ -289,6 +295,7 @@ export function AppShell({
                   item={item}
                   active={active}
                   onNavigate={onNavigate}
+                  focusKey={`nav:${item.to ?? item.label}`}
                   className="ui-nav-item"
                 >
                   <NavIcon icon={item.icon} />
@@ -345,7 +352,16 @@ export function AppShell({
         Skip to content
       </a>
 
-      <aside className="ui-sidebar ui-glass">
+      <div
+        id="route-announcer"
+        role="status"
+        aria-live="polite"
+        className="ui-sr-only"
+      >
+        {routeAnnouncement}
+      </div>
+
+      <aside className="ui-sidebar ui-glass" data-vt-sidebar>
         <div className="ui-sidebar-head">{brand}</div>
         {navigation(() => undefined)}
         {footer}
@@ -389,6 +405,7 @@ export function AppShell({
       <div className="ui-main">
         <header
           className="ui-toolbar ui-glass ui-scroll-edge"
+          data-vt-topbar
           data-scrolled={scrolled ? 'true' : 'false'}
         >
           <div className="ui-toolbar-inner">
@@ -414,7 +431,11 @@ export function AppShell({
                         </span>
                       )}
                       {crumb.to && !isLast ? (
-                        <Link to={crumb.to} className="ui-breadcrumb-link">
+                        <Link
+                          to={crumb.to}
+                          className="ui-breadcrumb-link"
+                          data-focus-key={`crumb:${index}:${crumb.to}`}
+                        >
                           {crumb.label}
                         </Link>
                       ) : (
@@ -441,12 +462,16 @@ export function AppShell({
           </div>
         </header>
 
-        <main id="main-content" className="ui-content">
+        <main id="main-content" className="ui-content" data-vt-content>
           {children}
         </main>
       </div>
 
-      <nav aria-label="Mobile navigation" className="ui-mobile-tabs ui-glass">
+      <nav
+        aria-label="Mobile navigation"
+        className="ui-mobile-tabs ui-glass"
+        data-vt-tabbar
+      >
         <div
           className="grid h-full"
           style={{
@@ -462,6 +487,7 @@ export function AppShell({
                 item={item}
                 active={active}
                 onNavigate={() => undefined}
+                focusKey={`tab:${item.to ?? item.label}`}
                 className="ui-tab-item"
               >
                 <span className="ui-tab-icon">

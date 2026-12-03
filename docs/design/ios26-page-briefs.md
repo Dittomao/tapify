@@ -8,6 +8,9 @@ Shared rules:
 - Never edit `LoginPage.*`, shared components, backend/API code or another page.
 - Use the shared tokens, shell and components. If something is missing, report it; do not fork it.
 - Use `[data-ui="ios26"]` tokens already provided by the shell.
+- Every app form field must pass `variant="ios"` to `LabelInput`; the default notch variant is for the frozen auth page only.
+- Use the shared `SegmentedControl` for segmented filters/tabs/ECC; do not keep the legacy `.segmented` markup unless the page genuinely needs a different control.
+- Use the shared `IosSheet` for dialogs, drawers and mobile sheets; do not create another modal chrome.
 - HMR is off. After edits, reload the page and log in again; or use SPA `history.pushState` + `popstate`.
 - Use port 3000 for read-only visual checks. For mutation tests, start `$env:PORT=32xx; corepack pnpm dev` and stop it afterwards. Never mutate the shared 3000 data.
 - Test 1440×1000, 1024×768, 768×900, 430×932, 390×844, light/dark/reduced-motion.

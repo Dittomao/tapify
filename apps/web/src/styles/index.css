@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./ios26.css";
+@import "./ios26-motion.css";
 
 @font-face {
   font-family: "Satoshi";
