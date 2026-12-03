@@ -217,14 +217,14 @@ export function renderProfilePage(
       text-decoration: none;
       -webkit-tap-highlight-color: transparent;
       transition: background-color 120ms ease, transform 160ms cubic-bezier(.22, 1, .36, 1);
-      animation: row-in 260ms cubic-bezier(.22, 1, .36, 1) 100ms backwards;
+      animation: row-in 200ms cubic-bezier(.22, 1, .36, 1) 100ms backwards;
     }
     .link-card:nth-child(1) { animation-delay: 0ms; }
-    .link-card:nth-child(2) { animation-delay: 20ms; }
-    .link-card:nth-child(3) { animation-delay: 40ms; }
-    .link-card:nth-child(4) { animation-delay: 60ms; }
-    .link-card:nth-child(5) { animation-delay: 80ms; }
-    .link-card:nth-child(6) { animation-delay: 100ms; }
+    .link-card:nth-child(2) { animation-delay: 40ms; }
+    .link-card:nth-child(3) { animation-delay: 80ms; }
+    .link-card:nth-child(4) { animation-delay: 120ms; }
+    .link-card:nth-child(5) { animation-delay: 160ms; }
+    .link-card:nth-child(6) { animation-delay: 200ms; }
     .link-card:first-child { border-radius: 15px 15px 0 0; }
     .link-card:last-child { border-radius: 0 0 15px 15px; }
     .link-card:only-child { border-radius: 15px; }
@@ -242,7 +242,7 @@ export function renderProfilePage(
       border-color: var(--accent);
       transform: translateX(2px) rotate(45deg);
     }
-    .link-card:active { background: var(--active); transform: scale(.98); transition-duration: 80ms; }
+    .link-card:active { background: var(--active); transform: scale(.985); transition-duration: 80ms; }
     .link-card:focus-visible {
       outline: 2px solid var(--focus);
       outline-offset: -2px;
@@ -308,7 +308,7 @@ export function renderProfilePage(
       color: var(--accent);
       border-color: var(--accent);
     }
-    .social:active { transform: scale(.98); transition-duration: 80ms; }
+    .social:active { transform: scale(.985); transition-duration: 80ms; }
     .social svg { display: block; width: 18px; height: 18px; }
     .empty {
       margin: 30px 0 0;
