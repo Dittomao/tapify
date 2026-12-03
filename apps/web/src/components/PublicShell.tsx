@@ -7,10 +7,17 @@ import { ThemeToggle } from './ThemeToggle';
 export function PublicShell({
   children,
   className,
+  variant = 'default',
 }: {
   children: React.ReactNode;
   className?: string;
+  /** `auth` drops the public header/footer so a page can own its full-bleed frame. */
+  variant?: 'default' | 'auth';
 }) {
+  if (variant === 'auth') {
+    return <div className={cn('min-h-[100dvh] bg-canvas text-ink', className)}>{children}</div>;
+  }
+
   return (
     <div className="flex min-h-[100dvh] flex-col bg-canvas text-ink">
       <header className="flex items-center justify-between px-5 py-4 sm:px-8">

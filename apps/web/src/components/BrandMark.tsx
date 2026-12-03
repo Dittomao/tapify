@@ -22,7 +22,7 @@ export function BrandMark({
       focusable="false"
     >
       <rect x="0" y="0" width="32" height="32" rx="8" fill="currentColor" />
-      <rect x="6" y="6" width="10" height="10" rx="2.5" fill="var(--surface)" />
+      <rect x="6" y="6" width="10" height="10" rx="2.5" fill="var(--brand-cutout, var(--surface))" />
       <rect x="9" y="9" width="4" height="4" rx="1" fill="currentColor" />
       <path
         d="M20.5 12.5a6.5 6.5 0 0 1 5 5"

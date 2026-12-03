@@ -1,0 +1,909 @@
+/* Sign-in / first-run frame.
+ *
+ * Adapted from "Sign Up Page with 10+ Gradient Options" by Raafi G
+ * (Figma Community, CC BY 4.0). Source and licence:
+ *   https://www.figma.com/community/file/1379835278284928475/sign-up-page-with-10-gradient-options
+ *   https://creativecommons.org/licenses/by/4.0/
+ *
+ * The exact emerald gradient and glow values are scoped here because the
+ * product tokens carry the accent, not this artwork's individual stops.
+ * Design values: v8 desktop frame 1440×1024; v1 mobile frame 393×852.
+ */
+
+.auth-page {
+  /* Figma v8: linear-gradient(148.16deg, #10412F 0%, #000000 100%) */
+  --auth-hero-start: #10412f;
+  --auth-hero-end: #000000;
+  /* The two blurred vector fills, exact from the file. */
+  --auth-glow-deep: #043936;
+  --auth-glow-teal: #30917a;
+  /* Form side: the design is black with white ink. Light mode keeps the
+     same gradient panel and swaps only the paper and form ink. */
+  --auth-page-bg: var(--canvas);
+  --auth-panel-bg: var(--canvas);
+  --auth-ink: var(--ink);
+  --auth-muted: var(--muted);
+  --auth-attribution: var(--muted);
+  --auth-switch-bg: var(--raised);
+  --auth-switch-active: var(--surface);
+  --auth-switch-border: var(--line);
+  --auth-field-bg: rgba(23, 25, 22, 0.055);
+  /* The boundary (not the subtle fill) identifies the control. The 1.5px
+     stroke keeps a solid row of this ink; a 1px stroke lands between pixels
+     and anti-aliases below 3:1. */
+  --auth-field-border: #5f635b;
+  --auth-field-ink: var(--ink);
+  --auth-field-label: var(--ink);
+  --auth-field-placeholder: var(--muted);
+  --auth-field-focus: var(--ink);
+  --auth-cta-bg: var(--primary);
+  --auth-cta-ink: var(--primary-ink);
+  --auth-notice-bg: var(--accent-soft);
+  --auth-notice-border: color-mix(in srgb, var(--accent) 28%, transparent);
+  --auth-notice-ink: var(--accent-ink);
+  --auth-error-bg: var(--negative-soft);
+  --auth-error-border: color-mix(in srgb, var(--negative) 30%, transparent);
+  --auth-error-ink: var(--negative-ink);
+
+  min-height: 100dvh;
+  /* Mobile: one full-bleed emerald field that fades into the paper form.
+     The fixed pixel stops keep the paper clear of the first field at every
+     phone height; the intro is always white on the dark part. */
+  background:
+    /* Opaque paper from 400px down, so the blurred glows never haze the
+       empty part of the page on short or closed states. */
+    linear-gradient(
+      180deg,
+      transparent 0,
+      transparent 330px,
+      var(--auth-page-bg) 400px,
+      var(--auth-page-bg) 100%
+    ),
+    radial-gradient(
+      85% 28% at 18% 30%,
+      color-mix(in srgb, var(--auth-glow-teal) 52%, transparent) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      80% 30% at 82% 48%,
+      color-mix(in srgb, var(--auth-glow-deep) 85%, transparent) 0%,
+      transparent 72%
+    ),
+    linear-gradient(
+      180deg,
+      var(--auth-hero-start) 0,
+      #082a21 180px,
+      #041b15 300px,
+      var(--auth-page-bg) 400px
+    );
+  color: var(--auth-ink);
+  font-family: var(--font-body);
+}
+
+:root[data-theme="dark"] .auth-page {
+  /* The Figma frame itself. */
+  --auth-page-bg: #000000;
+  --auth-panel-bg: #000000;
+  --auth-ink: #ffffff;
+  --auth-muted: rgba(255, 255, 255, 0.8);
+  --auth-attribution: rgba(255, 255, 255, 0.55);
+  --auth-switch-bg: rgba(255, 255, 255, 0.08);
+  --auth-switch-active: rgba(255, 255, 255, 0.16);
+  --auth-switch-border: rgba(255, 255, 255, 0.12);
+  /* Figma desktop fields: rgba(255,255,255,0.1), white text, 12px radius. */
+  --auth-field-bg: rgba(255, 255, 255, 0.1);
+  /* >=3.7:1 against the #1a1a1a fill and >=4.9:1 against the black page. */
+  --auth-field-border: #767676;
+  --auth-field-ink: #ffffff;
+  --auth-field-label: #ffffff;
+  --auth-field-placeholder: rgba(255, 255, 255, 0.72);
+  --auth-field-focus: #ffffff;
+  --auth-cta-bg: #ffffff;
+  --auth-cta-ink: #000000;
+  --auth-notice-bg: rgba(48, 145, 122, 0.16);
+  --auth-notice-border: rgba(99, 211, 182, 0.26);
+  --auth-notice-ink: #d7f7ee;
+  --auth-error-bg: rgba(240, 138, 144, 0.12);
+  --auth-error-border: rgba(240, 138, 144, 0.3);
+  --auth-error-ink: #ffd5d7;
+}
+
+.auth-grid {
+  display: block;
+  min-height: 100dvh;
+}
+
+/* ── The gradient field (mobile-first) ─────────────────────── */
+.auth-hero {
+  position: relative;
+  isolation: isolate;
+  height: 160px;
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #ffffff;
+}
+
+.auth-hero-art {
+  display: none;
+}
+
+.auth-hero-art .auth-glow-deep {
+  fill: var(--auth-glow-deep);
+}
+
+.auth-hero-art .auth-glow-teal {
+  fill: var(--auth-glow-teal);
+}
+
+.auth-brand {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  z-index: 3;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 9px;
+  color: #ffffff;
+  text-decoration: none;
+  transform: translateX(-50%);
+}
+
+.auth-brand:focus-visible {
+  outline-color: #ffffff;
+}
+
+.auth-brand-mark {
+  /* The mark is white on the gradient in both themes. The shared mark's
+     --surface cutout would turn white in light mode, so the auth mark uses
+     the measured emerald behind the lockup instead. */
+  --brand-cutout: #0f3d2c;
+  --accent: #0f6b5c;
+
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.auth-brand-name {
+  font-family: var(--font-body);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 28px;
+}
+
+.auth-hero-content,
+.auth-hero-meta {
+  display: none;
+}
+
+.auth-theme-mobile {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  color: #ffffff;
+}
+
+.auth-theme-mobile:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.auth-theme-mobile:focus-visible {
+  outline-color: #ffffff;
+}
+
+/* ── The form side ─────────────────────────────────────────── */
+.auth-panel {
+  position: relative;
+  display: flex;
+  min-height: calc(100dvh - 160px);
+  flex-direction: column;
+  background: transparent;
+}
+
+.auth-panel-tools,
+.auth-theme-desktop {
+  display: none;
+}
+
+.auth-panel-main {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 20px 28px 16px;
+}
+
+.auth-form {
+  width: 100%;
+  max-width: 400px;
+}
+
+/* Mobile sits on the dark gradient, so the switch is a white-on-glass
+   control there; the desktop block below restores the paper tokens. */
+.auth-switch {
+  display: flex;
+  width: max-content;
+  margin: 0 auto 24px;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.auth-switch a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.auth-switch a:hover {
+  color: #ffffff;
+}
+
+.auth-switch a[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* The mobile frame puts the form heading inside the gradient. */
+.auth-head {
+  margin-bottom: 48px;
+  text-align: center;
+}
+
+.auth-title {
+  margin: 0;
+  color: #ffffff;
+  font-family: var(--font-body);
+  font-size: 24px;
+  font-weight: 500 !important;
+  letter-spacing: -0.02em;
+  line-height: 32px;
+  text-wrap: balance;
+}
+
+.auth-description {
+  margin: 8px auto 0;
+  max-width: 38ch;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 14px;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+
+.auth-notice,
+.auth-error {
+  margin: 0 0 20px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+}
+
+.auth-notice {
+  position: relative;
+  z-index: 2;
+  border-color: var(--auth-notice-border);
+  background: var(--auth-notice-bg);
+  color: var(--auth-notice-ink);
+}
+
+.auth-error {
+  margin: 0;
+  border-color: var(--auth-error-border);
+  background: var(--auth-error-bg);
+  color: var(--auth-error-ink);
+}
+
+/* The form starts on paper while the gradient is still fading out above
+   it. Full-bleed so the paper edge never shows as a strip on either side. */
+.auth-form-fields,
+.auth-closed {
+  position: relative;
+  margin-inline: calc(50% - 50vw);
+  padding-inline: max(28px, calc(50vw - 200px));
+  background: var(--auth-page-bg);
+}
+
+.auth-form-fields::before,
+.auth-closed::before {
+  content: "";
+  position: absolute;
+  top: -24px;
+  right: 0;
+  left: 0;
+  height: 24px;
+  background: linear-gradient(180deg, transparent, var(--auth-page-bg));
+  pointer-events: none;
+}
+
+.auth-form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.auth-closed {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /* Carry the paper edge to the page's paper band, so the closed state
+     does not leave a glow strip under the CTA on phones. */
+  padding-bottom: 24px;
+}
+
+.auth-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* LabelInput keeps its field, eye and focus motion. On this page the
+   label is held above the box (the Figma form labels sit above the
+   field), so the notch line stays whole and only the ring inks up. */
+.auth-fields .lbi {
+  /* v1 mobile frame: 48px fields, 10px corner. LabelInput reads these. */
+  --lbi-h: 48px;
+  --lbi-corner: 10px;
+  --fill-on: var(--auth-field-ink);
+  --fill-slab: var(--auth-field-bg);
+  --ink-3: var(--auth-field-label);
+  --ink-4: var(--auth-field-placeholder);
+
+  padding-top: 28px;
+}
+
+.auth-fields .lbi-box {
+  background: var(--auth-field-bg);
+}
+
+.auth-fields .lbi-ring path {
+  stroke: var(--auth-field-border);
+  /* 1.5px so one rendered row keeps the full 3:1 boundary; 1px lands
+     between pixels and anti-aliases to about two-thirds of the ink. */
+  stroke-width: 1.5;
+}
+
+.auth-fields .lbi[data-focus="true"] .lbi-ring path {
+  stroke: var(--auth-field-focus);
+}
+
+.auth-fields .lbi[data-filled="true"]:not([data-focus="true"]) .lbi-ring path {
+  stroke: var(--auth-field-border);
+}
+
+.auth-fields .lbi-label {
+  left: 0;
+  color: var(--auth-field-label);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  transform: translateY(-50%) translateY(-42px) scale(1);
+}
+
+.auth-fields .lbi[data-up="true"] .lbi-label {
+  color: var(--auth-field-label);
+  transform: translateY(-50%) translateY(-42px) scale(1);
+}
+
+.auth-fields .lbi[data-focus="true"] .lbi-label {
+  color: var(--auth-field-label);
+}
+
+/* The label is already above the field, so the top edge never parts. */
+.auth-fields .lbi[data-up="true"] .lbi-gap {
+  stroke-dashoffset: 0;
+}
+
+.auth-fields .lbi-field {
+  padding-left: 16px;
+  color: var(--auth-field-ink);
+  caret-color: var(--auth-field-focus);
+}
+
+/* Keep browser autofill inside the designed field instead of turning it white. */
+.auth-fields .lbi-field:-webkit-autofill,
+.auth-fields .lbi-field:-webkit-autofill:hover,
+.auth-fields .lbi-field:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--auth-field-ink);
+  caret-color: var(--auth-field-focus);
+  box-shadow: 0 0 0 1000px var(--auth-field-bg) inset;
+  transition: background-color 9999s ease-out;
+}
+
+.auth-fields .lbi-eye {
+  color: var(--auth-field-placeholder);
+}
+
+.auth-fields .lbi-eye:hover {
+  color: var(--auth-field-ink);
+}
+
+.auth-hint {
+  margin: 8px 0 0;
+  color: var(--auth-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.auth-submit {
+  min-height: 48px;
+  border-color: var(--auth-cta-bg);
+  border-radius: 10px;
+  background: var(--auth-cta-bg);
+  color: var(--auth-cta-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.auth-submit:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--auth-cta-bg) 90%, #000000);
+  background: color-mix(in oklab, var(--auth-cta-bg) 90%, #000000);
+}
+
+/* ── Footer ────────────────────────────────────────────────── */
+.auth-footer {
+  padding: 0 28px 28px;
+  text-align: center;
+}
+
+.auth-footer-note {
+  margin: 0 auto;
+  max-width: 360px;
+  color: var(--auth-muted);
+  font-size: 13px;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+
+.auth-footer-line {
+  display: block;
+  margin-top: 4px;
+}
+
+.auth-link {
+  color: var(--auth-ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+
+.auth-link:hover {
+  color: var(--auth-muted);
+}
+
+.auth-credit {
+  margin: 14px auto 0;
+  max-width: 380px;
+  color: var(--auth-attribution);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.auth-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.auth-credit a:hover {
+  color: var(--auth-muted);
+}
+
+.auth-page a:focus-visible,
+.auth-page button:focus-visible {
+  outline-color: var(--auth-field-focus);
+}
+
+.auth-hero a:focus-visible,
+.auth-hero button:focus-visible {
+  outline-color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-switch a,
+  .auth-submit {
+    transition: none;
+  }
+}
+
+/* ── Desktop: the two-column frame from Figma node 1:3 ────── */
+@media (min-width: 1024px) {
+  .auth-page {
+    background: var(--auth-page-bg);
+  }
+
+  .auth-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 56.4fr) minmax(0, 43.6fr);
+    min-height: 100dvh;
+  }
+
+  .auth-hero {
+    --auth-hero-pad: clamp(28px, 3.89vw, 56px);
+
+    height: auto;
+    min-height: calc(100dvh - 24px);
+    margin: 12px;
+    border-radius: 32px;
+    background: linear-gradient(148.16deg, var(--auth-hero-start) 0%, var(--auth-hero-end) 100%);
+    overflow: hidden;
+  }
+
+  .auth-hero-art {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .auth-brand {
+    top: var(--auth-hero-pad);
+    left: var(--auth-hero-pad);
+    min-height: 28px;
+    transform: none;
+  }
+
+  .auth-brand-name {
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .auth-hero-content {
+    position: absolute;
+    bottom: var(--auth-hero-pad);
+    left: var(--auth-hero-pad);
+    z-index: 2;
+    display: block;
+    width: min(505px, calc(100% - var(--auth-hero-pad) * 2));
+  }
+
+  .auth-hero-head {
+    display: flex;
+    align-items: flex-end;
+    gap: clamp(18px, 1.67vw, 24px);
+  }
+
+  .auth-hero-title {
+    flex: 1.19 1 0;
+    min-width: 0;
+    margin: 0;
+    color: #ffffff;
+    font-family: var(--font-body);
+    font-size: clamp(34px, 2.78vw, 40px);
+    font-weight: 500 !important;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+
+  .auth-hero-desc {
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0;
+    color: rgba(255, 255, 255, 0.8);
+    font-size: clamp(15px, 1.25vw, 18px);
+    line-height: 1.55;
+  }
+
+  .auth-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 40px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* 163 × 144 at 1440, including the active card's hairline. The inset
+     ring keeps the border from adding two pixels to the 144px height. */
+  .auth-step {
+    box-sizing: border-box;
+    display: flex;
+    height: 144px;
+    flex-direction: column;
+    gap: 24px;
+    border-radius: 16px;
+    padding: 24px;
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.8);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+
+  .auth-step[data-active="true"] {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .auth-step-number {
+    display: grid;
+    width: 24px;
+    height: 24px;
+    flex: none;
+    place-items: center;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  .auth-step[data-active="true"] .auth-step-number {
+    background: #000000;
+    color: #ffffff;
+  }
+
+  .auth-step-label {
+    max-width: 115px;
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 24px;
+  }
+
+  .auth-step[data-active="true"] .auth-step-label {
+    font-weight: 500;
+  }
+
+  .auth-hero-meta {
+    position: absolute;
+    top: calc(var(--auth-hero-pad) + 7px);
+    right: var(--auth-hero-pad);
+    z-index: 2;
+    display: block;
+    margin: 0;
+    color: rgba(255, 255, 255, 0.5);
+    font-family: var(--font-code);
+    font-size: 11px;
+    letter-spacing: 0.01em;
+    line-height: 1;
+  }
+
+  .auth-theme-mobile {
+    display: none;
+  }
+
+  .auth-panel {
+    /* 96px at 1440: the form is 436px inside the 628px column. */
+    --auth-pad-x: max(24px, calc((43.6vw - 436px) / 2));
+
+    justify-content: flex-start;
+    min-height: 100dvh;
+    background: var(--auth-panel-bg);
+  }
+
+  .auth-panel-tools {
+    position: absolute;
+    top: 24px;
+    right: 24px;
+    z-index: 2;
+    display: block;
+  }
+
+  .auth-theme-desktop {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    color: var(--auth-muted);
+  }
+
+  .auth-theme-desktop:hover {
+    color: var(--auth-ink);
+  }
+
+  .auth-panel-main {
+    flex: 1;
+    align-items: flex-start;
+    padding: 140px var(--auth-pad-x) 24px;
+  }
+
+  .auth-form {
+    max-width: 436px;
+  }
+
+  /* The source's title sits at 140px. Our admin/client switch is extra
+     chrome, so it floats above the title in the same top band. */
+  .auth-switch {
+    position: absolute;
+    top: 72px;
+    left: 50%;
+    margin: 0;
+    transform: translateX(-50%);
+    border-color: var(--auth-switch-border);
+    background: var(--auth-switch-bg);
+  }
+
+  .auth-switch a {
+    min-height: 40px;
+    color: var(--auth-faint);
+    font-size: 12.5px;
+  }
+
+  .auth-switch a:hover {
+    color: var(--auth-ink);
+  }
+
+  .auth-switch a[aria-current="page"] {
+    background: var(--auth-switch-active);
+    color: var(--auth-ink);
+  }
+
+  .auth-head {
+    margin-bottom: 32px;
+  }
+
+  .auth-title {
+    color: var(--auth-ink);
+    font-size: 28px;
+    letter-spacing: 0;
+    line-height: 40px;
+  }
+
+  .auth-description {
+    margin-top: 8px;
+    max-width: 56ch;
+    color: var(--auth-muted);
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .auth-notice,
+  .auth-error {
+    padding: 14px 16px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .auth-form-fields,
+  .auth-closed {
+    margin-inline: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  .auth-form-fields::before,
+  .auth-closed::before {
+    display: none;
+  }
+
+  .auth-form-fields {
+    gap: 24px;
+  }
+
+  .auth-fields {
+    gap: 24px;
+  }
+
+  .auth-fields .lbi {
+    --lbi-h: 52px;
+    --lbi-corner: 12px;
+
+    padding-top: 34px;
+  }
+
+  .auth-fields .lbi-label,
+  .auth-fields .lbi[data-up="true"] .lbi-label {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 24px;
+    transform: translateY(-50%) translateY(-48px) scale(1);
+  }
+
+  .auth-fields .lbi-field {
+    padding-left: 20px;
+  }
+
+  .auth-hint {
+    margin-top: 10px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .auth-submit {
+    min-height: 56px;
+    border-radius: 12px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .auth-footer {
+    margin-top: auto;
+    padding: 0 var(--auth-pad-x) 32px;
+  }
+
+  .auth-footer-note {
+    max-width: 436px;
+    font-size: 14px;
+    line-height: 21px;
+  }
+
+  .auth-credit {
+    margin-top: 16px;
+    font-size: 11px;
+    line-height: 16px;
+  }
+}
+
+/* ── Tablet: same full-bleed composition, a wider form ───── */
+@media (max-width: 1023px) and (min-width: 640px) {
+  .auth-hero {
+    height: 190px;
+  }
+
+  .auth-brand {
+    top: 22px;
+  }
+
+  .auth-theme-mobile {
+    top: 12px;
+    right: 12px;
+  }
+
+  .auth-panel {
+    min-height: calc(100dvh - 190px);
+  }
+
+  .auth-panel-main {
+    padding-top: 26px;
+  }
+
+  .auth-form {
+    /* Matches the full-bleed paper padding (400px content at this width). */
+    max-width: 400px;
+  }
+
+  .auth-title {
+    font-size: 26px;
+    line-height: 34px;
+  }
+
+  .auth-description {
+    max-width: 44ch;
+    font-size: 15px;
+    line-height: 22px;
+  }
+
+  .auth-submit {
+    font-size: 16px;
+  }
+}

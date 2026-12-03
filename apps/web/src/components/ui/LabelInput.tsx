@@ -1,4 +1,4 @@
-﻿import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import './LabelInput.css';
@@ -29,6 +29,8 @@ import './LabelInput.css';
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 const W = 280;
+/* The block's own box. Forms can restyle it (this app's auth page asks for
+   48px on phones); the geometry follows the rendered box. */
 const H = 52;
 /* the lifted label's size, against its resting one */
 const S = 0.78;
@@ -77,7 +79,7 @@ export function LabelInput({
   corner = 20,
   className,
 }: LabelInputProps) {
-  const r = clamp(corner, 0, H / 2);
+  const fallbackRadius = clamp(corner, 0, H / 2);
   const secret = type === 'password';
   const generatedId = `lbi-${useId().replace(/:/g, '')}`;
   const inputId = id ?? generatedId;
@@ -86,8 +88,11 @@ export function LabelInput({
   const [show, setShow] = useState(false);
   const [flip, setFlip] = useState(0);
   const [width, setWidth] = useState(W);
+  const [height, setHeight] = useState(H);
+  const [radius, setRadius] = useState(fallbackRadius);
   const input = useRef<HTMLInputElement | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
+  const box = useRef<HTMLDivElement | null>(null);
 
   /* the notch is the label's own width, so it is measured */
   const lab = useRef<HTMLLabelElement | null>(null);
@@ -96,20 +101,34 @@ export function LabelInput({
     if (lab.current) setLw(lab.current.offsetWidth);
   }, [label]);
 
-  /* a column, not a bench slab: the box follows the form
-     without touching the block's geometry */
+  /* a column, not a bench slab: the box follows the form. Height and
+     corner are read from the rendered box too, so a form can restyle
+     them with a breakpoint without the notch geometry going stale. */
   useLayoutEffect(() => {
-    const el = root.current;
-    if (!el || !fluid) {
-      setWidth(W);
-      return;
-    }
-    const measure = () => setWidth(Math.max(200, Math.round(el.getBoundingClientRect().width)));
+    const rootEl = root.current;
+    const boxEl = box.current;
+    if (!rootEl || !boxEl) return;
+
+    const measure = () => {
+      const boxRect = boxEl.getBoundingClientRect();
+      const nextWidth = fluid
+        ? Math.max(200, Math.round(rootEl.getBoundingClientRect().width))
+        : W;
+      const nextHeight = Math.max(40, Math.round(boxRect.height));
+      const nextRadius =
+        Number.parseFloat(window.getComputedStyle(boxEl).borderTopLeftRadius) || 0;
+
+      setWidth((current) => (current === nextWidth ? current : nextWidth));
+      setHeight((current) => (current === nextHeight ? current : nextHeight));
+      setRadius((current) => (Math.abs(current - nextRadius) < 0.25 ? current : nextRadius));
+    };
+
     measure();
     const ro = new ResizeObserver(measure);
-    ro.observe(el);
+    ro.observe(rootEl);
+    ro.observe(boxEl);
     return () => ro.disconnect();
-  }, [fluid]);
+  }, [fluid, corner]);
 
   /* a password that is hidden again starts from a clean eye */
   useEffect(() => {
@@ -122,12 +141,13 @@ export function LabelInput({
      Never inside the corner's curve: the notch has to open on
      the straight part of the top edge, so a rounder field
      starts its label further in. */
+  const r = clamp(radius, 0, height / 2);
   const lx = Math.max(14, r + 4);
   const x0 = Math.max(r * 0.6, lx - 5);
   const x1 = lx + lw * S + 5;
   const a = r - IN;
   const R = width - IN;
-  const B = H - IN;
+  const B = height - IN;
   const mid = width / 2;
   /* the gap, as two halves from its middle to each side */
   const nm = (x0 + x1) / 2;
@@ -136,12 +156,12 @@ export function LabelInput({
   /* right: from the notch, clockwise, to the bottom middle */
   const right =
     r > 0
-      ? `M${x1},${IN} L${R - r},${IN} A${a},${a} 0 0 1 ${R},${r} L${R},${H - r} A${a},${a} 0 0 1 ${R - r},${B} L${mid},${B}`
+      ? `M${x1},${IN} L${R - r},${IN} A${a},${a} 0 0 1 ${R},${r} L${R},${height - r} A${a},${a} 0 0 1 ${R - r},${B} L${mid},${B}`
       : `M${x1},${IN} L${R},${IN} L${R},${B} L${mid},${B}`;
   /* left: from the notch, the other way round, to the same point */
   const left =
     r > 0
-      ? `M${x0},${IN} L${r},${IN} A${a},${a} 0 0 0 ${IN},${r} L${IN},${H - r} A${a},${a} 0 0 0 ${r},${B} L${mid},${B}`
+      ? `M${x0},${IN} L${r},${IN} A${a},${a} 0 0 0 ${IN},${r} L${IN},${height - r} A${a},${a} 0 0 0 ${r},${B} L${mid},${B}`
       : `M${x0},${IN} L${IN},${IN} L${IN},${B} L${mid},${B}`;
 
   const reveal = () => {
@@ -159,10 +179,24 @@ export function LabelInput({
       data-fluid={fluid}
     >
       <div
+        ref={box}
         className="lbi-box"
-        style={{ width, height: H, borderRadius: r, '--lbi-x': `${lx}px` } as CSSProperties}
+        style={
+          {
+            width,
+            height: 'var(--lbi-h, 52px)',
+            borderRadius: `var(--lbi-corner, ${fallbackRadius}px)`,
+            '--lbi-x': `${lx}px`,
+          } as CSSProperties
+        }
       >
-        <svg className="lbi-ring" width={width} height={H} viewBox={`0 0 ${width} ${H}`} aria-hidden="true">
+        <svg
+          className="lbi-ring"
+          width={width}
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          aria-hidden="true"
+        >
           <path d={right} />
           <path d={left} />
           <path className="lbi-gap" d={gapL} pathLength={1} />
@@ -211,13 +245,14 @@ export function LabelInput({
             className="lbi-eye"
             type="button"
             data-show={show}
-            tabIndex={-1}
             disabled={disabled}
-            /* keep focus in the field: the eye is a toggle on
-               what you are typing, not somewhere to go */
+            /* A pointer press keeps focus in the field; the button itself
+               stays in the tab order so the reveal is keyboard-reachable. */
             onPointerDown={(e) => e.preventDefault()}
             onClick={reveal}
             aria-label={show ? 'Hide password' : 'Show password'}
+            aria-pressed={show}
+            aria-controls={inputId}
           >
             <Eye size={16} strokeWidth={2} aria-hidden="true" />
             <EyeOff size={16} strokeWidth={2} aria-hidden="true" />

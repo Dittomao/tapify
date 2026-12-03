@@ -170,6 +170,12 @@
   color: var(--fill-on);
 }
 
+.lbi-eye:focus-visible {
+  color: var(--fill-on);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .lbi-eye:active {
   scale: 0.96;
 }
