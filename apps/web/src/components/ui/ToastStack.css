@@ -18,7 +18,9 @@
 
 @media (min-width: 64rem) {
   [data-ui="ios26"] .tst-dock {
-    top: calc(var(--ui-inset, 12px) + var(--ui-toolbar-height, 56px) + 12px);
+    /* Clear the toolbar and the page-header action row. A notification may
+       cover passive content, but never the page's primary action. */
+    top: calc(var(--ui-inset, 12px) + var(--ui-toolbar-height, 56px) + 108px);
     right: calc(var(--ui-inset, 12px) + env(safe-area-inset-right));
     left: auto;
     width: 380px;
