@@ -1,11 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { generateCode } from '@tapify/core';
 import { api } from '../lib/api';
-import { Link, useRouter } from '../lib/router';
+import { useRouter } from '../lib/router';
 import { QrPreviewCard } from '../components/QrPreviewCard';
 import { PageHeader } from '../components/ui/PageHeader';
-import { buttonClass } from '../components/ui/Button';
 import { ExpandButton } from '../components/ui/ExpandButton';
 import { LabelInput } from '../components/ui/LabelInput';
 import { useToast } from '../components/ui/ToastStack';
@@ -119,16 +118,14 @@ export function NewQrPage() {
                 expandWidth={232}
                 disabled={submitting}
               />
-              <Link
+              <ExpandButton
                 to="/admin"
-                className={buttonClass({
-                  variant: 'secondary',
-                  size: 'lg',
-                  className: 'min-h-[44px] w-full sm:min-h-10 sm:w-auto',
-                })}
-              >
-                Cancel
-              </Link>
+                label="Cancel"
+                icon={X}
+                tone="accent"
+                expandWidth={110}
+                className="self-start sm:self-auto"
+              />
             </div>
           </div>
         </form>

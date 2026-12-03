@@ -7,6 +7,7 @@ import {
   Download,
   GripVertical,
   Printer,
+  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -43,6 +44,7 @@ import {
 import { StatusText } from '../components/StatusText';
 import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
 import { Button, buttonClass } from '../components/ui/Button';
+import { ExpandButton } from '../components/ui/ExpandButton';
 import { PageHeader } from '../components/ui/PageHeader';
 
 export function BulkQrPage() {
@@ -535,19 +537,21 @@ export function BulkQrPage() {
                     } will be created inactive.`
                   : 'Enter a quantity from 1 to 100.'}
               </p>
-              <Button
+              <ExpandButton
                 type="submit"
-                variant="primary"
-                size="lg"
+                label={
+                  creating
+                    ? 'Generating…'
+                    : summaryCount
+                      ? `Generate ${summaryCount} ${summaryCount === 1 ? 'card' : 'cards'}`
+                      : 'Generate cards'
+                }
+                icon={Sparkles}
+                tone="accent"
+                expandWidth={220}
                 disabled={creating}
-                className="min-h-11 w-full sm:w-auto"
-              >
-                {creating
-                  ? 'Generatingâ€¦'
-                  : summaryCount
-                    ? `Generate ${summaryCount} ${summaryCount === 1 ? 'card' : 'cards'}`
-                    : 'Generate cards'}
-              </Button>
+                className="self-end sm:self-auto"
+              />
             </div>
           </div>
         </form>
