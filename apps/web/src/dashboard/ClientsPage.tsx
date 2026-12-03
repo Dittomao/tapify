@@ -1,15 +1,26 @@
-﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import {
+  AlertCircle,
   Check,
+  CheckCircle2,
+  ChevronDown,
   Copy,
   Download,
-  Eye,
+  Inbox,
   Plus,
   RefreshCw,
-  Search,
+  SearchX,
   ShieldAlert,
   ShieldCheck,
-  UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import type {
@@ -26,12 +37,18 @@ import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
 import { Badge } from '../components/ui/Badge';
 import { RollingStat } from '../components/ui/RollingStat';
 import { Button } from '../components/ui/Button';
-import { ExpandButton } from '../components/ui/ExpandButton';
 import { PageHeader } from '../components/ui/PageHeader';
 import { LabelInput } from '../components/ui/LabelInput';
 import { Checkbox } from '../components/ui/Checkbox';
+import { Search } from '../components/ui/Search';
+import { SegmentedControl } from '../components/ui/SegmentedControl';
+import { IosSheet } from '../components/ui/IosSheet';
 import { useToast } from '../components/ui/ToastStack';
 import { RollingCounter } from '../components/RollingCounter';
+import './ClientsPage.css';
+
+type ClientTab = 'clients' | 'requests';
+type ReviewAction = 'approve' | 'reject';
 
 function generateStrongPassword(length = 12): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$';
@@ -46,11 +63,25 @@ function generateStrongPassword(length = 12): string {
 
 function formatShortDate(iso: string): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return 'â€”';
+  if (Number.isNaN(date.getTime())) return '—';
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
   }).format(date);
+}
+
+function clientInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '?';
+  if (words.length === 1) return (words[0] ?? '').slice(0, 2).toUpperCase();
+  return `${(words[0] ?? '').charAt(0)}${(words[1] ?? '').charAt(0)}`.toUpperCase();
+}
+
+function readableError(err: unknown, fallback: string): string {
+  if (err instanceof TypeError) {
+    return 'Could not reach the server. Check your connection and try again.';
+  }
+  return err instanceof Error && err.message ? err.message : fallback;
 }
 
 interface CreatedCredentials {
@@ -75,7 +106,7 @@ const REQUEST_STATUS_LABELS: Record<QrRequestStatus, string> = {
 
 function ClientStatusBadge({ status }: { status: ClientAccountSummary['status'] }) {
   return (
-    <Badge tone={status === 'active' ? 'positive' : 'negative'} dot className="shrink-0">
+    <Badge tone={status === 'active' ? 'positive' : 'negative'} dot>
       {status === 'active' ? 'Active' : 'Suspended'}
     </Badge>
   );
@@ -84,28 +115,84 @@ function ClientStatusBadge({ status }: { status: ClientAccountSummary['status'] 
 function RequestStatusBadge({ status }: { status: QrRequestStatus }) {
   if (status === 'approved') {
     return (
-      <Badge tone="positive" dot className="shrink-0">
+      <Badge tone="positive" dot>
         Approved
       </Badge>
     );
   }
   if (status === 'rejected') {
     return (
-      <Badge tone="neutral" dot className="shrink-0">
+      <Badge tone="neutral" dot>
         Declined
       </Badge>
     );
   }
   return (
-    <Badge tone="warning" dot className="shrink-0">
+    <Badge tone="warning" dot>
       Pending review
     </Badge>
   );
 }
 
+function ClientDetails({
+  client,
+  latestRequest,
+}: {
+  client: ClientAccountSummary;
+  latestRequest: QrRequestRecord | undefined;
+}) {
+  return (
+    <div className="clients-detail">
+      <div className="clients-detail-block">
+        <p className="clients-detail-label">Internal note</p>
+        <p className="clients-detail-text">
+          {client.notes?.trim() ? client.notes.trim() : 'No internal note.'}
+        </p>
+      </div>
+
+      <div className="clients-detail-block">
+        <p className="clients-detail-label">Latest request</p>
+        {latestRequest ? (
+          <div className="clients-detail-request">
+            <div className="clients-detail-request-line">
+              <RequestStatusBadge status={latestRequest.status} />
+              <span className="clients-detail-request-meta">
+                {latestRequest.requested_count}{' '}
+                {latestRequest.requested_count === 1 ? 'card' : 'cards'} ·{' '}
+                {formatShortDate(latestRequest.created_at)}
+              </span>
+            </div>
+            {latestRequest.client_note && (
+              <p className="clients-detail-quote">“{latestRequest.client_note}”</p>
+            )}
+          </div>
+        ) : (
+          <p className="clients-detail-text">No requests yet.</p>
+        )}
+      </div>
+
+      <p className="clients-detail-footnote">
+        Created {formatDateTime(client.created_at)}
+        <span aria-hidden="true"> · </span>
+        Updated {formatDateTime(client.updated_at)}
+      </p>
+    </div>
+  );
+}
+
 export function ClientsPage() {
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState<'clients' | 'requests'>('clients');
+
+  const [activeTab, setActiveTab] = useState<ClientTab>('clients');
+  const [tabTransition, setTabTransition] = useState(false);
+  const [tabAnimate, setTabAnimate] = useState(false);
+  const [tabIndicator, setTabIndicator] = useState({ x: 0, width: 0 });
+  const tabListRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Record<ClientTab, HTMLButtonElement | null>>({
+    clients: null,
+    requests: null,
+  });
+
   const [clients, setClients] = useState<ClientAccountSummary[]>([]);
   const [requests, setRequests] = useState<QrRequestRecord[]>([]);
   const [allQrs, setAllQrs] = useState<QrLink[]>([]);
@@ -114,11 +201,17 @@ export function ClientsPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Filters
   const [clientSearch, setClientSearch] = useState('');
   const [requestFilter, setRequestFilter] = useState<QrRequestStatus | 'all'>('pending');
+  const [expandedClientId, setExpandedClientId] = useState<number | null>(null);
+  const [recentReviewId, setRecentReviewId] = useState<number | null>(null);
 
-  // Create client modal state
+  // The first data arrival may reveal four rows once. It must never replay.
+  const [revealRows, setRevealRows] = useState(false);
+  const firstLoadRef = useRef(true);
+  const revealTimerRef = useRef<number | null>(null);
+
+  // Create client sheet
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -131,8 +224,11 @@ export function ClientsPage() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [createdCredentials, setCreatedCredentials] = useState<CreatedCredentials | null>(null);
   const [copiedCreds, setCopiedCreds] = useState(false);
+  const createErrorRef = useRef<HTMLParagraphElement | null>(null);
+  const createSuccessRef = useRef<HTMLDivElement | null>(null);
 
-  // Selected client drawer state
+  // Edit client sheet
+  const [editOpen, setEditOpen] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
   const [editEmail, setEditEmail] = useState('');
@@ -143,17 +239,22 @@ export function ClientsPage() {
   const [drawerNotice, setDrawerNotice] = useState<string | null>(null);
   const [drawerSelectedQrIds, setDrawerSelectedQrIds] = useState<Set<number>>(new Set());
   const [drawerDownloadOpen, setDrawerDownloadOpen] = useState(false);
+  const [confirmDisable, setConfirmDisable] = useState(false);
+  const disableActionRef = useRef<HTMLButtonElement | null>(null);
+  const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
+  const drawerErrorRef = useRef<HTMLParagraphElement | null>(null);
 
-  // Assign QRs panel inside client drawer
+  // Assign cards inside the edit sheet
   const [assignMode, setAssignMode] = useState<'generate' | 'auto_inventory' | 'ids'>('generate');
   const [assignCount, setAssignCount] = useState('5');
   const [assignPickSearch, setAssignPickSearch] = useState('');
   const [assignPickedIds, setAssignPickedIds] = useState<Set<number>>(new Set());
   const [assignSubmitting, setAssignSubmitting] = useState(false);
 
-  // Review request modal state
+  // Review request sheet
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewingRequest, setReviewingRequest] = useState<QrRequestRecord | null>(null);
-  const [reviewAction, setReviewAction] = useState<'approve' | 'reject'>('approve');
+  const [reviewAction, setReviewAction] = useState<ReviewAction>('approve');
   const [approvedCountInput, setApprovedCountInput] = useState('');
   const [fulfillMode, setFulfillMode] = useState<'generate' | 'existing'>('generate');
   const [reviewAdminNote, setReviewAdminNote] = useState('');
@@ -172,8 +273,20 @@ export function ClientsPage() {
       setRequests(reqRes.requests);
       setAllQrs(qrRes.items);
       setPublicBaseUrl(qrRes.publicBaseUrl);
+
+      if (firstLoadRef.current) {
+        firstLoadRef.current = false;
+        setRevealRows(true);
+        if (revealTimerRef.current !== null) {
+          window.clearTimeout(revealTimerRef.current);
+        }
+        revealTimerRef.current = window.setTimeout(() => {
+          revealTimerRef.current = null;
+          setRevealRows(false);
+        }, 380);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load clients and requests.');
+      setError(readableError(err, 'Could not load clients and requests.'));
     } finally {
       setLoading(false);
     }
@@ -183,10 +296,89 @@ export function ClientsPage() {
     void loadAll();
   }, [loadAll]);
 
+  useEffect(
+    () => () => {
+      if (revealTimerRef.current !== null) {
+        window.clearTimeout(revealTimerRef.current);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (tabAnimate) return;
+    const frame = window.requestAnimationFrame(() => setTabAnimate(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, [tabAnimate]);
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const selected = tabRefs.current[activeTab];
+      if (!selected) return;
+      setTabIndicator((previous) => {
+        const next = { x: selected.offsetLeft, width: selected.offsetWidth };
+        return previous.x === next.x && previous.width === next.width ? previous : next;
+      });
+    };
+
+    measure();
+    const list = tabListRef.current;
+    if (!list || typeof ResizeObserver === 'undefined') return;
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    for (const tab of Object.values(tabRefs.current)) {
+      if (tab) observer.observe(tab);
+    }
+    return () => observer.disconnect();
+  }, [activeTab, clients.length, requests, loading, error]);
+
   useEffect(() => {
     setDrawerSelectedQrIds(new Set());
     setDrawerDownloadOpen(false);
+    setConfirmDisable(false);
   }, [selectedClientId]);
+
+  useEffect(() => {
+    if (createError) createErrorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [createError]);
+
+  useEffect(() => {
+    if (createdCredentials) createSuccessRef.current?.scrollIntoView({ block: 'start' });
+  }, [createdCredentials]);
+
+  useEffect(() => {
+    if (drawerError) drawerErrorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [drawerError]);
+
+  const stopReveal = useCallback(() => {
+    if (revealTimerRef.current !== null) {
+      window.clearTimeout(revealTimerRef.current);
+      revealTimerRef.current = null;
+    }
+    setRevealRows(false);
+  }, []);
+
+  const changeTab = (tab: ClientTab) => {
+    if (tab === activeTab) return;
+    stopReveal();
+    setRecentReviewId(null);
+    setExpandedClientId(null);
+    setConfirmDisable(false);
+    setTabTransition(true);
+    setActiveTab(tab);
+  };
+
+  const handleClientSearch = (value: string) => {
+    stopReveal();
+    setClientSearch(value);
+  };
+
+  const handleRequestFilter = (value: QrRequestStatus | 'all') => {
+    stopReveal();
+    setRecentReviewId(null);
+    setRequestFilter(value);
+  };
 
   const unownedQrs = useMemo(
     () => allQrs.filter((q) => q.owner_client_id === null || q.owner_client_id === undefined),
@@ -220,9 +412,24 @@ export function ClientsPage() {
   }, [clients, clientSearch]);
 
   const filteredRequests = useMemo(() => {
-    if (requestFilter === 'all') return requests;
-    return requests.filter((r) => r.status === requestFilter);
-  }, [requests, requestFilter]);
+    const recent = requestFilter === 'pending' ? recentReviewId : null;
+    return requests.filter(
+      (r) => requestFilter === 'all' || r.status === requestFilter || r.id === recent
+    );
+  }, [requests, requestFilter, recentReviewId]);
+
+  const requestsByClient = useMemo(() => {
+    const map = new Map<number, QrRequestRecord[]>();
+    for (const request of requests) {
+      const list = map.get(request.client_id);
+      if (list) list.push(request);
+      else map.set(request.client_id, [request]);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    }
+    return map;
+  }, [requests]);
 
   const selectedClient = useMemo(
     () => clients.find((c) => c.id === selectedClientId) ?? null,
@@ -274,16 +481,47 @@ export function ClientsPage() {
     );
   }, [unownedQrs, assignPickSearch]);
 
+  const activeClientCount = clients.filter((c) => c.status === 'active').length;
+  const countsUnavailable =
+    Boolean(error) && !loading && clients.length === 0 && requests.length === 0;
+
+  const summaryLine = loading
+    ? 'Loading client accounts, assigned cards, and requests…'
+    : countsUnavailable
+      ? 'Client accounts, cards, and requests are unavailable.'
+      : clients.length === 0
+        ? 'No client accounts yet. Create one to give a buyer a portal login.'
+        : `${clients.length} client ${clients.length === 1 ? 'account holds' : 'accounts hold'} ${totalAssignedQrs} ${totalAssignedQrs === 1 ? 'card' : 'cards'}; ${
+            pendingRequestCount === 0
+              ? 'no requests are waiting for review'
+              : `${pendingRequestCount} ${pendingRequestCount === 1 ? 'request is' : 'requests are'} waiting for review`
+          }.`;
+
+  const dialogDescriptionId = 'clients-sheet-description';
+
   const openClientDrawer = (client: ClientAccountSummary) => {
     setSelectedClientId(client.id);
+    setEditOpen(true);
     setEditName(client.name);
     setEditEmail(client.email);
     setEditNotes(client.notes ?? '');
     setResetPasswordVal('');
     setDrawerError(null);
     setDrawerNotice(null);
+    setConfirmDisable(false);
+    setDrawerSelectedQrIds(new Set());
+    setDrawerDownloadOpen(false);
     setAssignPickedIds(new Set());
     setAssignPickSearch('');
+    setAssignMode('generate');
+    setAssignCount('5');
+  };
+
+  const closeClientDrawer = () => {
+    if (savingClient || assignSubmitting) return;
+    setDrawerDownloadOpen(false);
+    setConfirmDisable(false);
+    setEditOpen(false);
   };
 
   const openCreateModal = () => {
@@ -356,7 +594,11 @@ export function ClientsPage() {
       });
       setNotice(
         `Created client account for ${res.client.name}${
-          res.assignedQrs.length > 0 ? ` with ${res.assignedQrs.length} assigned cards` : ''
+          res.assignedQrs.length > 0
+            ? ` with ${res.assignedQrs.length} assigned ${
+                res.assignedQrs.length === 1 ? 'card' : 'cards'
+              }`
+            : ''
         }.`
       );
       toast({
@@ -366,7 +608,7 @@ export function ClientsPage() {
       });
       await loadAll();
     } catch (err) {
-      setCreateError(err instanceof Error ? err.message : 'Could not create client account.');
+      setCreateError(readableError(err, 'Could not create client account.'));
     } finally {
       setCreating(false);
     }
@@ -376,7 +618,7 @@ export function ClientsPage() {
     if (!createdCredentials) return;
     const loginUrl = `${window.location.origin}/portal/login`;
     const text = [
-      `Tapify Client Portal Login â€” ${createdCredentials.name}`,
+      `Tapify client portal login — ${createdCredentials.name}`,
       `Portal URL: ${loginUrl}`,
       `Email: ${createdCredentials.email}`,
       `Password: ${createdCredentials.password}`,
@@ -386,7 +628,7 @@ export function ClientsPage() {
       setCopiedCreds(true);
       window.setTimeout(() => setCopiedCreds(false), 2000);
     } catch {
-      // Clipboard blocked in restricted frames
+      // Clipboard is blocked in some restricted frames.
     }
   };
 
@@ -418,7 +660,7 @@ export function ClientsPage() {
       setResetPasswordVal('');
       await loadAll();
     } catch (err) {
-      setDrawerError(err instanceof Error ? err.message : 'Could not update client.');
+      setDrawerError(readableError(err, 'Could not update client.'));
     } finally {
       setSavingClient(false);
     }
@@ -427,6 +669,7 @@ export function ClientsPage() {
   const handleToggleClientStatus = async (client: ClientAccountSummary) => {
     setDrawerError(null);
     setDrawerNotice(null);
+    setConfirmDisable(false);
     setSavingClient(true);
     const nextStatus = client.status === 'active' ? 'disabled' : 'active';
     try {
@@ -438,14 +681,26 @@ export function ClientsPage() {
       );
       toast({
         title: nextStatus === 'disabled' ? 'Portal access suspended' : 'Portal access restored',
-        description: `${client.name} ${nextStatus === 'disabled' ? 'cannot sign in' : 'can sign in again'}; printed cards keep redirecting.`,
+        description: `${client.name} ${
+          nextStatus === 'disabled' ? 'cannot sign in' : 'can sign in again'
+        }; printed cards keep redirecting.`,
         tone: nextStatus === 'disabled' ? 'warning' : 'success',
       });
       await loadAll();
     } catch (err) {
-      setDrawerError(err instanceof Error ? err.message : 'Could not update status.');
+      setDrawerError(readableError(err, 'Could not update status.'));
     } finally {
       setSavingClient(false);
+    }
+  };
+
+  const handleAssignModeChange = (mode: 'generate' | 'auto_inventory' | 'ids') => {
+    setAssignMode(mode);
+    if (mode === 'auto_inventory') {
+      const max = Math.max(1, unownedBlankQrs.length);
+      setAssignCount((current) => String(Math.min(Math.max(1, Number(current) || 1), max)));
+    } else if (mode === 'generate') {
+      setAssignCount((current) => String(Math.min(Math.max(1, Number(current) || 1), 100)));
     }
   };
 
@@ -490,7 +745,9 @@ export function ClientsPage() {
 
       setAssignPickedIds(new Set());
       setDrawerNotice(
-        `Assigned ${res.assignedQrs.length} ${res.assignedQrs.length === 1 ? 'card' : 'cards'} to ${selectedClient.name}.`
+        `Assigned ${res.assignedQrs.length} ${
+          res.assignedQrs.length === 1 ? 'card' : 'cards'
+        } to ${selectedClient.name}.`
       );
       toast({
         title: 'Cards assigned',
@@ -501,7 +758,7 @@ export function ClientsPage() {
       });
       await loadAll();
     } catch (err) {
-      setDrawerError(err instanceof Error ? err.message : 'Assignment failed.');
+      setDrawerError(readableError(err, 'Assignment failed.'));
     } finally {
       setAssignSubmitting(false);
     }
@@ -513,6 +770,11 @@ export function ClientsPage() {
     setDrawerNotice(null);
     try {
       await api.unassignClientQrs(selectedClient.id, [qr.id]);
+      setDrawerSelectedQrIds((previous) => {
+        const next = new Set(previous);
+        next.delete(qr.id);
+        return next;
+      });
       setDrawerNotice(`Reclaimed ${qr.code} back to admin inventory.`);
       toast({
         title: 'Card reclaimed',
@@ -521,17 +783,23 @@ export function ClientsPage() {
       });
       await loadAll();
     } catch (err) {
-      setDrawerError(err instanceof Error ? err.message : 'Could not reclaim QR.');
+      setDrawerError(readableError(err, 'Could not reclaim QR.'));
     }
   };
 
-  const openReviewModal = (req: QrRequestRecord, action: 'approve' | 'reject') => {
-    setReviewingRequest(req);
-    setReviewAction(action);
-    setApprovedCountInput(String(req.requested_count));
+  const openReviewModal = (request: QrRequestRecord) => {
+    setReviewingRequest(request);
+    setReviewAction(request.status === 'rejected' ? 'reject' : 'approve');
+    setApprovedCountInput(String(request.approved_count ?? request.requested_count));
     setFulfillMode('generate');
     setReviewAdminNote('');
     setReviewError(null);
+    setReviewOpen(true);
+  };
+
+  const closeReviewModal = () => {
+    if (reviewSubmitting) return;
+    setReviewOpen(false);
   };
 
   const handleSubmitReview = async (e: React.FormEvent) => {
@@ -558,69 +826,140 @@ export function ClientsPage() {
         labelPrefix: reviewingRequest.client_name,
         adminNote: reviewAdminNote.trim() || undefined,
       });
-      setReviewingRequest(null);
+      setReviewOpen(false);
+      setRecentReviewId(reviewingRequest.id);
       setNotice(
         reviewAction === 'approve'
-          ? `Approved request from ${reviewingRequest.client_name} and granted ${res.assignedQrs.length} cards.`
+          ? `Approved request from ${reviewingRequest.client_name} and granted ${
+              res.assignedQrs.length
+            } ${res.assignedQrs.length === 1 ? 'card' : 'cards'}.`
           : `Declined request from ${reviewingRequest.client_name}.`
       );
       toast({
         title: reviewAction === 'approve' ? 'Request approved' : 'Request declined',
         description:
           reviewAction === 'approve'
-            ? `${res.assignedQrs.length} cards granted to ${reviewingRequest.client_name}.`
+            ? `${res.assignedQrs.length} ${
+                res.assignedQrs.length === 1 ? 'card' : 'cards'
+              } granted to ${reviewingRequest.client_name}.`
             : `${reviewingRequest.client_name} was notified.`,
         tone: reviewAction === 'approve' ? 'success' : 'neutral',
       });
       await loadAll();
     } catch (err) {
-      setReviewError(err instanceof Error ? err.message : 'Review failed.');
+      setReviewError(readableError(err, 'Review failed.'));
     } finally {
       setReviewSubmitting(false);
     }
   };
 
-  const activeClientCount = clients.filter((c) => c.status === 'active').length;
-  const countsUnavailable =
-    Boolean(error) && !loading && clients.length === 0 && requests.length === 0;
-  const summaryLine = loading
-    ? 'Loading client accounts, assigned cards, and requestsâ€¦'
+  const openDisableConfirm = () => {
+    setConfirmDisable(true);
+    window.requestAnimationFrame(() => confirmCancelRef.current?.focus());
+  };
+
+  const cancelDisableConfirm = () => {
+    setConfirmDisable(false);
+    window.requestAnimationFrame(() => disableActionRef.current?.focus());
+  };
+
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, tab: ClientTab) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'Home' && event.key !== 'End') {
+      return;
+    }
+    event.preventDefault();
+    const next: ClientTab =
+      event.key === 'Home'
+        ? 'clients'
+        : event.key === 'End'
+          ? 'requests'
+          : tab === 'clients'
+            ? 'requests'
+            : 'clients';
+    changeTab(next);
+    tabRefs.current[next]?.focus();
+  };
+
+  const clientCountChip = loading || countsUnavailable ? '—' : String(clients.length);
+  const requestCountChip =
+    loading || countsUnavailable ? '—' : `${pendingRequestCount} pending`;
+
+  const clientCaption = loading
+    ? 'Loading…'
     : countsUnavailable
-      ? 'Client accounts, cards, and requests are unavailable.'
-      : `${clients.length} client ${clients.length === 1 ? 'account' : 'accounts'} Â· ${totalAssignedQrs} assigned ${totalAssignedQrs === 1 ? 'card' : 'cards'} Â· ${pendingRequestCount} pending ${pendingRequestCount === 1 ? 'request' : 'requests'}`;
+      ? 'Unavailable'
+      : clientSearch.trim()
+        ? `${filteredClients.length} of ${clients.length} accounts`
+        : `${clients.length} ${clients.length === 1 ? 'account' : 'accounts'}${
+            activeClientCount < clients.length ? ` · ${clients.length - activeClientCount} suspended` : ''
+          }`;
+
+  const recentRequestShown =
+    requestFilter === 'pending' &&
+    recentReviewId !== null &&
+    filteredRequests.some((request) => request.id === recentReviewId);
+
+  const requestCaption = loading
+    ? 'Loading…'
+    : countsUnavailable
+      ? 'Unavailable'
+      : requestFilter === 'all'
+        ? `${requests.length} ${requests.length === 1 ? 'request' : 'requests'}`
+        : recentRequestShown
+          ? `${pendingRequestCount} pending · 1 just reviewed`
+          : `${filteredRequests.length} of ${requests.length} shown`;
+
+  const requestFilterLabel =
+    requestFilter === 'all' ? 'requests' : REQUEST_STATUS_LABELS[requestFilter].toLowerCase();
+
+  const safeApprovedCount = (() => {
+    const parsed = Math.floor(Number(approvedCountInput));
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
+  })();
+
+  const latestRequestFor = (clientId: number) => requestsByClient.get(clientId)?.[0];
+
+  const renderClientDetails = (client: ClientAccountSummary) => (
+    <ClientDetails client={client} latestRequest={latestRequestFor(client.id)} />
+  );
 
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div className="clients-page">
       <PageHeader
         title="Clients"
         description={summaryLine}
         actions={
-          <ExpandButton
-            label="New client"
-            icon={UserPlus}
-            tone="positive"
-            expandWidth={168}
+          <Button
+            variant="primary"
             onClick={openCreateModal}
-            ariaLabel="New client account"
-          />
+            aria-label="New client account"
+            className="clients-new-button"
+          >
+            <Plus size={16} strokeWidth={2} aria-hidden="true" />
+            New client
+          </Button>
         }
       />
 
-      <section aria-label="Client summary metrics" aria-busy={loading} className="kpi-strip">
-        <div className="kpi-cell">
-          <p className="kpi-label">Client accounts</p>
-          <p className="kpi-value">
+      <section
+        className="clients-kpis"
+        aria-label="Client summary metrics"
+        aria-busy={loading}
+      >
+        <div className="clients-kpi">
+          <p className="clients-kpi-label">Client accounts</p>
+          <p className="clients-kpi-value">
             {loading ? (
-              <span className="skeleton inline-block h-7 w-12 align-middle" aria-hidden="true" />
+              <span className="clients-skel clients-skel-value" aria-hidden="true" />
             ) : countsUnavailable ? (
-              'â€”'
+              '—'
             ) : (
               <RollingStat value={clients.length} animateOnMount ariaLabel="Client accounts" />
             )}
           </p>
-          <p className="kpi-note">
+          <p className="clients-kpi-note">
             {loading ? (
-              <span className="skeleton inline-block h-3 w-16 align-middle" aria-hidden="true" />
+              <span className="clients-skel clients-skel-note" aria-hidden="true" />
             ) : countsUnavailable ? (
               'Unavailable'
             ) : (
@@ -629,20 +968,24 @@ export function ClientsPage() {
           </p>
         </div>
 
-        <div className="kpi-cell">
-          <p className="kpi-label">Cards with clients</p>
-          <p className="kpi-value">
+        <div className="clients-kpi">
+          <p className="clients-kpi-label">Cards with clients</p>
+          <p className="clients-kpi-value">
             {loading ? (
-              <span className="skeleton inline-block h-7 w-12 align-middle" aria-hidden="true" />
+              <span className="clients-skel clients-skel-value" aria-hidden="true" />
             ) : countsUnavailable ? (
-              'â€”'
+              '—'
             ) : (
-              <RollingStat value={totalAssignedQrs} animateOnMount ariaLabel="Cards with clients" />
+              <RollingStat
+                value={totalAssignedQrs}
+                animateOnMount
+                ariaLabel="Cards with clients"
+              />
             )}
           </p>
-          <p className="kpi-note">
+          <p className="clients-kpi-note">
             {loading ? (
-              <span className="skeleton inline-block h-3 w-16 align-middle" aria-hidden="true" />
+              <span className="clients-skel clients-skel-note" aria-hidden="true" />
             ) : countsUnavailable ? (
               'Unavailable'
             ) : (
@@ -651,20 +994,29 @@ export function ClientsPage() {
           </p>
         </div>
 
-        <div className="kpi-cell">
-          <p className="kpi-label">Pending requests</p>
-          <p className={cn('kpi-value', !countsUnavailable && pendingRequestCount > 0 && 'text-warning')}>
+        <div className="clients-kpi">
+          <p className="clients-kpi-label">Pending requests</p>
+          <p className="clients-kpi-value">
             {loading ? (
-              <span className="skeleton inline-block h-7 w-12 align-middle" aria-hidden="true" />
+              <span className="clients-skel clients-skel-value" aria-hidden="true" />
             ) : countsUnavailable ? (
-              'â€”'
+              '—'
             ) : (
-              <RollingStat value={pendingRequestCount} animateOnMount ariaLabel="Pending requests" />
+              <RollingStat
+                value={pendingRequestCount}
+                animateOnMount
+                ariaLabel="Pending requests"
+              />
             )}
           </p>
-          <p className="kpi-note">
+          <p
+            className={cn(
+              'clients-kpi-note',
+              !loading && !countsUnavailable && pendingRequestCount > 0 && 'is-warning'
+            )}
+          >
             {loading ? (
-              <span className="skeleton inline-block h-3 w-16 align-middle" aria-hidden="true" />
+              <span className="clients-skel clients-skel-note" aria-hidden="true" />
             ) : countsUnavailable ? (
               'Unavailable'
             ) : pendingRequestCount > 0 ? (
@@ -675,20 +1027,24 @@ export function ClientsPage() {
           </p>
         </div>
 
-        <div className="kpi-cell">
-          <p className="kpi-label">Admin inventory</p>
-          <p className="kpi-value">
+        <div className="clients-kpi">
+          <p className="clients-kpi-label">Admin inventory</p>
+          <p className="clients-kpi-value">
             {loading ? (
-              <span className="skeleton inline-block h-7 w-12 align-middle" aria-hidden="true" />
+              <span className="clients-skel clients-skel-value" aria-hidden="true" />
             ) : countsUnavailable ? (
-              'â€”'
+              '—'
             ) : (
-              <RollingStat value={unownedBlankQrs.length} animateOnMount ariaLabel="Admin inventory" />
+              <RollingStat
+                value={unownedBlankQrs.length}
+                animateOnMount
+                ariaLabel="Admin inventory"
+              />
             )}
           </p>
-          <p className="kpi-note">
+          <p className="clients-kpi-note">
             {loading ? (
-              <span className="skeleton inline-block h-3 w-16 align-middle" aria-hidden="true" />
+              <span className="clients-skel clients-skel-note" aria-hidden="true" />
             ) : countsUnavailable ? (
               'Unavailable'
             ) : (
@@ -699,143 +1055,168 @@ export function ClientsPage() {
       </section>
 
       {notice && (
-        <div
-          role="status"
-          className="flex items-start justify-between gap-3 rounded-card border border-positive/30 bg-positive-soft px-4 py-3 text-[13px] leading-5 text-positive-ink"
-        >
-          <span>{notice}</span>
-          <Button
-            variant="ghost"
-            size="icon"
+        <div className="clients-banner clients-banner-positive" role="status">
+          <CheckCircle2 className="clients-banner-icon" size={17} strokeWidth={2} aria-hidden="true" />
+          <span className="clients-banner-text">{notice}</span>
+          <button
+            type="button"
+            className="clients-banner-dismiss"
             onClick={() => setNotice(null)}
             aria-label="Dismiss notice"
-            className="-mr-2 -mt-1.5 h-11 w-11 min-h-[44px] shrink-0 text-positive-ink hover:bg-surface sm:h-8 sm:min-h-8 sm:w-8"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </Button>
+            <X size={15} strokeWidth={2} aria-hidden="true" />
+          </button>
         </div>
       )}
 
       {error && (
-        <div
-          role="alert"
-          className="rounded-card border border-negative/30 bg-negative-soft px-4 py-3 text-[13px] leading-5 text-negative-ink"
-        >
-          {error}
+        <div className="clients-banner clients-banner-error" role="alert">
+          <AlertCircle className="clients-banner-icon" size={17} strokeWidth={2} aria-hidden="true" />
+          <span className="clients-banner-text">{error}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="clients-banner-action"
+            onClick={() => {
+              setLoading(true);
+              void loadAll();
+            }}
+          >
+            Try again
+          </Button>
         </div>
       )}
 
       <div
+        ref={tabListRef}
         role="tablist"
         aria-label="Clients section tabs"
-        className="flex items-center gap-6 border-b border-line"
+        className="clients-tabs"
+        data-ready={tabIndicator.width > 0 ? 'true' : undefined}
+        data-animate={tabAnimate ? 'true' : undefined}
+        style={
+          {
+            '--clients-tab-x': `${tabIndicator.x}px`,
+            '--clients-tab-width': `${tabIndicator.width}px`,
+          } as CSSProperties
+        }
       >
         <button
+          ref={(element) => {
+            tabRefs.current.clients = element;
+          }}
           type="button"
           role="tab"
+          id="clients-tab-clients"
           aria-selected={activeTab === 'clients'}
-          onClick={() => setActiveTab('clients')}
-          className={cn(
-            '-mb-px inline-flex min-h-[44px] items-center gap-2 border-b-2 px-0.5 text-[13px] font-medium transition-colors',
-            activeTab === 'clients'
-              ? 'border-accent text-ink'
-              : 'border-transparent text-muted hover:text-ink'
-          )}
+          aria-controls="clients-panel-clients"
+          aria-label={`Client accounts, ${
+            loading || countsUnavailable ? 'count unavailable' : clients.length
+          }`}
+          tabIndex={activeTab === 'clients' ? 0 : -1}
+          className="clients-tab"
+          onClick={() => changeTab('clients')}
+          onKeyDown={(event) => handleTabKeyDown(event, 'clients')}
         >
-          Client accounts
-          <span
-            className={cn(
-              'font-mono text-[11px] tabular-nums',
-              activeTab === 'clients' ? 'text-muted' : 'text-faint'
-            )}
-          >
-            {loading || countsUnavailable ? 'â€”' : clients.length}
+          <span>Client accounts</span>
+          <span className="clients-tab-count" aria-hidden="true">
+            {clientCountChip}
           </span>
         </button>
 
         <button
+          ref={(element) => {
+            tabRefs.current.requests = element;
+          }}
           type="button"
           role="tab"
+          id="clients-tab-requests"
           aria-selected={activeTab === 'requests'}
-          onClick={() => setActiveTab('requests')}
-          className={cn(
-            '-mb-px inline-flex min-h-[44px] items-center gap-2 border-b-2 px-0.5 text-[13px] font-medium transition-colors',
-            activeTab === 'requests'
-              ? 'border-accent text-ink'
-              : 'border-transparent text-muted hover:text-ink'
-          )}
+          aria-controls="clients-panel-requests"
+          aria-label={`QR requests, ${
+            loading || countsUnavailable ? 'count unavailable' : `${pendingRequestCount} pending`
+          }`}
+          tabIndex={activeTab === 'requests' ? 0 : -1}
+          className="clients-tab"
+          onClick={() => changeTab('requests')}
+          onKeyDown={(event) => handleTabKeyDown(event, 'requests')}
         >
-          QR requests
+          <span>QR requests</span>
           <span
             className={cn(
-              'font-mono text-[11px] tabular-nums',
-              pendingRequestCount > 0 && !loading && !countsUnavailable
-                ? 'text-warning'
-                : activeTab === 'requests'
-                  ? 'text-muted'
-                  : 'text-faint'
+              'clients-tab-count',
+              !loading && !countsUnavailable && pendingRequestCount > 0 && 'is-pending'
             )}
+            aria-hidden="true"
           >
-            {loading || countsUnavailable
-              ? 'â€”'
-              : pendingRequestCount > 0
-                ? `${pendingRequestCount} pending`
-                : requests.length}
+            {requestCountChip}
           </span>
         </button>
+
+        <span className="clients-tabs-indicator" aria-hidden="true" />
       </div>
 
       {activeTab === 'clients' && (
-        <section aria-label="Client accounts list" className="panel overflow-hidden">
-          <div className="panel-header items-center">
-            <div className="flex items-baseline gap-2">
-              <h2 className="text-[12px] font-medium text-muted">Client accounts</h2>
-              <span className="text-[11px] tabular-nums text-faint">
-                {loading
-                  ? 'Loadingâ€¦'
-                  : countsUnavailable
-                    ? 'Unavailable'
-                    : clientSearch.trim()
-                      ? `${filteredClients.length} of ${clients.length}`
-                      : `${clients.length} total`}
-              </span>
-            </div>
-
-            <div className="relative w-full sm:w-64">
+        <div
+          key="clients"
+          id="clients-panel-clients"
+          role="tabpanel"
+          aria-labelledby="clients-tab-clients"
+          className="clients-tabpanel"
+          data-animate={tabTransition ? 'true' : undefined}
+        >
+          <div className="clients-toolbar">
+            <p className="clients-toolbar-caption" role="status" aria-live="polite">
+              {clientCaption}
+            </p>
+            <div className="clients-toolbar-search">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
                 value={clientSearch}
-                onChange={(e) => setClientSearch(e.target.value)}
-                placeholder="Search client name or emailâ€¦"
-                aria-label="Search client accounts"
-                className="input h-11 pl-9 sm:h-10"
+                onChange={handleClientSearch}
+                label="Search client accounts"
+                placeholder="Search client name or email…"
               />
             </div>
           </div>
 
-          {loading ? (
-            <div className="space-y-2 p-5" aria-hidden="true">
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="skeleton h-12" />
-              ))}
-            </div>
-          ) : filteredClients.length === 0 ? (
-            <div className="p-5">
-              <div className="empty-state">
-                <p className="text-[14px] font-medium text-ink">
+          <section
+            className="clients-surface"
+            aria-label="Client accounts list"
+            aria-busy={loading}
+          >
+            {loading ? (
+              <div className="clients-loading" aria-hidden="true">
+                {[0, 1, 2, 3, 4].map((row) => (
+                  <div key={row} className="clients-loading-row">
+                    <span className="clients-skel clients-skel-avatar" />
+                    <span className="clients-loading-lines">
+                      <span className="clients-skel clients-skel-line" />
+                      <span className="clients-skel clients-skel-line is-short" />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : filteredClients.length === 0 ? (
+              <div className="clients-empty">
+                <span className="clients-empty-icon" aria-hidden="true">
+                  {countsUnavailable ? (
+                    <AlertCircle size={22} strokeWidth={1.8} />
+                  ) : clients.length === 0 ? (
+                    <Users size={22} strokeWidth={1.8} />
+                  ) : (
+                    <SearchX size={22} strokeWidth={1.8} />
+                  )}
+                </span>
+                <p className="clients-empty-title">
                   {countsUnavailable
                     ? 'Client accounts could not be loaded'
                     : clients.length === 0
                       ? 'No client accounts yet'
                       : 'No clients match your search'}
                 </p>
-                <p className="max-w-md text-[13px] leading-5 text-muted">
+                <p className="clients-empty-text">
                   {countsUnavailable
-                    ? 'Check the error above, then reload the page to try again.'
+                    ? 'Check the error above, then try again.'
                     : clients.length === 0
                       ? 'Create a client to give a buyer a portal login for their assigned cards.'
                       : 'Try a different business name or email address.'}
@@ -844,148 +1225,76 @@ export function ClientsPage() {
                   <Button
                     variant="secondary"
                     size="sm"
+                    className="clients-empty-action"
                     onClick={openCreateModal}
-                    className="mt-2 min-h-[44px] sm:min-h-8"
                   >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Plus size={15} strokeWidth={2} aria-hidden="true" />
                     New client
                   </Button>
                 )}
+                {clients.length > 0 && clientSearch.trim() && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="clients-empty-action"
+                    onClick={() => handleClientSearch('')}
+                  >
+                    Clear search
+                  </Button>
+                )}
               </div>
-            </div>
-          ) : (
-            <>
-              {/* Mobile and tablet list */}
-              <ul className="divide-y divide-line lg:hidden">
-                {filteredClients.map((client) => (
-                  <li key={client.id} className="px-5 py-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-[14px] font-medium text-ink">{client.name}</p>
-                        <p className="mt-0.5 truncate text-[12px] text-muted">{client.email}</p>
-                      </div>
-
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => openClientDrawer(client)}
-                        aria-label={`Manage ${client.name}`}
-                        className="min-h-[44px] shrink-0 sm:min-h-8"
+            ) : (
+              <>
+                <ul className="clients-list">
+                  {filteredClients.map((client, index) => {
+                    const expanded = expandedClientId === client.id;
+                    const detailId = `client-detail-${client.id}`;
+                    const reveal = revealRows && index < 4;
+                    return (
+                      <li
+                        key={client.id}
+                        className="clients-row-wrap"
+                        data-expanded={expanded ? 'true' : undefined}
                       >
-                        Manage
-                      </Button>
-                    </div>
-
-                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
-                      <ClientStatusBadge status={client.status} />
-                      <span className="text-faint" aria-hidden="true">
-                        Â·
-                      </span>
-                      <span>
-                        <span className="font-mono tabular-nums text-ink">{client.qr_count}</span>{' '}
-                        assigned
-                        <span className="text-faint"> Â· </span>
-                        <span className="font-mono tabular-nums text-ink">
-                          {client.total_scans.toLocaleString()}
-                        </span>{' '}
-                        scans
-                      </span>
-                      {client.pending_requests > 0 && (
-                        <>
-                          <span className="text-faint" aria-hidden="true">
-                            Â·
-                          </span>
-                          <span className="text-warning">{client.pending_requests} pending</span>
-                        </>
-                      )}
-                      <span className="text-faint" aria-hidden="true">
-                        Â·
-                      </span>
-                      <span className="text-faint">Created {formatShortDate(client.created_at)}</span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-
-              {/* Desktop table */}
-              <div className="hidden lg:block">
-                <div className="table-wrap">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th scope="col" className="pl-5">
-                          Client
-                        </th>
-                        <th scope="col">Status</th>
-                        <th scope="col" className="num">
-                          Assigned cards
-                        </th>
-                        <th scope="col" className="num">
-                          Total scans
-                        </th>
-                        <th scope="col" className="num">
-                          Requests
-                        </th>
-                        <th scope="col">Created</th>
-                        <th scope="col" className="pr-5 text-right">
-                          <span className="sr-only">Actions</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredClients.map((client) => (
-                        <tr
-                          key={client.id}
-                          onClick={() => openClientDrawer(client)}
-                          className="cursor-pointer"
+                        <div
+                          className="clients-row"
+                          data-reveal={reveal ? 'true' : undefined}
+                          style={
+                            reveal
+                              ? ({
+                                  '--clients-row-index': index,
+                                } as CSSProperties)
+                              : undefined
+                          }
                         >
-                          <td className="pl-5">
-                            <p className="text-[13px] font-medium text-ink">{client.name}</p>
-                            <p className="mt-0.5 truncate text-[12px] text-muted">{client.email}</p>
-                          </td>
-                          <td className="whitespace-nowrap">
-                            <ClientStatusBadge status={client.status} />
-                          </td>
-                          <td className="num whitespace-nowrap">
-                            <span
-                              aria-hidden="true"
-                              className="font-mono text-[13px] font-medium tabular-nums text-ink"
-                            >
-                              {client.qr_count}
-                            </span>
-                            <span
-                              aria-hidden="true"
-                              className="ml-1.5 text-[11px] tabular-nums text-faint"
-                            >
-                              Â· {client.active_qr_count} active
-                            </span>
-                            <span className="sr-only">
-                              {client.qr_count} assigned, {client.active_qr_count} active
-                            </span>
-                          </td>
-                          <td className="num whitespace-nowrap">
-                            <span className="font-mono text-[13px] tabular-nums text-ink">
-                              {client.total_scans.toLocaleString()}
-                            </span>
-                          </td>
-                          <td className="num whitespace-nowrap">
-                            {client.pending_requests > 0 ? (
-                              <span className="text-[12px] font-medium text-warning">
-                                {client.pending_requests} pending
-                              </span>
-                            ) : (
-                              <span className="text-[12px] text-faint">â€”</span>
-                            )}
-                          </td>
-                          <td className="whitespace-nowrap">
-                            <span className="text-[12px] tabular-nums text-muted">
-                              {formatDateTime(client.created_at)}
-                            </span>
-                          </td>
-                          <td
-                            className="pl-3 pr-5 text-right whitespace-nowrap"
-                            onClick={(e) => e.stopPropagation()}
+                          <button
+                            type="button"
+                            className="clients-identity clients-identity-toggle"
+                            aria-expanded={expanded}
+                            aria-controls={detailId}
+                            aria-label={`${expanded ? 'Hide' : 'Show'} details for ${client.name}`}
+                            onClick={() =>
+                              setExpandedClientId((current) =>
+                                current === client.id ? null : client.id
+                              )
+                            }
                           >
+                            <span className="clients-avatar" aria-hidden="true">
+                              {clientInitials(client.name)}
+                            </span>
+                            <span className="clients-identity-text">
+                              <span className="clients-name">{client.name}</span>
+                              <span className="clients-email">{client.email}</span>
+                            </span>
+                            <ChevronDown
+                              className="clients-chevron"
+                              size={16}
+                              strokeWidth={2}
+                              aria-hidden="true"
+                            />
+                          </button>
+
+                          <div className="clients-row-action">
                             <Button
                               variant="secondary"
                               size="sm"
@@ -994,1023 +1303,1265 @@ export function ClientsPage() {
                             >
                               Manage
                             </Button>
-                          </td>
-                        </tr>
-                      ))}
+                          </div>
+
+                          <div className="clients-row-meta">
+                            <ClientStatusBadge status={client.status} />
+                            <span className="clients-meta-item">
+                              <span className="clients-meta-figure">{client.qr_count}</span>
+                              {client.qr_count === 1 ? 'card' : 'cards'}
+                            </span>
+                            <span className="clients-meta-item">
+                              <span className="clients-meta-figure">
+                                {client.total_scans.toLocaleString()}
+                              </span>
+                              scans
+                            </span>
+                            {client.pending_requests > 0 && (
+                              <span className="clients-meta-item clients-meta-pending">
+                                {client.pending_requests} pending
+                              </span>
+                            )}
+                            <span className="clients-meta-item clients-meta-date">
+                              Since{' '}
+                              <time dateTime={client.created_at}>
+                                {formatShortDate(client.created_at)}
+                              </time>
+                            </span>
+                          </div>
+                        </div>
+
+                        <div
+                          id={detailId}
+                          className="clients-expand"
+                          aria-hidden={expanded ? undefined : true}
+                          inert={expanded ? undefined : true}
+                        >
+                          <div className="clients-expand-inner">
+                            <div className="clients-expand-panel">
+                              {renderClientDetails(client)}
+                            </div>
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                <div className="clients-table-wrap">
+                  <table className="clients-table">
+                    <caption className="sr-only">Client accounts</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Client</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" className="is-num">
+                          Assigned cards
+                        </th>
+                        <th scope="col" className="is-num">
+                          Total scans
+                        </th>
+                        <th scope="col" className="is-num">
+                          Requests
+                        </th>
+                        <th scope="col">Created</th>
+                        <th scope="col" className="is-end">
+                          <span className="sr-only">Actions</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredClients.map((client, index) => {
+                        const expanded = expandedClientId === client.id;
+                        const detailId = `client-table-detail-${client.id}`;
+                        const reveal = revealRows && index < 4;
+                        return (
+                          <React.Fragment key={client.id}>
+                            <tr
+                              data-expanded={expanded ? 'true' : undefined}
+                              data-reveal={reveal ? 'true' : undefined}
+                              style={
+                                reveal
+                                  ? ({
+                                      '--clients-row-index': index,
+                                    } as CSSProperties)
+                                  : undefined
+                              }
+                            >
+                              <td>
+                                <button
+                                  type="button"
+                                  className="clients-identity clients-identity-toggle"
+                                  aria-expanded={expanded}
+                                  aria-controls={detailId}
+                                  aria-label={`${expanded ? 'Hide' : 'Show'} details for ${
+                                    client.name
+                                  }`}
+                                  onClick={() =>
+                                    setExpandedClientId((current) =>
+                                      current === client.id ? null : client.id
+                                    )
+                                  }
+                                >
+                                  <span className="clients-avatar" aria-hidden="true">
+                                    {clientInitials(client.name)}
+                                  </span>
+                                  <span className="clients-identity-text">
+                                    <span className="clients-name">{client.name}</span>
+                                    <span className="clients-email">{client.email}</span>
+                                  </span>
+                                  <ChevronDown
+                                    className="clients-chevron"
+                                    size={16}
+                                    strokeWidth={2}
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                              </td>
+                              <td>
+                                <ClientStatusBadge status={client.status} />
+                              </td>
+                              <td className="is-num">
+                                <span className="clients-figure">{client.qr_count}</span>
+                                <span className="clients-subfigure">
+                                  {client.active_qr_count} active
+                                </span>
+                              </td>
+                              <td className="is-num">
+                                <span className="clients-figure">
+                                  {client.total_scans.toLocaleString()}
+                                </span>
+                              </td>
+                              <td className="is-num">
+                                {client.pending_requests > 0 ? (
+                                  <span className="clients-pending-text">
+                                    {client.pending_requests} pending
+                                  </span>
+                                ) : (
+                                  <span className="clients-muted-text">—</span>
+                                )}
+                              </td>
+                              <td>
+                                <span className="clients-created-text">
+                                  {formatDateTime(client.created_at)}
+                                </span>
+                              </td>
+                              <td className="is-end">
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => openClientDrawer(client)}
+                                  aria-label={`Manage ${client.name}`}
+                                >
+                                  Manage
+                                </Button>
+                              </td>
+                            </tr>
+                            <tr
+                              className="clients-table-expand"
+                              aria-hidden={expanded ? undefined : true}
+                            >
+                              <td colSpan={7}>
+                                <div
+                                  id={detailId}
+                                  className="clients-expand"
+                                  aria-hidden={expanded ? undefined : true}
+                                  inert={expanded ? undefined : true}
+                                >
+                                  <div className="clients-expand-inner">
+                                    <div className="clients-expand-panel">
+                                      {renderClientDetails(client)}
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          </React.Fragment>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
-              </div>
-            </>
-          )}
-        </section>
+              </>
+            )}
+          </section>
+        </div>
       )}
 
       {activeTab === 'requests' && (
-        <section aria-label="Client QR requests" className="panel overflow-hidden">
-          <div className="panel-header items-center">
-            <div className="flex items-baseline gap-2">
-              <h2 className="text-[12px] font-medium text-muted">QR requests</h2>
-              <span className="text-[11px] tabular-nums text-faint">
-                {loading
-                  ? 'Loadingâ€¦'
-                  : countsUnavailable
-                    ? 'Unavailable'
-                    : `${filteredRequests.length} shown`}
-              </span>
-            </div>
-
-            <div
-              role="group"
-              aria-label="Filter QR requests"
-              className="flex flex-wrap items-center gap-1"
-            >
-              {REQUEST_FILTERS.map((filter) => (
-                <button
-                  key={filter.value}
-                  type="button"
-                  aria-pressed={requestFilter === filter.value}
-                  onClick={() => setRequestFilter(filter.value)}
-                  className={cn(
-                    'inline-flex min-h-[44px] items-center rounded-control px-2.5 text-[12px] font-medium transition-colors sm:min-h-8',
-                    requestFilter === filter.value
-                      ? 'bg-active text-ink'
-                      : 'text-muted hover:bg-raised hover:text-ink'
-                  )}
-                >
-                  {filter.label}
-                </button>
-              ))}
+        <div
+          key="requests"
+          id="clients-panel-requests"
+          role="tabpanel"
+          aria-labelledby="clients-tab-requests"
+          className="clients-tabpanel"
+          data-animate={tabTransition ? 'true' : undefined}
+        >
+          <div className="clients-toolbar clients-toolbar-requests">
+            <p className="clients-toolbar-caption" role="status" aria-live="polite">
+              {requestCaption}
+            </p>
+            <div className="clients-toolbar-filter">
+              <SegmentedControl
+                options={REQUEST_FILTERS}
+                value={requestFilter}
+                onChange={handleRequestFilter}
+                ariaLabel="Filter QR requests"
+                fullWidth
+              />
             </div>
           </div>
 
-          {loading ? (
-            <div className="space-y-3 p-5" aria-hidden="true">
-              {[0, 1].map((i) => (
-                <div key={i} className="skeleton h-20" />
-              ))}
-            </div>
-          ) : filteredRequests.length === 0 ? (
-            <div className="p-5">
-              <div className="empty-state">
-                <p className="text-[14px] font-medium text-ink">
+          <section
+            className="clients-surface"
+            aria-label="Client QR requests"
+            aria-busy={loading}
+          >
+            {loading ? (
+              <div className="clients-loading clients-loading-requests" aria-hidden="true">
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className="clients-loading-request">
+                    <span className="clients-skel clients-skel-line" />
+                    <span className="clients-skel clients-skel-line is-short" />
+                    <span className="clients-skel clients-skel-line is-tiny" />
+                  </div>
+                ))}
+              </div>
+            ) : filteredRequests.length === 0 ? (
+              <div className="clients-empty">
+                <span className="clients-empty-icon" aria-hidden="true">
+                  {countsUnavailable ? (
+                    <AlertCircle size={22} strokeWidth={1.8} />
+                  ) : (
+                    <Inbox size={22} strokeWidth={1.8} />
+                  )}
+                </span>
+                <p className="clients-empty-title">
                   {countsUnavailable
                     ? 'QR requests could not be loaded'
                     : requestFilter === 'all'
                       ? 'No QR requests yet'
-                      : `No ${REQUEST_STATUS_LABELS[requestFilter].toLowerCase()} requests`}
+                      : `No ${requestFilterLabel} requests`}
                 </p>
-                <p className="max-w-md text-[13px] leading-5 text-muted">
+                <p className="clients-empty-text">
                   {countsUnavailable
-                    ? 'Check the error above, then reload the page to try again.'
+                    ? 'Check the error above, then try again.'
                     : 'When a client requests more cards from their portal, the request appears here for review.'}
                 </p>
-              </div>
-            </div>
-          ) : (
-            <ul className="divide-y divide-line">
-              {filteredRequests.map((req) => (
-                <li key={req.id} className="px-5 py-4">
-                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="text-[14px] font-medium text-ink">
-                          {req.client_name}
-                        </span>{' '}
-                        <span className="min-w-0 truncate text-[12px] text-muted">
-                          {req.client_email}
-                        </span>{' '}
-                        <RequestStatusBadge status={req.status} />
-                        {req.status === 'approved' && (
-                          <span className="text-[12px] tabular-nums text-muted">
-                            {req.approved_count ?? req.requested_count} granted
-                          </span>
-                        )}
-                      </div>
-
-                      <p className="flex flex-wrap items-baseline gap-x-1.5 text-[13px] text-muted">
-                        <span>Requested</span>
-                        <span className="font-mono text-[13px] font-medium tabular-nums text-ink">
-                          {req.requested_count}
-                        </span>
-                        <span>{req.requested_count === 1 ? 'card' : 'cards'}</span>
-                        <span className="text-faint" aria-hidden="true">
-                          Â·
-                        </span>
-                        <span className="text-[12px] tabular-nums text-faint">
-                          {formatDateTime(req.created_at)}
-                        </span>
-                      </p>
-
-                      {req.client_note && (
-                        <p className="max-w-2xl rounded-control border border-line bg-raised px-3 py-2 text-[12px] leading-5 text-muted">
-                          <span className="text-faint">Client note:</span> &ldquo;
-                          {req.client_note}&rdquo;
-                        </p>
-                      )}
-
-                      {req.admin_note && (
-                        <p className="text-[12px] leading-5 text-faint">
-                          Admin note: {req.admin_note}
-                          {req.reviewed_at ? ` Â· ${formatDateTime(req.reviewed_at)}` : ''}
-                        </p>
-                      )}
-                    </div>
-
-                    {req.status === 'pending' && (
-                      <div className="flex shrink-0 flex-col gap-2 sm:flex-row lg:items-center">
-                        <Button
-                          variant="primary"
-                          onClick={() => openReviewModal(req, 'approve')}
-                          className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
-                        >
-                          Approve request
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          onClick={() => openReviewModal(req, 'reject')}
-                          className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
-                        >
-                          Decline
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-
-      {/* Create client modal */}
-      {createOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Create client account"
-        >
-          <div
-            className="fixed inset-0 bg-black/40"
-            onClick={() => !creating && setCreateOpen(false)}
-            aria-hidden="true"
-          />
-
-          <div className="relative z-10 max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:max-w-lg sm:rounded-card sm:p-6 sm:pb-6">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-base font-semibold tracking-[-0.01em] text-ink">
-                  {createdCredentials ? 'Client account ready' : 'New client'}
-                </h2>
-                <p className="mt-1 max-w-[46ch] text-[13px] leading-5 text-muted">
-                  {createdCredentials
-                    ? 'Copy these credentials and share them securely. The password is shown once.'
-                    : 'Create a portal login for a client. They see only the cards assigned to them.'}
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setCreateOpen(false)}
-                aria-label="Close modal"
-                className="-mr-2 -mt-1 h-11 w-11 min-h-[44px] shrink-0 sm:h-9 sm:min-h-9 sm:w-9"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
-
-            {createdCredentials ? (
-              <div className="mt-5 space-y-4">
-                <dl className="rounded-card border border-line bg-raised p-4 text-[12px]">
-                  <div className="flex items-start justify-between gap-4 border-b border-line pb-2.5">
-                    <dt className="shrink-0 text-muted">Client</dt>
-                    <dd className="min-w-0 break-words text-right font-medium text-ink">
-                      {createdCredentials.name}
-                    </dd>
-                  </div>
-                  <div className="flex items-start justify-between gap-4 border-b border-line py-2.5">
-                    <dt className="shrink-0 text-muted">Portal URL</dt>
-                    <dd className="min-w-0 break-all text-right font-mono text-ink">
-                      {window.location.origin}/portal/login
-                    </dd>
-                  </div>
-                  <div className="flex items-start justify-between gap-4 border-b border-line py-2.5">
-                    <dt className="shrink-0 text-muted">Login email</dt>
-                    <dd className="min-w-0 break-all text-right font-mono text-ink">
-                      {createdCredentials.email}
-                    </dd>
-                  </div>
-                  <div className="flex items-start justify-between gap-4 border-b border-line py-2.5">
-                    <dt className="shrink-0 text-muted">Password</dt>
-                    <dd className="min-w-0 break-all text-right font-mono font-medium text-ink">
-                      {createdCredentials.password}
-                    </dd>
-                  </div>
-                  <div className="flex items-start justify-between gap-4 pt-2.5">
-                    <dt className="shrink-0 text-muted">Initial QR batch</dt>
-                    <dd className="text-right font-mono tabular-nums text-ink">
-                      {createdCredentials.assignedCount} assigned
-                    </dd>
-                  </div>
-                </dl>
-
-                <div className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
-                  <Button
-                    variant="primary"
-                    onClick={() => void handleCopyCredentials()}
-                    className="min-h-[44px] w-full sm:flex-1 sm:min-h-9"
-                  >
-                    {copiedCreds ? (
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    {copiedCreds ? 'Copied login credentials' : 'Copy login credentials'}
-                  </Button>
+                {requestFilter !== 'all' && !countsUnavailable && (
                   <Button
                     variant="secondary"
-                    onClick={() => setCreateOpen(false)}
-                    className="min-h-[44px] w-full sm:w-auto sm:min-h-9"
+                    size="sm"
+                    className="clients-empty-action"
+                    onClick={() => handleRequestFilter('all')}
                   >
-                    Done
+                    Show all requests
                   </Button>
-                </div>
+                )}
               </div>
             ) : (
-              <form onSubmit={handleCreateClient} className="mt-5 space-y-4" noValidate>
-                <div>
-                  <LabelInput
-                    id="client-name"
-                    label="Client or business name"
-                    type="text"
-                    required
-                    value={newName}
-                    onChange={setNewName}
-                    maxLength={120}
-                  />
-                </div>
-
-                <div>
-                  <LabelInput
-                    id="client-email"
-                    label="Login email"
-                    type="email"
-                    required
-                    value={newEmail}
-                    onChange={setNewEmail}
-                    describedBy="client-email-hint"
-                  />
-                  <p id="client-email-hint" className="hint">The client uses this email to sign in to the portal.</p>
-                </div>
-
-                <div>
-                  <LabelInput
-                    id="client-password"
-                    label="Portal password"
-                    type="password"
-                    required
-                    value={newPassword}
-                    onChange={setNewPassword}
-                    describedBy="client-password-hint"
-                  />
-                  <div className="flex items-center justify-between gap-3">
-                    <p id="client-password-hint" className="hint">At least 8 characters.</p>
-                    <button
-                      type="button"
-                      onClick={() => setNewPassword(generateStrongPassword(12))}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 text-[12px] font-medium text-muted transition-colors hover:text-ink sm:min-h-7"
+              <ul className="clients-requests">
+                {filteredRequests.map((request, index) => {
+                  const reveal = revealRows && index < 4;
+                  return (
+                    <li
+                      key={request.id}
+                      className="clients-request"
+                      data-status={request.status}
+                      data-reveal={reveal ? 'true' : undefined}
+                      style={
+                        reveal
+                          ? ({
+                              '--clients-row-index': index,
+                            } as CSSProperties)
+                          : undefined
+                      }
                     >
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                      Generate
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <LabelInput
-                    id="client-notes"
-                    label="Internal notes"
-                    type="text"
-                    value={newNotes}
-                    onChange={setNewNotes}
-                    maxLength={240}
-                    describedBy="client-notes-hint"
-                  />
-                  <p id="client-notes-hint" className="hint">Optional. Only admins see this.</p>
-                </div>
-
-                <div className="space-y-3 border-t border-line pt-4">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h3 className="text-[13px] font-semibold text-ink">Initial QR assignment</h3>
-                    <span className="text-[11px] text-faint">Optional</span>
-                  </div>
-
-                  <div
-                    role="group"
-                    aria-label="Initial QR assignment"
-                    className="grid grid-cols-3 gap-1 rounded-control border border-line bg-raised p-1"
-                  >
-                    {(
-                      [
-                        { id: 'generate', label: 'Generate new' },
-                        { id: 'pick', label: `Pick cards (${unownedQrs.length})` },
-                        { id: 'none', label: 'None yet' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        aria-pressed={initialMode === opt.id}
-                        onClick={() => setInitialMode(opt.id)}
-                        className={cn(
-                          'inline-flex min-h-[44px] items-center justify-center rounded-[4px] border px-2 text-[12px] font-medium transition-colors sm:min-h-9',
-                          initialMode === opt.id
-                            ? 'border-line bg-surface text-ink'
-                            : 'border-transparent text-muted hover:text-ink'
-                        )}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {initialMode === 'generate' && (
-                    <div>
-                      <p className="label">Cards to generate</p>
-                      <RollingCounter
-                        value={Number.isInteger(Number(initialCount)) ? Number(initialCount) : 10}
-                        onChange={(next) => setInitialCount(String(next))}
-                        start={10}
-                        min={1}
-                        max={100}
-                        label="Cards to generate"
-                        corner={10}
-                      />
-                      <p className="hint">Between 1 and 100.</p>
-                    </div>
-                  )}
-
-                  {initialMode === 'pick' && (
-                    <div className="max-h-44 overflow-y-auto rounded-control border border-line">
-                      {unownedQrs.length === 0 ? (
-                        <p className="px-3 py-3 text-[12px] text-muted">
-                          No unassigned cards available. Switch to Generate new instead.
-                        </p>
-                      ) : (
-                        unownedQrs.slice(0, 50).map((q) => {
-                          const checked = initialPickedIds.has(q.id);
-                          return (
-                            <label
-                              key={q.id}
-                              className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 border-b border-line px-3 py-2 text-[12px] transition-colors last:border-b-0 hover:bg-raised"
-                            >
-                              <span className="flex min-w-0 items-center gap-2.5">
-                                <Checkbox
-                                  bare
-                                  checked={checked}
-                                  onChange={() => {
-                                    setInitialPickedIds((prev) => {
-                                      const next = new Set(prev);
-                                      if (next.has(q.id)) next.delete(q.id);
-                                      else next.add(q.id);
-                                      return next;
-                                    });
-                                  }}
-                                  ariaLabel={`Select ${q.code}`}
-                                />
-                                <span className="font-mono font-medium text-ink">{q.code}</span>
-                                <span className="truncate text-muted">
-                                  {q.label ?? q.batch_name ?? 'Unassigned'}
-                                </span>
-                              </span>
-                              <StatusText status={q.status} />
-                            </label>
-                          );
-                        })
-                      )}
-                    </div>
-                  )}
-
-                  {initialMode === 'none' && (
-                    <p className="hint">
-                      The client starts with no cards. Assign them later from the client drawer.
-                    </p>
-                  )}
-                </div>
-
-                {createError && (
-                  <p
-                    className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[12px] leading-5 text-negative-ink"
-                    role="alert"
-                  >
-                    {createError}
-                  </p>
-                )}
-
-                <div className="flex flex-col-reverse items-stretch gap-2.5 pt-1 sm:flex-row sm:items-center sm:justify-end">
-                  <Button
-                    variant="secondary"
-                    onClick={() => setCreateOpen(false)}
-                    disabled={creating}
-                    className="min-h-[44px] w-full sm:w-auto sm:min-h-9"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    disabled={creating}
-                    className="min-h-[44px] w-full sm:w-auto sm:min-h-9"
-                  >
-                    {creating ? 'Creatingâ€¦' : 'Create client'}
-                  </Button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Client management drawer */}
-      {selectedClient && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-end sm:items-stretch"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Manage client ${selectedClient.name}`}
-        >
-          <div
-            className="fixed inset-0 bg-black/40"
-            onClick={() => setSelectedClientId(null)}
-            aria-hidden="true"
-          />
-
-          <aside className="relative z-10 flex h-[92dvh] w-full flex-col rounded-t-2xl border border-line bg-surface sm:h-full sm:max-w-xl sm:rounded-none sm:border-y-0 sm:border-r-0">
-            <div className="flex shrink-0 justify-center pb-0.5 pt-2.5 sm:hidden" aria-hidden="true">
-              <span className="h-1 w-10 rounded-full bg-line-strong" />
-            </div>
-
-            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-6 sm:py-4">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="min-w-0 truncate text-base font-semibold tracking-[-0.01em] text-ink">
-                    {selectedClient.name}
-                  </h2>
-                  <ClientStatusBadge status={selectedClient.status} />
-                </div>
-                <p className="mt-1 truncate text-[12px] text-muted">
-                  <span className="sr-only">
-                    {selectedClient.email}, {selectedClient.qr_count} cards,{' '}
-                    {selectedClient.total_scans.toLocaleString()} scans
-                  </span>
-                  <span aria-hidden="true">
-                    {selectedClient.email}
-                    <span className="mx-1.5 text-faint">Â·</span>
-                    <span className="tabular-nums">{selectedClient.qr_count} cards</span>
-                    <span className="mx-1.5 text-faint">Â·</span>
-                    <span className="tabular-nums">
-                      {selectedClient.total_scans.toLocaleString()} scans
-                    </span>
-                  </span>
-                </p>
-              </div>
-
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setSelectedClientId(null)}
-                aria-label="Close client drawer"
-                className="-mr-2 -mt-1 h-11 w-11 min-h-[44px] shrink-0 sm:h-9 sm:min-h-9 sm:w-9"
-              >
-                <X className="h-5 w-5 sm:h-4 sm:w-4" aria-hidden="true" />
-              </Button>
-            </div>
-
-            <div className="flex-1 space-y-6 overflow-y-auto px-4 py-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6">
-              {drawerNotice && (
-                <p
-                  role="status"
-                  className="rounded-control border border-positive/30 bg-positive-soft px-3 py-2 text-[12px] leading-5 text-positive-ink"
-                >
-                  {drawerNotice}
-                </p>
-              )}
-              {drawerError && (
-                <p
-                  role="alert"
-                  className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[12px] leading-5 text-negative-ink"
-                >
-                  {drawerError}
-                </p>
-              )}
-
-              {/* Assign cards */}
-              <section aria-label="Assign cards" className="space-y-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="text-[13px] font-semibold text-ink">Assign cards</h3>
-                  <span className="text-[11px] tabular-nums text-faint">
-                    {unownedBlankQrs.length} blank in inventory
-                  </span>
-                </div>
-
-                <form
-                  onSubmit={handleAssignQrsToClient}
-                  className="space-y-3 rounded-card border border-line bg-raised p-4"
-                >
-                  <div
-                    role="group"
-                    aria-label="Card source"
-                    className="grid grid-cols-3 gap-1 rounded-control border border-line bg-surface p-1"
-                  >
-                    {(
-                      [
-                        { id: 'generate', label: 'Generate new' },
-                        { id: 'auto_inventory', label: 'Inventory' },
-                        { id: 'ids', label: 'Pick codes' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        aria-pressed={assignMode === opt.id}
-                        onClick={() => setAssignMode(opt.id)}
-                        className={cn(
-                          'inline-flex min-h-[44px] items-center justify-center rounded-[4px] border px-2 text-[12px] font-medium transition-colors sm:min-h-9',
-                          assignMode === opt.id
-                            ? 'border-line bg-raised text-ink'
-                            : 'border-transparent text-muted hover:text-ink'
-                        )}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {assignMode === 'generate' && (
-                    <div>
-                      <label htmlFor="drawer-gen-count" className="label">
-                        New cards to generate
-                      </label>
-                      <input
-                        id="drawer-gen-count"
-                        type="number"
-                        min={1}
-                        max={100}
-                        value={assignCount}
-                        onChange={(e) => setAssignCount(e.target.value)}
-                        className="input h-11 font-mono tabular-nums sm:h-10"
-                      />
-                      <p className="hint">Between 1 and 100.</p>
-                    </div>
-                  )}
-
-                  {assignMode === 'auto_inventory' && (
-                    <div>
-                      <label htmlFor="drawer-inv-count" className="label">
-                        Cards from inventory
-                      </label>
-                      <input
-                        id="drawer-inv-count"
-                        type="number"
-                        min={1}
-                        max={Math.max(1, unownedBlankQrs.length)}
-                        value={assignCount}
-                        onChange={(e) => setAssignCount(e.target.value)}
-                        className="input h-11 font-mono tabular-nums sm:h-10"
-                      />
-                      <p className="hint">
-                        {unownedBlankQrs.length === 1
-                          ? '1 blank card available.'
-                          : `${unownedBlankQrs.length} blank cards available.`}
-                      </p>
-                    </div>
-                  )}
-
-                  {assignMode === 'ids' && (
-                    <div className="space-y-2">
-                      <div className="relative">
-                        <Search
-                          className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint"
-                          aria-hidden="true"
-                        />
-                        <input
-                          type="search"
-                          value={assignPickSearch}
-                          onChange={(e) => setAssignPickSearch(e.target.value)}
-                          placeholder="Filter by code, batch, or nameâ€¦"
-                          aria-label="Filter unowned QR codes"
-                          className="input h-11 pl-9 sm:h-10"
-                        />
-                      </div>
-
-                      <div className="max-h-44 overflow-y-auto rounded-control border border-line bg-surface">
-                        {filteredUnownedForPick.length === 0 ? (
-                          <p className="px-3 py-3 text-[12px] text-muted">
-                            No cards match.
-                          </p>
-                        ) : (
-                          filteredUnownedForPick.slice(0, 60).map((q) => (
-                            <label
-                              key={q.id}
-                              className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 border-b border-line px-3 py-2 text-[12px] transition-colors last:border-b-0 hover:bg-raised"
-                            >
-                              <span className="flex min-w-0 items-center gap-2.5">
-                                <Checkbox
-                                  bare
-                                  checked={assignPickedIds.has(q.id)}
-                                  onChange={() =>
-                                    setAssignPickedIds((prev) => {
-                                      const next = new Set(prev);
-                                      if (next.has(q.id)) next.delete(q.id);
-                                      else next.add(q.id);
-                                      return next;
-                                    })
-                                  }
-                                  ariaLabel={`Select ${q.code}`}
-                                />
-                                <span className="font-mono font-medium text-ink">{q.code}</span>
-                                <span className="truncate text-muted">
-                                  {q.label ?? q.batch_name ?? 'Untitled'}
-                                </span>
-                              </span>
-                              <StatusText status={q.status} />
-                            </label>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    disabled={assignSubmitting}
-                    className="min-h-[44px] w-full sm:min-h-9"
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    {assignSubmitting ? 'Assigningâ€¦' : 'Assign to client'}
-                  </Button>
-                </form>
-              </section>
-
-              {/* Assigned cards */}
-              <section aria-label="Assigned cards" className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-baseline gap-2">
-                    <h3 className="text-[13px] font-semibold text-ink">Assigned cards</h3>
-                    <span className="text-[11px] tabular-nums text-faint">
-                      {selectedClientQrs.length}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {selectedClientQrs.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={toggleAllDrawerQrs}
-                        className="inline-flex min-h-[44px] items-center px-1 text-[12px] font-medium text-muted transition-colors hover:text-ink sm:min-h-7"
-                      >
-                        {allDrawerQrsSelected ? 'Clear selection' : 'Select all'}
-                      </button>
-                    )}
-                    {drawerSelectedLinks.length > 0 && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setDrawerDownloadOpen(true)}
-                        className="min-h-[44px] sm:min-h-8"
-                      >
-                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                        Download cards ({drawerSelectedLinks.length})
-                      </Button>
-                    )}
-                  </div>
-                </div>
-
-                {selectedClientQrs.length === 0 ? (
-                  <p className="rounded-card border border-dashed border-line-strong px-4 py-3 text-[12px] leading-5 text-muted">
-                    No cards assigned yet. Generate a batch or pick from inventory above.
-                  </p>
-                ) : (
-                  <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-card border border-line">
-                    {selectedClientQrs.map((q) => {
-                      const isChecked = drawerSelectedQrIds.has(q.id);
-                      return (
-                        <li
-                          key={q.id}
-                          className={cn(
-                            'flex items-start justify-between gap-3 px-3.5 py-3 transition-colors',
-                            isChecked && 'bg-accent-soft'
-                          )}
-                        >
-                          <div className="flex min-w-0 items-start gap-2.5">
-                            <Checkbox
-                              checked={isChecked}
-                              onChange={() => toggleDrawerQr(q.id)}
-                              ariaLabel={`Select assigned QR ${q.code}`}
-                              className="h-11 w-11 shrink-0 justify-center"
-                            />
-
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono text-[12px] font-medium text-ink">
-                                  {q.code}
-                                </span>
-                                <span className="shrink-0">
-                                  <StatusText status={q.status} />
-                                </span>
-                              </div>
-                              <p className="mt-0.5 truncate text-[12px] text-muted">
-                                {q.batch_name ? `${q.batch_name} Â· ` : ''}
-                                {q.destination_url
-                                  ? truncateUrl(q.destination_url, 42)
-                                  : q.label ?? 'No destination yet'}
-                              </p>
-                            </div>
-                          </div>
-
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => void handleReclaimQr(q)}
-                            aria-label={`Reclaim ${q.code}`}
-                            className="-mr-1 min-h-[44px] shrink-0 px-2 text-muted hover:text-negative sm:min-h-7"
+                      <div className="clients-request-main">
+                        <div className="clients-request-top">
+                          <span className="clients-request-name">{request.client_name}</span>
+                          <span className="clients-request-email">{request.client_email}</span>
+                          <span
+                            key={`${request.id}-${request.status}`}
+                            className={cn(
+                              'clients-request-status',
+                              request.id === recentReviewId && 'clients-status-fade'
+                            )}
                           >
-                            Reclaim
-                          </Button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </section>
+                            <RequestStatusBadge status={request.status} />
+                          </span>
+                        </div>
 
-              {/* Credentials */}
-              <form
-                onSubmit={handleSaveClientDetails}
-                className="space-y-4 border-t border-line pt-5"
-              >
-                <div>
-                  <h3 className="text-[13px] font-semibold text-ink">Account and credentials</h3>
-                  <p className="mt-0.5 text-[12px] leading-5 text-muted">
-                    Used by the client to sign in at the portal.
-                  </p>
-                </div>
+                        <p className="clients-request-meta">
+                          <span>
+                            <span className="clients-request-count">
+                              {request.requested_count}
+                            </span>{' '}
+                            {request.requested_count === 1 ? 'card requested' : 'cards requested'}
+                          </span>
+                          <span className="clients-request-sep" aria-hidden="true">
+                            ·
+                          </span>
+                          <time dateTime={request.created_at}>
+                            {formatDateTime(request.created_at)}
+                          </time>
+                          {request.status === 'approved' && (
+                            <>
+                              <span className="clients-request-sep" aria-hidden="true">
+                                ·
+                              </span>
+                              <span className="clients-request-granted">
+                                {request.approved_count ?? request.requested_count} granted
+                              </span>
+                            </>
+                          )}
+                        </p>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <LabelInput
-                      id="edit-client-name"
-                      label="Client name"
-                      type="text"
-                      value={editName}
-                      onChange={setEditName}
-                    />
-                  </div>
-                  <div>
-                    <LabelInput
-                      id="edit-client-email"
-                      label="Login email"
-                      type="email"
-                      value={editEmail}
-                      onChange={setEditEmail}
-                    />
-                  </div>
-                </div>
+                        {request.client_note && (
+                          <p className="clients-request-note">“{request.client_note}”</p>
+                        )}
 
-                <div>
-                  <LabelInput
-                    id="edit-client-notes"
-                    label="Internal notes"
-                    type="text"
-                    value={editNotes}
-                    onChange={setEditNotes}
-                    describedBy="edit-client-notes-hint"
-                  />
-                  <p id="edit-client-notes-hint" className="hint">Only admins see this.</p>
-                </div>
+                        {request.admin_note && (
+                          <p className="clients-request-admin-note">
+                            <span>Note to client:</span> {request.admin_note}
+                            {request.reviewed_at ? ` · ${formatDateTime(request.reviewed_at)}` : ''}
+                          </p>
+                        )}
+                      </div>
 
-                <div>
-                  <LabelInput
-                    id="reset-client-pw"
-                    label="Reset password (optional)"
-                    type="text"
-                    value={resetPasswordVal}
-                    onChange={setResetPasswordVal}
-                    describedBy="reset-client-pw-hint"
-                  />
-                  <div className="flex items-center justify-between gap-3">
-                    <p id="reset-client-pw-hint" className="hint">
-                      At least 8 characters. The current password is replaced on save.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setResetPasswordVal(generateStrongPassword(12))}
-                      className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 text-[12px] font-medium text-muted transition-colors hover:text-ink sm:min-h-7"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                      Generate new
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex justify-end">
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    disabled={savingClient}
-                    className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
-                  >
-                    {savingClient ? 'Savingâ€¦' : 'Save changes'}
-                  </Button>
-                </div>
-              </form>
-
-              {/* Danger zone */}
-              <section aria-label="Danger zone" className="space-y-2 border-t border-line pt-5">
-                <h3 className="text-[13px] font-semibold text-ink">Danger zone</h3>
-                <p className="text-[12px] leading-5 text-muted">
-                  {selectedClient.status === 'active'
-                    ? 'Suspending portal access stops the client from signing in. Printed cards keep redirecting.'
-                    : 'Portal access is suspended. Printed cards still redirect. Reactivate to let the client sign in again.'}
-                </p>
-                <Button
-                  variant={selectedClient.status === 'active' ? 'danger' : 'secondary'}
-                  onClick={() => void handleToggleClientStatus(selectedClient)}
-                  disabled={savingClient}
-                  className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
-                >
-                  {selectedClient.status === 'active' ? (
-                    <>
-                      <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                      Suspend portal access
-                    </>
-                  ) : (
-                    <>
-                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                      Reactivate portal access
-                    </>
-                  )}
-                </Button>
-              </section>
-            </div>
-          </aside>
+                      <div className="clients-request-action">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className={cn(
+                            request.status !== 'pending' && 'clients-view-button'
+                          )}
+                          onClick={() => openReviewModal(request)}
+                          aria-label={`${
+                            request.status === 'pending' ? 'Review' : 'View'
+                          } request from ${request.client_name}`}
+                        >
+                          {request.status === 'pending' ? 'Review' : 'View'}
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </div>
       )}
 
-      {/* Review request modal */}
-      {reviewingRequest && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Review client QR request"
-        >
-          <div
-            className="fixed inset-0 bg-black/40"
-            onClick={() => !reviewSubmitting && setReviewingRequest(null)}
-            aria-hidden="true"
-          />
-
-          <form
-            onSubmit={handleSubmitReview}
-            className="relative z-10 max-h-[90dvh] w-full space-y-4 overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:max-w-md sm:rounded-card sm:p-6 sm:pb-6"
-            noValidate
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-base font-semibold tracking-[-0.01em] text-ink">
-                  {reviewAction === 'approve' ? 'Approve request' : 'Decline request'}
-                </h2>
-                <p className="mt-1 text-[13px] leading-5 text-muted">
-                  {reviewingRequest.client_name} requested{' '}
-                  <span className="font-mono font-medium tabular-nums text-ink">
-                    {reviewingRequest.requested_count}
-                  </span>{' '}
-                  {reviewingRequest.requested_count === 1 ? 'card' : 'cards'}.
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setReviewingRequest(null)}
-                aria-label="Close review modal"
-                className="-mr-2 -mt-1 h-11 w-11 min-h-[44px] shrink-0 sm:h-9 sm:min-h-9 sm:w-9"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
-
-            {reviewingRequest.client_note && (
-              <p className="rounded-control border border-line bg-raised px-3 py-2 text-[12px] leading-5 text-muted">
-                &ldquo;{reviewingRequest.client_note}&rdquo;
-              </p>
-            )}
-
-            {reviewAction === 'approve' && (
-              <>
-                <div>
-                  <p className="label">Cards to grant</p>
-                  <RollingCounter
-                    value={
-                      Number.isInteger(Number(approvedCountInput))
-                        ? Number(approvedCountInput)
-                        : 1
-                    }
-                    onChange={(next) => setApprovedCountInput(String(next))}
-                    start={1}
-                    min={1}
-                    max={500}
-                    label="Cards to grant"
-                    corner={10}
-                  />
-                  <p className="hint">Grant the requested count, or adjust it.</p>
-                </div>
-
-                <div>
-                  <p className="mb-1.5 text-[13px] font-medium text-ink">Fulfillment source</p>
-                  <div className="grid grid-cols-2 gap-1 rounded-control border border-line bg-raised p-1">
-                    <button
-                      type="button"
-                      aria-pressed={fulfillMode === 'generate'}
-                      onClick={() => setFulfillMode('generate')}
-                      className={cn(
-                        'inline-flex min-h-[44px] items-center justify-center rounded-[4px] border px-2 text-[12px] font-medium transition-colors sm:min-h-9',
-                        fulfillMode === 'generate'
-                          ? 'border-line bg-surface text-ink'
-                          : 'border-transparent text-muted hover:text-ink'
-                      )}
-                    >
-                      Generate new
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={fulfillMode === 'existing'}
-                      onClick={() => setFulfillMode('existing')}
-                      className={cn(
-                        'inline-flex min-h-[44px] items-center justify-center rounded-[4px] border px-2 text-[12px] font-medium transition-colors sm:min-h-9',
-                        fulfillMode === 'existing'
-                          ? 'border-line bg-surface text-ink'
-                          : 'border-transparent text-muted hover:text-ink'
-                      )}
-                    >
-                      From inventory ({unownedBlankQrs.length})
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            <div>
-              <LabelInput
-                id="review-admin-note"
-                label="Note to client"
-                type="text"
-                value={reviewAdminNote}
-                onChange={setReviewAdminNote}
-                maxLength={240}
-                describedBy="review-admin-note-hint"
-              />
-              <p id="review-admin-note-hint" className="hint">Optional.</p>
-            </div>
-
-            {reviewError && (
-              <p
-                className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[12px] leading-5 text-negative-ink"
-                role="alert"
-              >
-                {reviewError}
-              </p>
-            )}
-
-            <div className="flex flex-col-reverse items-stretch gap-2.5 pt-2 sm:flex-row sm:items-center sm:justify-end">
+      {/* Create client sheet */}
+      <IosSheet
+        open={createOpen}
+        onClose={() => {
+          if (!creating) setCreateOpen(false);
+        }}
+        title={createdCredentials ? 'Client account ready' : 'Create client account'}
+        describedBy={dialogDescriptionId}
+        variant="sheet"
+        size="lg"
+        dismissible={!creating}
+        bodyClassName="clients-sheet-body"
+        footer={
+          createdCredentials ? (
+            <div className="clients-sheet-actions">
               <Button
                 variant="secondary"
-                onClick={() => setReviewingRequest(null)}
-                disabled={reviewSubmitting}
-                className="min-h-[44px] w-full sm:w-auto sm:min-h-9"
+                onClick={() => setCreateOpen(false)}
+                className="clients-sheet-button"
+              >
+                Done
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => void handleCopyCredentials()}
+                className="clients-sheet-button"
+              >
+                {copiedCreds ? (
+                  <Check size={16} strokeWidth={2} aria-hidden="true" />
+                ) : (
+                  <Copy size={16} strokeWidth={2} aria-hidden="true" />
+                )}
+                {copiedCreds ? 'Copied login credentials' : 'Copy login credentials'}
+              </Button>
+            </div>
+          ) : (
+            <div className="clients-sheet-actions">
+              <Button
+                variant="secondary"
+                onClick={() => setCreateOpen(false)}
+                disabled={creating}
+                className="clients-sheet-button"
               >
                 Cancel
               </Button>
               <Button
                 type="submit"
+                form="create-client-form"
+                variant="primary"
+                disabled={creating}
+                className="clients-sheet-button"
+              >
+                {creating ? 'Creating…' : 'Create client'}
+              </Button>
+            </div>
+          )
+        }
+      >
+        {createdCredentials ? (
+          <div ref={createSuccessRef} className="clients-sheet-stack">
+            <p id={dialogDescriptionId} className="clients-sheet-intro">
+              Copy these credentials and share them securely. The password is shown once.
+            </p>
+
+            <dl className="clients-credentials">
+              <div className="clients-credential-row">
+                <dt>Client</dt>
+                <dd>{createdCredentials.name}</dd>
+              </div>
+              <div className="clients-credential-row">
+                <dt>Portal URL</dt>
+                <dd className="is-mono">{window.location.origin}/portal/login</dd>
+              </div>
+              <div className="clients-credential-row">
+                <dt>Login email</dt>
+                <dd className="is-mono">{createdCredentials.email}</dd>
+              </div>
+              <div className="clients-credential-row">
+                <dt>Password</dt>
+                <dd className="is-mono is-strong">{createdCredentials.password}</dd>
+              </div>
+              <div className="clients-credential-row">
+                <dt>Initial QR batch</dt>
+                <dd>
+                  {createdCredentials.assignedCount}{' '}
+                  {createdCredentials.assignedCount === 1 ? 'card' : 'cards'} assigned
+                </dd>
+              </div>
+            </dl>
+
+            <p className="clients-sheet-note">
+              The client can change nothing outside their own portal. Their cards keep redirecting
+              even if portal access is later suspended.
+            </p>
+          </div>
+        ) : (
+          <form
+            id="create-client-form"
+            className="clients-form"
+            onSubmit={handleCreateClient}
+            noValidate
+          >
+            <p id={dialogDescriptionId} className="clients-sheet-intro">
+              Create a portal login for a client. They see only the cards assigned to them.
+            </p>
+
+            {createError && (
+              <p ref={createErrorRef} className="clients-form-error" role="alert">
+                <AlertCircle size={16} strokeWidth={2} aria-hidden="true" />
+                <span>{createError}</span>
+              </p>
+            )}
+
+            <div className="clients-form-grid">
+              <LabelInput
+                id="client-name"
+                variant="ios"
+                label="Client or business name"
+                type="text"
+                required
+                value={newName}
+                onChange={setNewName}
+                maxLength={120}
+                autoFocus
+              />
+              <LabelInput
+                id="client-email"
+                variant="ios"
+                label="Login email"
+                type="email"
+                required
+                value={newEmail}
+                onChange={setNewEmail}
+                autoComplete="off"
+                hint="The client uses this email to sign in to the portal."
+              />
+            </div>
+
+            <div className="clients-field-with-action">
+              <LabelInput
+                id="client-password"
+                variant="ios"
+                label="Portal password"
+                type="password"
+                required
+                value={newPassword}
+                onChange={setNewPassword}
+                autoComplete="new-password"
+                hint="At least 8 characters."
+              />
+              <button
+                type="button"
+                className="clients-inline-action"
+                onClick={() => setNewPassword(generateStrongPassword(12))}
+              >
+                <RefreshCw size={14} strokeWidth={2} aria-hidden="true" />
+                Generate
+              </button>
+            </div>
+
+            <LabelInput
+              id="client-notes"
+              variant="ios"
+              label="Internal notes"
+              type="text"
+              value={newNotes}
+              onChange={setNewNotes}
+              maxLength={240}
+              hint="Optional. Only admins see this."
+            />
+
+            <div className="clients-form-section">
+              <div className="clients-form-section-head">
+                <h3 className="clients-form-section-title">Initial QR assignment</h3>
+                <span className="clients-form-section-aside">Optional</span>
+              </div>
+
+              <SegmentedControl
+                options={[
+                  { value: 'generate', label: 'Generate new' },
+                  { value: 'pick', label: `Pick cards (${unownedQrs.length})` },
+                  { value: 'none', label: 'None yet' },
+                ]}
+                value={initialMode}
+                onChange={setInitialMode}
+                ariaLabel="Initial QR assignment"
+                fullWidth
+              />
+
+              {initialMode === 'generate' && (
+                <div className="clients-counter-field">
+                  <p className="clients-form-label">Cards to generate</p>
+                  <RollingCounter
+                    value={
+                      Number.isInteger(Number(initialCount)) ? Number(initialCount) : 5
+                    }
+                    onChange={(next) => setInitialCount(String(next))}
+                    start={5}
+                    min={1}
+                    max={100}
+                    label="Cards to generate"
+                    corner={10}
+                  />
+                  <p className="clients-form-hint">Between 1 and 100.</p>
+                </div>
+              )}
+
+              {initialMode === 'pick' && (
+                <div className="clients-pick">
+                  <div className="clients-pick-list">
+                    {unownedQrs.length === 0 ? (
+                      <p className="clients-pick-empty">
+                        No unassigned cards available. Switch to Generate new instead.
+                      </p>
+                    ) : (
+                      unownedQrs.slice(0, 50).map((qr) => {
+                        const checked = initialPickedIds.has(qr.id);
+                        return (
+                          <label key={qr.id} className="clients-pick-item">
+                            <span className="clients-pick-main">
+                              <Checkbox
+                                bare
+                                checked={checked}
+                                onChange={() => {
+                                  setInitialPickedIds((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(qr.id)) next.delete(qr.id);
+                                    else next.add(qr.id);
+                                    return next;
+                                  });
+                                }}
+                                ariaLabel={`Select ${qr.code}`}
+                              />
+                              <span className="clients-code">{qr.code}</span>
+                              <span className="clients-pick-label">
+                                {qr.label ?? qr.batch_name ?? 'Unassigned'}
+                              </span>
+                            </span>
+                            <StatusText status={qr.status} />
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                  <p className="clients-form-hint">
+                    {initialPickedIds.size}{' '}
+                    {initialPickedIds.size === 1 ? 'card selected' : 'cards selected'}.
+                  </p>
+                </div>
+              )}
+
+              {initialMode === 'none' && (
+                <p className="clients-form-hint">
+                  The client starts with no cards. Assign them later from the client sheet.
+                </p>
+              )}
+            </div>
+
+          </form>
+        )}
+      </IosSheet>
+
+      {/* Edit client sheet */}
+      <IosSheet
+        open={editOpen}
+        onClose={closeClientDrawer}
+        title={
+          selectedClient ? (
+            <span className="clients-sheet-title">
+              <span className="sr-only">Manage client </span>
+              <span className="clients-sheet-title-name">{selectedClient.name}</span>
+              <span className="sr-only">, </span>
+              <ClientStatusBadge status={selectedClient.status} />
+            </span>
+          ) : (
+            'Manage client'
+          )
+        }
+        variant="side"
+        size="md"
+        dismissible={!savingClient && !assignSubmitting}
+        bodyClassName="clients-sheet-body clients-edit-body"
+      >
+        {selectedClient && (
+          <div className="clients-sheet-stack">
+            <p className="clients-sheet-meta">
+              {selectedClient.email}
+              <span aria-hidden="true"> · </span>
+              <span className="clients-sheet-meta-figure">{selectedClient.qr_count}</span>{' '}
+              {selectedClient.qr_count === 1 ? 'card' : 'cards'}
+              <span aria-hidden="true"> · </span>
+              <span className="clients-sheet-meta-figure">
+                {selectedClient.total_scans.toLocaleString()}
+              </span>{' '}
+              scans
+            </p>
+
+            {drawerNotice && (
+              <p className="clients-sheet-notice" role="status">
+                <CheckCircle2 size={16} strokeWidth={2} aria-hidden="true" />
+                <span>{drawerNotice}</span>
+              </p>
+            )}
+
+            {drawerError && (
+              <p ref={drawerErrorRef} className="clients-sheet-alert" role="alert">
+                <AlertCircle size={16} strokeWidth={2} aria-hidden="true" />
+                <span>{drawerError}</span>
+              </p>
+            )}
+
+            <section className="clients-sheet-section" aria-label="Assigned cards">
+              <div className="clients-sheet-section-head">
+                <div>
+                  <h3 className="clients-sheet-section-title">Assigned cards</h3>
+                  <p className="clients-sheet-section-note">
+                    {selectedClientQrs.length}{' '}
+                    {selectedClientQrs.length === 1 ? 'card' : 'cards'} in this portal
+                  </p>
+                </div>
+
+                <div className="clients-sheet-section-actions">
+                  {selectedClientQrs.length > 0 && (
+                    <button
+                      type="button"
+                      className="clients-inline-action clients-inline-action-plain"
+                      onClick={toggleAllDrawerQrs}
+                    >
+                      {allDrawerQrsSelected ? 'Clear selection' : 'Select all'}
+                    </button>
+                  )}
+                  {drawerSelectedLinks.length > 0 && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setDrawerDownloadOpen(true)}
+                      aria-label={`Download ${drawerSelectedLinks.length} selected ${
+                        drawerSelectedLinks.length === 1 ? 'card' : 'cards'
+                      }`}
+                    >
+                      <Download size={15} strokeWidth={2} aria-hidden="true" />
+                      Download cards ({drawerSelectedLinks.length})
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {selectedClientQrs.length === 0 ? (
+                <p className="clients-assigned-empty">
+                  No cards assigned yet. Generate a batch or pick from inventory below.
+                </p>
+              ) : (
+                <ul className="clients-assigned-list">
+                  {selectedClientQrs.map((qr) => {
+                    const isChecked = drawerSelectedQrIds.has(qr.id);
+                    return (
+                      <li
+                        key={qr.id}
+                        className="clients-assigned-item"
+                        data-selected={isChecked ? 'true' : undefined}
+                      >
+                        <label className="clients-assigned-main">
+                          <Checkbox
+                            bare
+                            checked={isChecked}
+                            onChange={() => toggleDrawerQr(qr.id)}
+                            ariaLabel={`Select assigned QR ${qr.code}`}
+                          />
+                          <span className="clients-assigned-copy">
+                            <span className="clients-assigned-line">
+                              <span className="clients-code">{qr.code}</span>
+                              <StatusText status={qr.status} />
+                            </span>
+                            <span className="clients-assigned-meta">
+                              {qr.batch_name ? `${qr.batch_name} · ` : ''}
+                              {qr.destination_url
+                                ? truncateUrl(qr.destination_url, 42)
+                                : qr.label ?? 'No destination yet'}
+                            </span>
+                          </span>
+                        </label>
+
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void handleReclaimQr(qr)}
+                          aria-label={`Reclaim ${qr.code}`}
+                          className="clients-reclaim"
+                        >
+                          Reclaim
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            <section className="clients-sheet-section" aria-label="Assign cards">
+              <div className="clients-sheet-section-head">
+                <div>
+                  <h3 className="clients-sheet-section-title">Assign cards</h3>
+                  <p className="clients-sheet-section-note">
+                    {unownedBlankQrs.length} blank{' '}
+                    {unownedBlankQrs.length === 1 ? 'card' : 'cards'} in inventory
+                  </p>
+                </div>
+              </div>
+
+              <form className="clients-form clients-assign-form" onSubmit={handleAssignQrsToClient}>
+                <SegmentedControl
+                  options={[
+                    { value: 'generate', label: 'Generate new' },
+                    { value: 'auto_inventory', label: 'Inventory' },
+                    { value: 'ids', label: 'Pick codes' },
+                  ]}
+                  value={assignMode}
+                  onChange={handleAssignModeChange}
+                  ariaLabel="Card source"
+                  fullWidth
+                />
+
+                {assignMode === 'generate' && (
+                  <div className="clients-counter-field">
+                    <p className="clients-form-label">New cards to generate</p>
+                    <RollingCounter
+                      value={Math.min(Math.max(1, Number(assignCount) || 1), 100)}
+                      onChange={(next) => setAssignCount(String(next))}
+                      start={5}
+                      min={1}
+                      max={100}
+                      label="New cards to generate"
+                      corner={10}
+                    />
+                    <p className="clients-form-hint">Between 1 and 100.</p>
+                  </div>
+                )}
+
+                {assignMode === 'auto_inventory' && (
+                  <div className="clients-counter-field">
+                    {unownedBlankQrs.length > 0 ? (
+                      <>
+                        <p className="clients-form-label">Cards from inventory</p>
+                        <RollingCounter
+                          value={Math.min(
+                            Math.max(1, Number(assignCount) || 1),
+                            Math.max(1, unownedBlankQrs.length)
+                          )}
+                          onChange={(next) => setAssignCount(String(next))}
+                          start={1}
+                          min={1}
+                          max={Math.max(1, unownedBlankQrs.length)}
+                          label="Cards from inventory"
+                          corner={10}
+                        />
+                        <p className="clients-form-hint">
+                          {unownedBlankQrs.length === 1
+                            ? '1 blank card available.'
+                            : `${unownedBlankQrs.length} blank cards available.`}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="clients-form-hint">
+                        No blank cards in inventory. Generate new cards or reclaim one from a
+                        client first.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {assignMode === 'ids' && (
+                  <div className="clients-pick">
+                    <Search
+                      value={assignPickSearch}
+                      onChange={setAssignPickSearch}
+                      label="Filter unowned QR codes"
+                      placeholder="Filter by code, batch, or name…"
+                    />
+                    <div className="clients-pick-list">
+                      {filteredUnownedForPick.length === 0 ? (
+                        <p className="clients-pick-empty">No cards match.</p>
+                      ) : (
+                        filteredUnownedForPick.slice(0, 60).map((qr) => (
+                          <label key={qr.id} className="clients-pick-item">
+                            <span className="clients-pick-main">
+                              <Checkbox
+                                bare
+                                checked={assignPickedIds.has(qr.id)}
+                                onChange={() =>
+                                  setAssignPickedIds((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(qr.id)) next.delete(qr.id);
+                                    else next.add(qr.id);
+                                    return next;
+                                  })
+                                }
+                                ariaLabel={`Select ${qr.code}`}
+                              />
+                              <span className="clients-code">{qr.code}</span>
+                              <span className="clients-pick-label">
+                                {qr.label ?? qr.batch_name ?? 'Untitled'}
+                              </span>
+                            </span>
+                            <StatusText status={qr.status} />
+                          </label>
+                        ))
+                      )}
+                    </div>
+                    <p className="clients-form-hint">
+                      {assignPickedIds.size}{' '}
+                      {assignPickedIds.size === 1 ? 'card selected' : 'cards selected'}.
+                    </p>
+                  </div>
+                )}
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={
+                    assignSubmitting ||
+                    (assignMode === 'auto_inventory' && unownedBlankQrs.length === 0)
+                  }
+                  className="clients-submit-button"
+                >
+                  <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                  {assignSubmitting ? 'Assigning…' : 'Assign to client'}
+                </Button>
+              </form>
+            </section>
+
+            <form
+              className="clients-form clients-account-form"
+              onSubmit={handleSaveClientDetails}
+              noValidate
+            >
+              <div className="clients-sheet-section-head">
+                <div>
+                  <h3 className="clients-sheet-section-title">Account and credentials</h3>
+                  <p className="clients-sheet-section-note">
+                    Used by the client to sign in at the portal.
+                  </p>
+                </div>
+              </div>
+
+              <div className="clients-form-grid">
+                <LabelInput
+                  id="edit-client-name"
+                  variant="ios"
+                  label="Client name"
+                  type="text"
+                  value={editName}
+                  onChange={setEditName}
+                />
+                <LabelInput
+                  id="edit-client-email"
+                  variant="ios"
+                  label="Login email"
+                  type="email"
+                  value={editEmail}
+                  onChange={setEditEmail}
+                  autoComplete="off"
+                />
+              </div>
+
+              <LabelInput
+                id="edit-client-notes"
+                variant="ios"
+                label="Internal notes"
+                type="text"
+                value={editNotes}
+                onChange={setEditNotes}
+                hint="Only admins see this."
+              />
+
+              <div className="clients-field-with-action">
+                <LabelInput
+                  id="reset-client-pw"
+                  variant="ios"
+                  label="Reset password (optional)"
+                  type="password"
+                  value={resetPasswordVal}
+                  onChange={setResetPasswordVal}
+                  autoComplete="new-password"
+                  hint="At least 8 characters. The current password is replaced on save."
+                />
+                <button
+                  type="button"
+                  className="clients-inline-action"
+                  onClick={() => setResetPasswordVal(generateStrongPassword(12))}
+                >
+                  <RefreshCw size={14} strokeWidth={2} aria-hidden="true" />
+                  Generate new
+                </button>
+              </div>
+
+              <div className="clients-form-actions">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={savingClient}
+                  className="clients-save-button"
+                >
+                  {savingClient ? 'Saving…' : 'Save changes'}
+                </Button>
+              </div>
+            </form>
+
+            <section className="clients-danger" aria-labelledby="clients-danger-title">
+              <div className="clients-danger-copy">
+                <h3 id="clients-danger-title" className="clients-danger-title">
+                  Danger zone
+                </h3>
+                <p className="clients-danger-text">
+                  {selectedClient.status === 'active'
+                    ? 'Suspending portal access stops the client from signing in. Printed cards keep redirecting.'
+                    : 'Portal access is suspended. Printed cards still redirect. Restore access to let the client sign in again.'}
+                </p>
+              </div>
+
+              {selectedClient.status === 'active' && confirmDisable ? (
+                <div
+                  className="clients-confirm"
+                  role="group"
+                  aria-labelledby="clients-confirm-title"
+                  aria-describedby="clients-confirm-text"
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape') return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    cancelDisableConfirm();
+                  }}
+                >
+                  <p id="clients-confirm-title" className="clients-confirm-title">
+                    Suspend portal access for {selectedClient.name}?
+                  </p>
+                  <p id="clients-confirm-text" className="clients-confirm-text">
+                    They will be signed out and cannot sign in again. Their printed cards keep
+                    redirecting.
+                  </p>
+                  <div className="clients-confirm-actions">
+                    <Button
+                      ref={confirmCancelRef}
+                      variant="secondary"
+                      onClick={cancelDisableConfirm}
+                      disabled={savingClient}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="danger"
+                      onClick={() => void handleToggleClientStatus(selectedClient)}
+                      disabled={savingClient}
+                    >
+                      {savingClient ? 'Suspending…' : 'Suspend access'}
+                    </Button>
+                  </div>
+                </div>
+              ) : selectedClient.status === 'active' ? (
+                <Button
+                  ref={disableActionRef}
+                  variant="danger"
+                  onClick={openDisableConfirm}
+                  disabled={savingClient}
+                >
+                  <ShieldAlert size={16} strokeWidth={2} aria-hidden="true" />
+                  Suspend portal access
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  onClick={() => void handleToggleClientStatus(selectedClient)}
+                  disabled={savingClient}
+                >
+                  <ShieldCheck size={16} strokeWidth={2} aria-hidden="true" />
+                  Restore portal access
+                </Button>
+              )}
+            </section>
+          </div>
+        )}
+      </IosSheet>
+
+      {/* Review request sheet */}
+      <IosSheet
+        open={reviewOpen}
+        onClose={closeReviewModal}
+        title={
+          reviewingRequest ? (
+            reviewingRequest.status === 'pending' ? (
+              <span>
+                <span className="sr-only">Review client QR request: </span>
+                {reviewAction === 'approve' ? 'Approve request' : 'Decline request'}
+              </span>
+            ) : (
+              'Request details'
+            )
+          ) : (
+            'Review client QR request'
+          )
+        }
+        describedBy={reviewingRequest ? 'review-request-description' : undefined}
+        variant="sheet"
+        size="md"
+        dismissible={!reviewSubmitting}
+        bodyClassName="clients-sheet-body"
+        footer={
+          reviewingRequest?.status === 'pending' ? (
+            <div className="clients-sheet-actions">
+              <Button
+                variant="secondary"
+                onClick={closeReviewModal}
+                disabled={reviewSubmitting}
+                className="clients-sheet-button"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="review-request-form"
                 variant={reviewAction === 'approve' ? 'primary' : 'danger'}
                 disabled={reviewSubmitting}
-                className="min-h-[44px] w-full sm:w-auto sm:min-h-9"
+                className="clients-sheet-button"
               >
                 {reviewAction === 'approve'
                   ? reviewSubmitting
-                    ? 'Grantingâ€¦'
-                    : `Approve and grant ${approvedCountInput || '0'} cards`
+                    ? 'Granting…'
+                    : `Approve and grant ${safeApprovedCount} ${
+                        safeApprovedCount === 1 ? 'card' : 'cards'
+                      }`
                   : reviewSubmitting
-                    ? 'Decliningâ€¦'
+                    ? 'Declining…'
                     : 'Decline request'}
               </Button>
             </div>
+          ) : reviewingRequest ? (
+            <div className="clients-sheet-actions">
+              <Button
+                variant="secondary"
+                onClick={closeReviewModal}
+                className="clients-sheet-button"
+              >
+                Done
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
+        {reviewingRequest && (
+          <form id="review-request-form" className="clients-form" onSubmit={handleSubmitReview} noValidate>
+            <p id="review-request-description" className="clients-sheet-intro">
+              {reviewingRequest.client_name} requested{' '}
+              <span className="clients-sheet-meta-figure">
+                {reviewingRequest.requested_count}
+              </span>{' '}
+              {reviewingRequest.requested_count === 1 ? 'card' : 'cards'} on{' '}
+              {formatDateTime(reviewingRequest.created_at)}.
+            </p>
+
+            <div className="clients-review-summary">
+              <div className="clients-review-summary-row">
+                <span className="clients-review-summary-label">Client</span>
+                <span className="clients-review-summary-value">
+                  {reviewingRequest.client_name}
+                  <span className="clients-review-summary-email">
+                    {reviewingRequest.client_email}
+                  </span>
+                </span>
+              </div>
+              <div className="clients-review-summary-row">
+                <span className="clients-review-summary-label">Requested</span>
+                <span className="clients-review-summary-value is-num">
+                  {reviewingRequest.requested_count}{' '}
+                  {reviewingRequest.requested_count === 1 ? 'card' : 'cards'}
+                </span>
+              </div>
+              <div className="clients-review-summary-row">
+                <span className="clients-review-summary-label">Status</span>
+                <span className="clients-review-summary-value">
+                  <RequestStatusBadge status={reviewingRequest.status} />
+                </span>
+              </div>
+            </div>
+
+            {reviewingRequest.client_note && (
+              <p className="clients-review-quote">“{reviewingRequest.client_note}”</p>
+            )}
+
+            {reviewingRequest.status === 'pending' ? (
+              <>
+                <SegmentedControl
+                  options={[
+                    { value: 'approve', label: 'Approve' },
+                    { value: 'reject', label: 'Decline' },
+                  ]}
+                  value={reviewAction}
+                  onChange={setReviewAction}
+                  ariaLabel="Review action"
+                  fullWidth
+                />
+
+                {reviewAction === 'approve' ? (
+                  <>
+                    <div className="clients-counter-field">
+                      <p className="clients-form-label">Cards to grant</p>
+                      <RollingCounter
+                        value={
+                          Number.isInteger(Number(approvedCountInput))
+                            ? Number(approvedCountInput)
+                            : 1
+                        }
+                        onChange={(next) => setApprovedCountInput(String(next))}
+                        start={1}
+                        min={1}
+                        max={500}
+                        label="Cards to grant"
+                        corner={10}
+                      />
+                      <p className="clients-form-hint">
+                        Grant the requested count, or adjust it.
+                      </p>
+                    </div>
+
+                    <div className="clients-form-field">
+                      <p className="clients-form-label">Fulfillment source</p>
+                      <SegmentedControl
+                        options={[
+                          { value: 'generate', label: 'Generate new' },
+                          {
+                            value: 'existing',
+                            label: `From inventory (${unownedBlankQrs.length})`,
+                          },
+                        ]}
+                        value={fulfillMode}
+                        onChange={setFulfillMode}
+                        ariaLabel="Fulfillment source"
+                        fullWidth
+                      />
+                      <p className="clients-form-hint">
+                        {fulfillMode === 'generate'
+                          ? `${safeApprovedCount} new ${
+                              safeApprovedCount === 1 ? 'card' : 'cards'
+                            } will be assigned to ${reviewingRequest.client_name}.`
+                          : `${safeApprovedCount} blank ${
+                              safeApprovedCount === 1 ? 'card' : 'cards'
+                            } will move from admin inventory.`}
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <p className="clients-review-decline">
+                    The request will be marked declined. No cards are generated or assigned.
+                  </p>
+                )}
+
+                <LabelInput
+                  id="review-admin-note"
+                  variant="ios"
+                  label="Note to client"
+                  type="text"
+                  value={reviewAdminNote}
+                  onChange={setReviewAdminNote}
+                  maxLength={240}
+                  hint="Optional. The client sees this in their portal."
+                />
+
+                {reviewError && (
+                  <p className="clients-form-error" role="alert">
+                    <AlertCircle size={16} strokeWidth={2} aria-hidden="true" />
+                    <span>{reviewError}</span>
+                  </p>
+                )}
+              </>
+            ) : (
+              <div className="clients-review-result">
+                {reviewingRequest.status === 'approved' ? (
+                  <p className="clients-review-result-line">
+                    <CheckCircle2 size={17} strokeWidth={2} aria-hidden="true" />
+                    <span>
+                      {reviewingRequest.approved_count ?? reviewingRequest.requested_count}{' '}
+                      {(reviewingRequest.approved_count ??
+                      reviewingRequest.requested_count) === 1
+                        ? 'card was'
+                        : 'cards were'}{' '}
+                      granted to {reviewingRequest.client_name}.
+                    </span>
+                  </p>
+                ) : (
+                  <p className="clients-review-result-line is-declined">
+                    <AlertCircle size={17} strokeWidth={2} aria-hidden="true" />
+                    <span>This request was declined. No cards were generated or assigned.</span>
+                  </p>
+                )}
+
+                {reviewingRequest.admin_note && (
+                  <p className="clients-request-admin-note">
+                    <span>Note to client:</span> {reviewingRequest.admin_note}
+                  </p>
+                )}
+
+                {reviewingRequest.reviewed_at && (
+                  <p className="clients-review-reviewed">
+                    Reviewed {formatDateTime(reviewingRequest.reviewed_at)}
+                  </p>
+                )}
+              </div>
+            )}
           </form>
-        </div>
-      )}
+        )}
+      </IosSheet>
 
       <TemplateDownloadModal
         open={drawerDownloadOpen}
@@ -2025,5 +2576,3 @@ export function ClientsPage() {
     </div>
   );
 }
-
-
