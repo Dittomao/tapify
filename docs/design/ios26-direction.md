@@ -120,6 +120,7 @@ All text tiers must meet 4.5:1 on the surface they sit on. Control boundaries mu
 | `--radius-lg` | 20px |
 | `--radius-xl` | 26px |
 | `--radius-pill` | 999px |
+| Sheet | 34px mobile / 20px desktop |
 | Control height | 36px desktop / 44px mobile; icon 36 / 44 |
 | Large action | 44px desktop / 48px mobile |
 | Field height | 44px desktop / 48px mobile |
@@ -147,7 +148,7 @@ All text tiers must meet 4.5:1 on the surface they sit on. Control boundaries mu
 - **Checkbox:** 22px rounded square/circle with checkmark; keep the Uiverse credit.
 - **Lists/tables:** grouped surface, 52px rows, 1px separators, 14px primary, 12px meta. No zebra. Numeric columns right-aligned and tabular.
 - **Cards:** 16px radius, 1px line or tone step, no resting shadow. Shadows only on floating sheets/menus/toasts.
-- **Sheets/dialogs:** 26px top radius mobile, 20px desktop; grabber; scrim; focus trap; Escape; safe-area padding. Context menus use 14px radius and a floating shadow.
+- **Sheets/dialogs:** 34px top radius mobile, 20px desktop; grabber; scrim; focus trap; Escape; safe-area padding. Context menus use 14px radius and a floating shadow.
 - **Toasts:** top banner on mobile and desktop, glass, icon + title + action.
 - **Empty states:** neutral symbol in a 48px circle, title, one sentence, one action.
 - **Charts:** teal bars on a grouped surface, 4px top radius, 3–5 faint grid lines, no y-axis line, tooltip on hover/focus.
