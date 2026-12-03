@@ -1,0 +1,34 @@
+/* Profile editor — keep the shared dither uploader inside the iOS 26 skin.
+   The uploader reads its canvas colours from the chatcn tokens at runtime;
+   map them to the app surface instead of the legacy paper palette. */
+
+[data-ui="ios26"] .ios-profile {
+  --chatcn-bg: var(--surface);
+  --chatcn-bg-subtle: var(--raised);
+  --chatcn-surface: var(--surface);
+  --chatcn-card: var(--surface);
+  --chatcn-inset: var(--raised);
+  --chatcn-fg: var(--ink);
+  --chatcn-fg-muted: var(--muted);
+  --chatcn-fg-subtle: var(--faint);
+  --chatcn-fg-faint: var(--faint);
+  --chatcn-border: var(--line);
+  --chatcn-border-strong: var(--line-strong);
+  --chatcn-fill: var(--active);
+  --chatcn-fill-hover: var(--neutral-soft);
+  --chatcn-fill-active: var(--line-strong);
+  --chatcn-green: var(--positive);
+  --chatcn-red: var(--negative);
+}
+
+[data-ui="ios26"] .ios-profile [data-slot="dither-upload"] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+[data-ui="ios26"] .ios-profile [data-dither-zone] {
+  background: var(--raised);
+  border-radius: 14px;
+}

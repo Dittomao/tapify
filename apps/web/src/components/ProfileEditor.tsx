@@ -11,6 +11,7 @@ import {
 import { fileToAvatarDataUrl } from '../lib/avatar';
 import { DitherUpload, type DitherUploadFile } from './ui/chatcn/dither-upload';
 import { Button } from './ui/Button';
+import './ProfileEditor.css';
 
 const FIELD_CLASS =
   'h-12 w-full rounded-control border border-line-strong bg-surface px-3 text-[16px] leading-6 text-ink transition-colors duration-[var(--motion-hover,120ms)] hover:border-line-strong focus:border-accent disabled:cursor-not-allowed disabled:bg-raised disabled:text-muted sm:h-11 sm:text-[15px]';
