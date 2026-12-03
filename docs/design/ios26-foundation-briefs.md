@@ -131,6 +131,7 @@ Owned files:
 - new `apps/web/src/lib/useReducedMotion.ts`
 - new `apps/web/src/styles/ios26-motion.css`
 - `docs/design/ios26-motion.md`
+- `apps/web/src/dashboard/App.tsx` — refactor the admin branches into one persistent AppShell layout so the sidebar/toolbar/tab bar are not remounted on route changes
 - motion edits to shared shell/sheet/toast/chart/counter files after Foundation 1–3 finish
 
 Requirements:

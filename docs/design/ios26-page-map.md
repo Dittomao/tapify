@@ -50,6 +50,7 @@ Foundation 4 owns:
 - `apps/web/src/lib/useReducedMotion.ts` (new)
 - `apps/web/src/styles/ios26-motion.css` (new)
 - `docs/design/ios26-motion.md`
+- `apps/web/src/dashboard/App.tsx` — persistent admin layout refactor for reliable route transitions
 - motion hooks used by shared components
 
 ## Page ownership
