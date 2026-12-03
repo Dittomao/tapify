@@ -1,5 +1,13 @@
-﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
@@ -9,9 +17,10 @@ import {
   ChevronRight,
   Copy,
   Download,
+  Eye,
   GripVertical,
+  Inbox,
   Layers,
-  List,
   Package,
   Power,
   Printer,
@@ -25,7 +34,6 @@ import {
   buildRedirectUrl,
   collectCatalogFacets,
   extractClientGroup,
-  extractDestinationHost,
   filterAndSortQrs,
   groupQrsByBatch,
   validateDestinationUrl,
@@ -37,11 +45,14 @@ import {
 import { api } from '../lib/api';
 import { formatDateTime, truncateUrl } from '../lib/format';
 import { Link } from '../lib/router';
+import { useReducedMotion } from '../lib/useReducedMotion';
 import { StatusText } from '../components/StatusText';
 import { ExpandButton } from '../components/ui/ExpandButton';
 import { Checkbox } from '../components/ui/Checkbox';
 import { LabelInput } from '../components/ui/LabelInput';
 import { Search } from '../components/ui/Search';
+import { SegmentedControl } from '../components/ui/SegmentedControl';
+import { IosSheet } from '../components/ui/IosSheet';
 import { useToast } from '../components/ui/ToastStack';
 import { QrInspectorDrawer } from '../components/QrInspectorDrawer';
 import { DeleteQrDialog } from '../components/DeleteQrDialog';
@@ -53,6 +64,7 @@ import {
 } from '../components/ClientDropDock';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Button, buttonClass } from '../components/ui/Button';
+import './ManageQrsPage.css';
 
 const PAGE_SIZE = 25;
 
@@ -62,7 +74,7 @@ const SORT_OPTIONS: Array<{ value: QrSortKey; label: string }> = [
   { value: 'last_scan_desc', label: 'Recently scanned' },
   { value: 'code_asc', label: 'QR ID (A–Z)' },
   { value: 'client_asc', label: 'Card name (A–Z)' },
-  { value: 'destination_asc', label: 'Destination (Aâ€“Z)' },
+  { value: 'destination_asc', label: 'Destination (A–Z)' },
   { value: 'scans_asc', label: 'Least scanned' },
   { value: 'created_asc', label: 'Oldest first' },
 ];
@@ -74,11 +86,44 @@ const STATUS_TABS: Array<{ key: QrStatus | 'all'; label: string }> = [
   { key: 'disabled', label: 'Disabled' },
 ];
 
-const MODAL_PANEL =
-  'relative z-10 max-h-[90dvh] w-full space-y-4 overflow-y-auto rounded-t-sheet border border-line bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:max-w-md sm:rounded-card sm:p-6 sm:pb-6';
+type ViewMode = 'list' | 'batches';
+
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia(query).matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia(query);
+    const onChange = () => setMatches(media.matches);
+    onChange();
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, [query]);
+
+  return matches;
+}
+
+function animateOnce(
+  node: Element | null | undefined,
+  keyframes: Keyframe[],
+  options: KeyframeAnimationOptions
+): void {
+  if (!node || typeof node.animate !== 'function') return;
+  node.animate(keyframes, options);
+}
+
+function batchPanelId(groupKey: string): string {
+  return `batch-cards-${groupKey.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+}
 
 export function ManageQrsPage() {
   const { toast } = useToast();
+  const reducedMotion = useReducedMotion();
+  const compactFilters = useMediaQuery('(max-width: 767px)');
+
   const [links, setLinks] = useState<QrLink[]>([]);
   const [clientAccounts, setClientAccounts] = useState<ClientAccountSummary[]>([]);
   const [publicBaseUrl, setPublicBaseUrl] = useState(window.location.origin);
@@ -95,11 +140,13 @@ export function ManageQrsPage() {
   const [sortBy, setSortBy] = useState<QrSortKey>('created_desc');
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
 
   // View mode & drag-and-drop state
-  const [viewMode, setViewMode] = useState<'list' | 'batches'>('list');
+  const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [expandedBatches, setExpandedBatches] = useState<Set<string>>(new Set());
   const [activeDrag, setActiveDrag] = useState<QrDragPayload | null>(null);
+  const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const [assigningClientId, setAssigningClientId] = useState<number | null>(null);
   const [recentlyAssignedClientId, setRecentlyAssignedClientId] = useState<number | null>(null);
   const [batchDownloadLinks, setBatchDownloadLinks] = useState<QrLink[] | null>(null);
@@ -117,9 +164,19 @@ export function ManageQrsPage() {
   const [batchLabel, setBatchLabel] = useState('');
   const [batchDestUrl, setBatchDestUrl] = useState('');
   const [batchSubmitting, setBatchSubmitting] = useState(false);
+  const [batchTargetCount, setBatchTargetCount] = useState(0);
   const [batchError, setBatchError] = useState<string | null>(null);
   const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
   const [exportingCsv, setExportingCsv] = useState(false);
+
+  // Motion bookkeeping: only user-driven changes animate.
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const viewBodyRef = useRef<HTMLDivElement | null>(null);
+  const listBodyRef = useRef<HTMLDivElement | null>(null);
+  const sortRectsRef = useRef<Map<string, DOMRect> | null>(null);
+  const previousFilterSignatureRef = useRef<string | null>(null);
+  const viewFadeRef = useRef(false);
+  const pageFadeRef = useRef(false);
 
   const loadLinks = useCallback(async () => {
     setError(null);
@@ -138,6 +195,11 @@ export function ManageQrsPage() {
   useEffect(() => {
     void loadLinks();
   }, [loadLinks]);
+
+  useEffect(() => {
+    if (compactFilters) setFiltersOpen(false);
+    else setFilterSheetOpen(false);
+  }, [compactFilters]);
 
   const statusCounts = useMemo(() => {
     let active = 0;
@@ -165,7 +227,9 @@ export function ManageQrsPage() {
     });
     if (ownerFilter === 'all') return base;
     if (ownerFilter === 'unowned') {
-      return base.filter((item) => item.owner_client_id === null || item.owner_client_id === undefined);
+      return base.filter(
+        (item) => item.owner_client_id === null || item.owner_client_id === undefined
+      );
     }
     const targetOwnerId = Number(ownerFilter);
     return base.filter((item) => item.owner_client_id === targetOwnerId);
@@ -173,7 +237,7 @@ export function ManageQrsPage() {
 
   const batchGroups = useMemo(() => groupQrsByBatch(filteredLinks), [filteredLinks]);
 
-  // Reset pagination whenever filter criteria change
+  // Reset pagination whenever filter criteria change.
   useEffect(() => {
     setPage(1);
   }, [search, statusFilter, clientFilter, ownerFilter, domainFilter, batchFilter, sortBy]);
@@ -198,6 +262,107 @@ export function ManageQrsPage() {
     (clientFilter !== 'all' ? 1 : 0) +
     (domainFilter !== 'all' ? 1 : 0) +
     (batchFilter !== 'all' ? 1 : 0);
+
+  const filterSignature = [
+    search,
+    statusFilter,
+    clientFilter,
+    ownerFilter,
+    domainFilter,
+    batchFilter,
+  ].join('\u0001');
+
+  // Filter changes update the list in place with a 120ms crossfade, never a stagger.
+  useEffect(() => {
+    const previous = previousFilterSignatureRef.current;
+    previousFilterSignatureRef.current = filterSignature;
+    if (previous === null || previous === filterSignature || reducedMotion) return;
+    animateOnce(listBodyRef.current, [{ opacity: 0.55 }, { opacity: 1 }], {
+      duration: 120,
+      easing: 'ease-out',
+    });
+  }, [filterSignature, reducedMotion]);
+
+  // A page change is a 120ms body crossfade, not an entrance.
+  useEffect(() => {
+    if (!pageFadeRef.current) return;
+    pageFadeRef.current = false;
+    if (reducedMotion) return;
+    animateOnce(listBodyRef.current, [{ opacity: 0.5 }, { opacity: 1 }], {
+      duration: 120,
+      easing: 'ease-out',
+    });
+  }, [safePage, reducedMotion]);
+
+  // List ↔ Batches is a 160ms content crossfade.
+  useEffect(() => {
+    if (!viewFadeRef.current) return;
+    viewFadeRef.current = false;
+    if (reducedMotion) return;
+    animateOnce(viewBodyRef.current, [{ opacity: 0.4 }, { opacity: 1 }], {
+      duration: 160,
+      easing: 'ease-out',
+    });
+  }, [viewMode, reducedMotion]);
+
+  // Sort is a 240ms FLIP; no columns animate width.
+  useLayoutEffect(() => {
+    const before = sortRectsRef.current;
+    sortRectsRef.current = null;
+    if (!before || reducedMotion) return;
+    const nodes = pageRef.current?.querySelectorAll<HTMLElement>('[data-flip-row]');
+    if (!nodes) return;
+    nodes.forEach((node) => {
+      const key = node.dataset.flipRow;
+      if (!key) return;
+      const first = before.get(key);
+      if (!first) return;
+      const last = node.getBoundingClientRect();
+      if (last.width === 0 && last.height === 0) return;
+      const dx = first.left - last.left;
+      const dy = first.top - last.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      animateOnce(
+        node,
+        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
+        { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    });
+  }, [sortBy, safePage, reducedMotion]);
+
+  const captureSortRects = () => {
+    const map = new Map<string, DOMRect>();
+    pageRef.current?.querySelectorAll<HTMLElement>('[data-flip-row]').forEach((node) => {
+      const key = node.dataset.flipRow;
+      if (!key) return;
+      const rect = node.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) map.set(key, rect);
+    });
+    sortRectsRef.current = map;
+  };
+
+  const changeSort = (next: QrSortKey) => {
+    if (next === sortBy) return;
+    if (safePage === 1) {
+      captureSortRects();
+    } else {
+      pageFadeRef.current = true;
+    }
+    setSortBy(next);
+    setPage(1);
+  };
+
+  const changeView = (next: ViewMode) => {
+    if (next === viewMode) return;
+    viewFadeRef.current = true;
+    setViewMode(next);
+  };
+
+  const goToPage = (next: number) => {
+    if (next === safePage) return;
+    pageFadeRef.current = true;
+    setPage(next);
+  };
 
   const resetFilters = () => {
     setSearch('');
@@ -254,7 +419,7 @@ export function ManageQrsPage() {
         setCopiedId((cur) => (cur === item.id ? null : cur));
       }, 1500);
     } catch {
-      // Clipboard blocked in restricted frames
+      // Clipboard blocked in restricted frames.
     }
   };
 
@@ -276,6 +441,11 @@ export function ManageQrsPage() {
       description: `${deleted.code} and its profile were permanently removed.`,
       tone: 'success',
     });
+  };
+
+  const retryLoad = () => {
+    setLoading(true);
+    void loadLinks();
   };
 
   const handleExportCsv = async (ids?: number[]) => {
@@ -319,14 +489,18 @@ export function ManageQrsPage() {
       setBatchLabel('');
       setBatchDestUrl('');
 
-      const countText = `${res.updatedIds.length} ${res.updatedIds.length === 1 ? 'card' : 'cards'}`;
+      const countText = `${res.updatedIds.length} ${
+        res.updatedIds.length === 1 ? 'card' : 'cards'
+      }`;
       let message: string;
       if (action === 'disable') {
         message = `Disabled ${countText}. Printed codes and scan history are preserved.`;
       } else if (action === 'enable') {
         message =
           res.skippedIds.length > 0
-            ? `Re-enabled ${countText} (${res.skippedIds.length} unassigned ${res.skippedIds.length === 1 ? 'card' : 'cards'} skipped — assign a link first).`
+            ? `Re-enabled ${countText} (${res.skippedIds.length} unassigned ${
+                res.skippedIds.length === 1 ? 'card' : 'cards'
+              } skipped — assign a link first).`
             : `Re-enabled ${countText}.`;
       } else if (action === 'assign_client') {
         const targetClient =
@@ -386,6 +560,12 @@ export function ManageQrsPage() {
     });
   };
 
+  const closeBatchSheet = () => {
+    if (batchSubmitting) return;
+    setBatchModal(null);
+    setBatchError(null);
+  };
+
   const toggleBatchExpanded = (batchKey: string) => {
     setExpandedBatches((prev) => {
       const next = new Set(prev);
@@ -431,7 +611,9 @@ export function ManageQrsPage() {
       setClientAccounts(clientsRes.clients);
       setRecentlyAssignedClientId(client.id);
       setFeedbackNotice(
-        `Assigned ${payload.qrIds.length} ${payload.qrIds.length === 1 ? 'card' : 'cards'} (${payload.label}) to ${client.name}.`
+        `Assigned ${payload.qrIds.length} ${
+          payload.qrIds.length === 1 ? 'card' : 'cards'
+        } (${payload.label}) to ${client.name}.`
       );
       window.setTimeout(() => {
         setRecentlyAssignedClientId((cur) => (cur === client.id ? null : cur));
@@ -441,6 +623,7 @@ export function ManageQrsPage() {
     } finally {
       setAssigningClientId(null);
       setActiveDrag(null);
+      setDraggingKey(null);
     }
   };
 
@@ -450,42 +633,165 @@ export function ManageQrsPage() {
   );
 
   const handleSortHeader = (primary: QrSortKey, alternate?: QrSortKey) => {
-    setSortBy((current) => {
-      if (current === primary && alternate) return alternate;
-      return primary;
-    });
+    const next = sortBy === primary && alternate ? alternate : primary;
+    changeSort(next);
   };
 
   const renderSortIcon = (...entries: Array<[QrSortKey, 'asc' | 'desc']>) => {
     const match = entries.find(([key]) => key === sortBy);
-    if (!match) return <ArrowUpDown className="h-3 w-3 text-faint" aria-hidden="true" />;
+    if (!match) {
+      return <ArrowUpDown className="cards-sort-icon" aria-hidden="true" />;
+    }
     return match[1] === 'asc' ? (
-      <ArrowUp className="h-3.5 w-3.5 text-ink" aria-hidden="true" />
+      <ArrowUp className="cards-sort-icon cards-sort-icon--active" aria-hidden="true" />
     ) : (
-      <ArrowDown className="h-3.5 w-3.5 text-ink" aria-hidden="true" />
+      <ArrowDown className="cards-sort-icon cards-sort-icon--active" aria-hidden="true" />
     );
   };
 
+  const renderFilterFields = (prefix: string) => (
+    <div
+      className={`cards-filter-grid${
+        prefix === 'filter-sheet' ? ' cards-filter-grid--sheet' : ''
+      }`}
+    >
+      {clientAccounts.length > 0 && (
+        <div className="cards-filter-field">
+          <label htmlFor={`${prefix}-owner`} className="label">
+            Owner
+          </label>
+          <select
+            id={`${prefix}-owner`}
+            aria-label="Filter by client account"
+            value={ownerFilter}
+            onChange={(e) => setOwnerFilter(e.target.value)}
+            className="select cards-filter-select"
+          >
+            <option value="all">All owners</option>
+            <option value="unowned">Admin only (unowned)</option>
+            {clientAccounts.map((c) => (
+              <option key={c.id} value={String(c.id)}>
+                {c.name} ({c.qr_count})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <div className="cards-filter-field">
+        <label htmlFor={`${prefix}-customer`} className="label">
+          Customer
+        </label>
+        <select
+          id={`${prefix}-customer`}
+          aria-label="Filter by customer"
+          value={clientFilter}
+          onChange={(e) => setClientFilter(e.target.value)}
+          className="select cards-filter-select"
+        >
+          <option value="all">All customers</option>
+          {facets.clients.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.value} ({c.count})
+            </option>
+          ))}
+          <option value="__unlabeled__">Unassigned / No customer</option>
+        </select>
+      </div>
+
+      <div className="cards-filter-field">
+        <label htmlFor={`${prefix}-domain`} className="label">
+          Destination
+        </label>
+        <select
+          id={`${prefix}-domain`}
+          aria-label="Filter by destination domain"
+          value={domainFilter}
+          onChange={(e) => setDomainFilter(e.target.value)}
+          className="select cards-filter-select"
+        >
+          <option value="all">All domains</option>
+          <option value="__profile__">
+            Tapify profile pages{profileDomainCount > 0 ? ` (${profileDomainCount})` : ''}
+          </option>
+          {facets.domains
+            .filter((d) => d.value !== '__profile__')
+            .map((d) => (
+              <option key={d.value} value={d.value}>
+                {d.value} ({d.count})
+              </option>
+            ))}
+          <option value="__none__">No destination link</option>
+        </select>
+      </div>
+
+      {facets.batches.length > 0 && (
+        <div className="cards-filter-field">
+          <label htmlFor={`${prefix}-batch`} className="label">
+            Batch
+          </label>
+          <select
+            id={`${prefix}-batch`}
+            aria-label="Filter by batch"
+            value={batchFilter}
+            onChange={(e) => setBatchFilter(e.target.value)}
+            className="select cards-filter-select"
+          >
+            <option value="all">All batches</option>
+            {facets.batches.map((b) => (
+              <option key={b.value} value={b.value}>
+                {b.label ?? b.value} ({b.count})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+    </div>
+  );
+
   const selectedCount = selectedIds.size;
+  const loadFailed = Boolean(error) && links.length === 0 && !loading;
   const catalogSummary = `${statusCounts.all.toLocaleString()} ${
     statusCounts.all === 1 ? 'card' : 'cards'
   } · ${statusCounts.active.toLocaleString()} active · ${statusCounts.unassigned.toLocaleString()} waiting for a destination · ${statusCounts.disabled.toLocaleString()} disabled`;
 
+  const viewOptions: Array<{ label: string; value: ViewMode; count: number }> = [
+    { label: 'List', value: 'list', count: filteredLinks.length },
+    { label: 'Batches', value: 'batches', count: batchGroups.length },
+  ];
+
+  const statusOptions: Array<{
+    label: string;
+    value: QrStatus | 'all';
+    count: number;
+  }> = STATUS_TABS.map((tab) => ({
+    label: tab.label,
+    value: tab.key,
+    count: statusCounts[tab.key],
+  }));
+
+  const emptyTitle = links.length === 0 ? 'No cards yet' : 'No cards match these filters';
+  const emptyText =
+    links.length === 0
+      ? 'Create your first card or generate a bulk batch to start managing destinations and scans.'
+      : 'Try a different code, name, client, or domain, or clear the active filters.';
+
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div
+      ref={pageRef}
+      className="cards-page"
+      data-batch-active={selectedCount > 0 ? 'true' : undefined}
+    >
       <PageHeader
         title="Cards"
         description={
           loading ? (
             <>
-              <span
-                className="skeleton inline-block h-3.5 w-72 max-w-full align-middle"
-                aria-hidden="true"
-              />
+              <span className="cards-header-skeleton skeleton" aria-hidden="true" />
               <span className="sr-only">Loading card counts</span>
             </>
           ) : (
-            catalogSummary
+            loadFailed ? 'Card counts are unavailable.' : catalogSummary
           )
         }
         actions={
@@ -498,11 +804,10 @@ export function ManageQrsPage() {
                 )
               }
               disabled={exportingCsv || filteredLinks.length === 0}
-              className="min-h-11 sm:min-h-9"
             >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <Download className="cards-btn-icon" aria-hidden="true" />
               {exportingCsv
-                ? 'Exportingâ€¦'
+                ? 'Exporting…'
                 : hasActiveFilters
                   ? `Export ${filteredLinks.length} CSV`
                   : 'Export all CSV'}
@@ -511,8 +816,9 @@ export function ManageQrsPage() {
               to="/admin/qr/bulk"
               label="Bulk generate"
               icon={Layers}
-              tone="warning"
+              tone="accent"
               expandWidth={180}
+              size={40}
               ariaLabel="Bulk generate QR codes"
             />
           </>
@@ -522,136 +828,118 @@ export function ManageQrsPage() {
       {feedbackNotice && (
         <div
           role="status"
-          className="flex items-start justify-between gap-3 rounded-card border border-positive/30 bg-positive-soft px-4 py-2.5 text-[13px] leading-5 text-positive-ink"
+          className="cards-notice"
+          data-tone="success"
         >
-          <span className="min-w-0">{feedbackNotice}</span>
+          <Check className="cards-notice-icon" aria-hidden="true" />
+          <span className="cards-notice-text">{feedbackNotice}</span>
           <Button
             variant="ghost"
             size="icon"
             onClick={() => setFeedbackNotice(null)}
             aria-label="Dismiss notice"
-            className="-my-0.5 -mr-1.5 min-h-11 min-w-11 shrink-0 text-positive-ink hover:text-ink sm:min-h-9 sm:min-w-9"
+            className="cards-notice-action"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <X className="cards-notice-action-icon" aria-hidden="true" />
           </Button>
         </div>
       )}
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-card border border-negative/30 bg-negative-soft px-4 py-3 text-[13px] leading-5 text-negative-ink"
-        >
-          {error}
+      {error && !loadFailed && (
+        <div role="alert" className="cards-notice" data-tone="error">
+          <AlertTriangle className="cards-notice-icon" aria-hidden="true" />
+          <span className="cards-notice-text">{error}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={retryLoad}
+            className="cards-notice-action"
+          >
+            Reload
+          </Button>
         </div>
       )}
 
-      {/* Search, filters, and view switch */}
-      <section aria-label="Search and filter QR codes" className="panel p-3.5 sm:p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="segmented" role="tablist" aria-label="Catalog view mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'list'}
-              onClick={() => setViewMode('list')}
-              className="min-h-11 whitespace-nowrap px-3 sm:min-h-7"
-            >
-              <List className="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" />
-              List
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'batches'}
-              onClick={() => setViewMode('batches')}
-              className="min-h-11 whitespace-nowrap px-3 sm:min-h-7"
-            >
-              <Package className="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" />
-              Batches
-              <span className="font-mono text-[11px] tabular-nums text-faint">
-                {batchGroups.length}
-              </span>
-            </button>
-          </div>
-
-          <p className="hidden text-[12px] text-muted tabular-nums sm:block">
+      {/* Toolbar: view switch, search, status, sort, filters */}
+      <section className="cards-toolbar ui-group" aria-label="Search and filter QR codes">
+        <div className="cards-toolbar-head">
+          <SegmentedControl
+            options={viewOptions}
+            value={viewMode}
+            onChange={changeView}
+            ariaLabel="Catalog view mode"
+            fullWidth={compactFilters}
+          />
+          <p className="cards-toolbar-count">
             {filteredLinks.length.toLocaleString()}{' '}
             {filteredLinks.length === 1 ? 'card' : 'cards'}
             {hasActiveFilters ? ' in view' : ' in the catalog'}
           </p>
         </div>
 
-        {/* one toolbar: search, status, sort, filters */}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="cards-toolbar-controls">
           <Search
             value={search}
             onChange={setSearch}
             label="Search QR codes by any parameter"
             placeholder="Search code, card, batch…"
-            compact
-            give={20}
+            className="cards-search"
           />
 
-          <div
-            className="segmented no-scrollbar w-full max-w-full overflow-x-auto sm:w-auto"
-            role="tablist"
-            aria-label="Filter by status"
-          >
-            {STATUS_TABS.map((tab) => {
-              const active = statusFilter === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setStatusFilter(tab.key)}
-                  className="min-h-11 flex-1 whitespace-nowrap px-2 sm:min-h-7 lg:flex-none lg:px-2.5"
-                >
-                  {tab.label}
-                  <span className="ml-1 hidden font-mono text-[11px] tabular-nums text-faint sm:inline">
-                    {statusCounts[tab.key]}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedControl
+            options={statusOptions}
+            value={statusFilter}
+            onChange={(value) => {
+              setStatusFilter(value);
+              setPage(1);
+            }}
+            ariaLabel="Filter by status"
+            className="cards-status"
+          />
 
-          <div className="ms-auto flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
-            <select
-              id="qr-sort-select"
-              aria-label="Sort QR codes"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as QrSortKey)}
-              className="select h-11 min-w-0 flex-1 pl-2.5 pr-7 sm:h-10 sm:w-auto sm:flex-none sm:pl-3 sm:pr-8"
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+          <div className="cards-sort-group">
+            <div className="cards-sort">
+              <label htmlFor="qr-sort-select" className="sr-only">
+                Sort QR codes
+              </label>
+              <select
+                id="qr-sort-select"
+                aria-label="Sort QR codes"
+                value={sortBy}
+                onChange={(e) => changeSort(e.target.value as QrSortKey)}
+                className="select cards-sort-select"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             <Button
               variant="secondary"
-              size="sm"
-              onClick={() => setFiltersOpen((prev) => !prev)}
-              aria-expanded={filtersOpen}
-              aria-controls="catalog-filters"
+              onClick={() =>
+                compactFilters
+                  ? setFilterSheetOpen(true)
+                  : setFiltersOpen((prev) => !prev)
+              }
+              aria-expanded={compactFilters ? filterSheetOpen : filtersOpen}
+              aria-haspopup={compactFilters ? 'dialog' : undefined}
+              aria-controls={compactFilters ? undefined : 'catalog-filters'}
               aria-label={
                 activeFilterCount > 0 ? `Filters, ${activeFilterCount} active` : 'Filters'
               }
-              className={`min-h-11 gap-1.5 sm:min-h-10 ${
-                activeFilterCount > 0 || filtersOpen
-                  ? 'border-accent/40 bg-accent-soft text-ink'
+              className={`cards-filter-button${
+                activeFilterCount > 0 || filtersOpen || filterSheetOpen
+                  ? ' cards-filter-button--active'
                   : ''
               }`}
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <SlidersHorizontal className="cards-btn-icon" aria-hidden="true" />
               Filters
               {activeFilterCount > 0 && (
-                <span className="rounded-full bg-surface px-1.5 font-mono text-[11px] leading-4 tabular-nums text-accent">
+                <span className="cards-filter-count" aria-hidden="true">
                   {activeFilterCount}
                 </span>
               )}
@@ -659,358 +947,174 @@ export function ManageQrsPage() {
           </div>
         </div>
 
-        {/* the four facets, folded behind one control */}
-        <div
-          id="catalog-filters"
-          className={filtersOpen ? 'mt-3 border-t border-line pt-3' : 'hidden'}
-        >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {clientAccounts.length > 0 && (
-              <div>
-                <label htmlFor="filter-owner" className="label">
-                  Owner
-                </label>
-                <select
-                  id="filter-owner"
-                  aria-label="Filter by client account"
-                  value={ownerFilter}
-                  onChange={(e) => setOwnerFilter(e.target.value)}
-                  className="select h-11 w-full sm:h-10"
-                >
-                  <option value="all">All owners</option>
-                  <option value="unowned">Admin only (unowned)</option>
-                  {clientAccounts.map((c) => (
-                    <option key={c.id} value={String(c.id)}>
-                      {c.name} ({c.qr_count})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div>
-              <label htmlFor="filter-customer" className="label">
-                Customer
-              </label>
-              <select
-                id="filter-customer"
-                aria-label="Filter by customer"
-                value={clientFilter}
-                onChange={(e) => setClientFilter(e.target.value)}
-                className="select h-11 w-full sm:h-10"
-              >
-                <option value="all">All customers</option>
-                {facets.clients.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.value} ({c.count})
-                  </option>
-                ))}
-                <option value="__unlabeled__">Unassigned / No customer</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="filter-domain" className="label">
-                Destination
-              </label>
-              <select
-                id="filter-domain"
-                aria-label="Filter by destination domain"
-                value={domainFilter}
-                onChange={(e) => setDomainFilter(e.target.value)}
-                className="select h-11 w-full sm:h-10"
-              >
-                <option value="all">All domains</option>
-                <option value="__profile__">
-                  Tapify profile pages{profileDomainCount > 0 ? ` (${profileDomainCount})` : ''}
-                </option>
-                {facets.domains
-                  .filter((d) => d.value !== '__profile__')
-                  .map((d) => (
-                    <option key={d.value} value={d.value}>
-                      {d.value} ({d.count})
-                    </option>
-                  ))}
-                <option value="__none__">No destination link</option>
-              </select>
-            </div>
-
-            {facets.batches.length > 0 && (
-              <div>
-                <label htmlFor="filter-batch" className="label">
-                  Batch
-                </label>
-                <select
-                  id="filter-batch"
-                  aria-label="Filter by batch"
-                  value={batchFilter}
-                  onChange={(e) => setBatchFilter(e.target.value)}
-                  className="select h-11 w-full sm:h-10"
-                >
-                  <option value="all">All batches</option>
-                  {facets.batches.map((b) => (
-                    <option key={b.value} value={b.value}>
-                      {b.label ?? b.value} ({b.count})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-
-          {hasActiveFilters && (
-            <div className="mt-3 flex justify-end">
+        {!compactFilters && filtersOpen && (
+          <div id="catalog-filters" className="cards-filter-panel">
+            {renderFilterFields('filter')}
+            <div className="cards-filter-foot">
+              <p className="cards-filter-hint">
+                {activeFilterCount === 0
+                  ? 'No extra filters applied.'
+                  : `${activeFilterCount} ${
+                      activeFilterCount === 1 ? 'filter' : 'filters'
+                    } applied.`}
+              </p>
               <Button
                 variant="ghost"
+                size="sm"
                 onClick={resetFilters}
-                className="min-h-11 text-muted sm:min-h-9"
+                disabled={!hasActiveFilters}
               >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
                 Clear filters
               </Button>
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </section>
 
-      {/* Selection bar */}
-      {selectedCount > 0 && (
-        <section
-          role="region"
-          aria-label="Batch actions"
-          className="sticky top-14 z-20 rounded-card border border-accent/25 bg-accent-soft p-3.5 sm:px-4 sm:py-3 lg:static"
-        >
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
-              <span className="font-mono font-medium tabular-nums text-ink">
-                {selectedCount} selected
-              </span>
-              {filteredLinks.length > selectedCount && (
-                <button
-                  type="button"
-                  onClick={selectAllFiltered}
-                  className="min-h-11 whitespace-nowrap text-[12px] font-medium text-accent hover:underline sm:min-h-8"
-                >
-                  Select all {filteredLinks.length} matching
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={clearSelection}
-                className="min-h-11 min-w-11 whitespace-nowrap px-1 text-[12px] text-muted transition-colors hover:text-ink sm:min-h-8"
-              >
-                Clear
-              </button>
-            </div>
+      <div ref={viewBodyRef} className="cards-view-body">
+        {viewMode === 'batches' ? (
+          <div className="cards-batches">
+            <section aria-label="QR code batches" className="cards-batch-list">
+              {loading ? (
+                <div className="cards-list ui-group" aria-busy="true">
+                  <div className="cards-batch-skeletons">
+                    {[0, 1, 2].map((i) => (
+                      <div key={i} className="skeleton cards-batch-skeleton" />
+                    ))}
+                  </div>
+                </div>
+              ) : loadFailed ? (
+                <div className="cards-list ui-group">
+                  <div className="cards-empty" data-tone="error">
+                    <span className="cards-empty-icon" aria-hidden="true">
+                      <AlertTriangle />
+                    </span>
+                    <p className="cards-empty-title">Could not load cards</p>
+                    <p className="cards-empty-text">{error}</p>
+                    <div className="cards-empty-action">
+                      <Button variant="secondary" size="sm" onClick={retryLoad}>
+                        Try again
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ) : batchGroups.length === 0 ? (
+                <div className="cards-list ui-group">
+                  <div className="cards-empty">
+                    <span className="cards-empty-icon" aria-hidden="true">
+                      <Package />
+                    </span>
+                    <p className="cards-empty-title">
+                      {links.length === 0 ? 'No batches yet' : 'No batches match these filters'}
+                    </p>
+                    <p className="cards-empty-text">
+                      {links.length === 0
+                        ? 'Generate a bulk batch, or create a single card, and it will be grouped here.'
+                        : 'Clear a search or filter to see the batches in this catalog.'}
+                    </p>
+                    <div className="cards-empty-action">
+                      {links.length === 0 ? (
+                        <Link
+                          to="/admin/qr/bulk"
+                          className={buttonClass({ variant: 'primary', size: 'sm' })}
+                        >
+                          Bulk generate cards
+                        </Link>
+                      ) : (
+                        <Button variant="secondary" size="sm" onClick={resetFilters}>
+                          Clear filters
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                batchGroups.map((group) => {
+                  const groupKey = group.batchId ?? '__single__';
+                  const expanded = expandedBatches.has(groupKey);
+                  const allBatchChecked =
+                    group.items.length > 0 &&
+                    group.items.every((item) => selectedIds.has(item.id));
+                  const ownerSummary = group.mixedOwners
+                    ? 'Multiple owners'
+                    : group.ownerClientName
+                      ? `Owner: ${group.ownerClientName}`
+                      : 'Admin inventory';
+                  const panelId = batchPanelId(groupKey);
 
-            <div className="grid grid-cols-[1.35fr_1fr] gap-2 sm:flex sm:flex-wrap sm:items-center">
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  setBatchError(null);
-                  setBatchModal('print');
-                }}
-                disabled={batchSubmitting}
-                className="col-span-2 min-h-11 sm:col-span-1 sm:min-h-8"
-              >
-                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                Download cards
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setBatchError(null);
-                  setBatchClientId(
-                    clientAccounts[0] ? String(clientAccounts[0].id) : '__unowned__'
-                  );
-                  setBatchModal('assign_client');
-                }}
-                disabled={batchSubmitting}
-                className="min-h-11 sm:min-h-8"
-              >
-                <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                Assign to client
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void runBatchAction('enable')}
-                disabled={batchSubmitting}
-                className="min-h-11 sm:min-h-8"
-              >
-                <Power className="h-3.5 w-3.5" aria-hidden="true" />
-                Re-enable
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setBatchError(null);
-                  setBatchModal('assign');
-                }}
-                disabled={batchSubmitting}
-                className="col-span-2 min-h-11 sm:col-span-1 sm:min-h-8"
-              >
-                <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-                Assign customer / link
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void handleExportCsv(Array.from(selectedIds))}
-                disabled={exportingCsv}
-                className="min-h-11 text-muted hover:text-ink sm:min-h-8"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Export CSV
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => {
-                  setBatchError(null);
-                  setBatchModal('disable');
-                }}
-                disabled={batchSubmitting}
-                className="min-h-11 sm:min-h-8"
-              >
-                <Power className="h-3.5 w-3.5" aria-hidden="true" />
-                Disable
-              </Button>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Batches view */}
-      {viewMode === 'batches' ? (
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-          <section aria-label="QR code batches" className="space-y-3 lg:col-span-8">
-            {loading ? (
-              <div className="panel space-y-3 p-4" aria-busy="true">
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="skeleton h-24 w-full" />
-                ))}
-              </div>
-            ) : batchGroups.length === 0 ? (
-              <div className="empty-state">
-                <p className="text-sm font-medium text-ink">
-                  {links.length === 0 ? 'No cards yet' : 'No batches match these filters'}
-                </p>
-                <p className="max-w-md text-[12px] leading-5 text-muted">
-                  {links.length === 0
-                    ? 'Generate a bulk batch, or create a single card, and it will be grouped here.'
-                    : 'Clear a search or filter to see the batches in this catalog.'}
-                </p>
-                {links.length === 0 ? (
-                  <Link
-                    to="/admin/qr/bulk"
-                    className={buttonClass({
-                      variant: 'primary',
-                      size: 'sm',
-                      className: 'mt-1 min-h-11 sm:min-h-8',
-                    })}
-                  >
-                    Bulk generate cards
-                  </Link>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={resetFilters}
-                    className="mt-1 min-h-11 sm:min-h-8"
-                  >
-                    Clear filters
-                  </Button>
-                )}
-              </div>
-            ) : (
-              batchGroups.map((group) => {
-                const groupKey = group.batchId ?? '__single__';
-                const expanded = expandedBatches.has(groupKey);
-                const allBatchChecked =
-                  group.items.length > 0 && group.items.every((item) => selectedIds.has(item.id));
-                const ownerSummary = group.mixedOwners
-                  ? 'Multiple owners'
-                  : group.ownerClientName
-                    ? `Owner: ${group.ownerClientName}`
-                    : 'Admin inventory';
-
-                return (
-                  <article
-                    key={groupKey}
-                    data-testid={`batch-group-${groupKey}`}
-                    draggable
-                    onDragStart={(e) => {
-                      const payload: QrDragPayload = {
-                        qrIds: group.items.map((i) => i.id),
-                        label: group.batchName,
-                      };
-                      serializeQrDrag(e, payload);
-                      setActiveDrag(payload);
-                    }}
-                    onDragEnd={() => setActiveDrag(null)}
-                    className="panel overflow-hidden transition-colors hover:border-line-strong"
-                  >
-                    <div className="p-4">
-                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                        <div className="flex min-w-0 items-start gap-2.5">
+                  return (
+                    <article
+                      key={groupKey}
+                      data-testid={`batch-group-${groupKey}`}
+                      data-flip-row={`batch-${groupKey}`}
+                      data-dragging={draggingKey === groupKey ? 'true' : undefined}
+                      draggable
+                      onDragStart={(e) => {
+                        const payload: QrDragPayload = {
+                          qrIds: group.items.map((i) => i.id),
+                          label: group.batchName,
+                        };
+                        serializeQrDrag(e, payload);
+                        setActiveDrag(payload);
+                        setDraggingKey(groupKey);
+                      }}
+                      onDragEnd={() => {
+                        setActiveDrag(null);
+                        setDraggingKey(null);
+                      }}
+                      className="cards-batch ui-group"
+                    >
+                      <div className="cards-batch-head">
+                        <div className="cards-batch-identity">
                           <span
-                            className="mt-0.5 shrink-0 cursor-grab text-faint active:cursor-grabbing"
+                            className="cards-drag-handle"
                             title="Drag this batch onto a client"
                             aria-hidden="true"
                           >
-                            <GripVertical className="h-4 w-4" />
+                            <GripVertical className="cards-drag-icon" />
                           </span>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                              <h2 className="truncate text-[15px] font-semibold leading-[1.3] text-ink">
-                                {group.batchName}
-                              </h2>
+                          <div className="cards-batch-text">
+                            <div className="cards-batch-title-row">
+                              <h2 className="cards-batch-name">{group.batchName}</h2>
                               {group.batchId && (
-                                <span className="mono-id text-[11px] text-faint">
-                                  {group.batchId}
-                                </span>
+                                <span className="cards-batch-id">{group.batchId}</span>
                               )}
                             </div>
-                            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-muted tabular-nums">
+                            <p className="cards-batch-meta">
                               <span>
                                 {group.totalCount} {group.totalCount === 1 ? 'card' : 'cards'}
                               </span>
-                              <span aria-hidden="true" className="text-faint">
-                                Â·
+                              <span aria-hidden="true" className="cards-batch-dot">
+                                ·
                               </span>
                               <span>{group.activeCount} active</span>
-                              <span aria-hidden="true" className="text-faint">
-                                Â·
+                              <span aria-hidden="true" className="cards-batch-dot">
+                                ·
                               </span>
                               <span>{group.unassignedCount} unassigned</span>
-                              <span aria-hidden="true" className="text-faint">
-                                Â·
+                              <span aria-hidden="true" className="cards-batch-dot">
+                                ·
                               </span>
                               <span>{group.disabledCount} disabled</span>
                               {group.totalScans > 0 && (
-                                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                                  <span aria-hidden="true" className="text-faint">
-                                    Â·
+                                <>
+                                  <span aria-hidden="true" className="cards-batch-dot">
+                                    ·
                                   </span>
                                   <span>{group.totalScans.toLocaleString()} scans</span>
-                                </span>
+                                </>
                               )}
                             </p>
-                            <p className="mt-1 truncate text-[12px] text-faint">{ownerSummary}</p>
+                            <p className="cards-batch-owner">{ownerSummary}</p>
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5 pl-6 sm:shrink-0 sm:pl-0">
+                        <div className="cards-batch-actions">
                           <Button
                             variant={allBatchChecked ? 'primary' : 'secondary'}
                             size="sm"
                             onClick={() => selectBatchItems(group.items)}
                             aria-pressed={allBatchChecked}
-                            className="min-h-11 sm:min-h-8"
                           >
                             {allBatchChecked ? 'Selected' : 'Select'}
                           </Button>
@@ -1021,9 +1125,8 @@ export function ManageQrsPage() {
                               setBatchDownloadLinks(group.items);
                               setBatchModal('print');
                             }}
-                            className="min-h-11 sm:min-h-8"
                           >
-                            <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Printer className="cards-btn-icon" aria-hidden="true" />
                             Download
                           </Button>
                           <Button
@@ -1031,64 +1134,78 @@ export function ManageQrsPage() {
                             size="sm"
                             onClick={() => toggleBatchExpanded(groupKey)}
                             aria-expanded={expanded}
-                            className="min-h-11 text-muted hover:text-ink sm:min-h-8"
+                            aria-controls={panelId}
                           >
                             {expanded ? 'Hide cards' : 'Show cards'}
                             <ChevronDown
-                              className={`h-3.5 w-3.5 transition-transform ${
-                                expanded ? 'rotate-180' : ''
+                              className={`cards-expand-icon${
+                                expanded ? ' cards-expand-icon--open' : ''
                               }`}
                               aria-hidden="true"
                             />
                           </Button>
                         </div>
                       </div>
-                    </div>
 
-                    {expanded && (
-                      <div className="border-t border-line bg-raised">
-                        <ul className="divide-y divide-line">
-                          {group.items.map((item) => (
-                            <li
-                              key={item.id}
-                              draggable
-                              onDragStart={(e) => {
-                                e.stopPropagation();
-                                const payload: QrDragPayload = {
-                                  qrIds: [item.id],
-                                  label: item.code,
-                                };
-                                serializeQrDrag(e, payload);
-                                setActiveDrag(payload);
-                              }}
-                              onDragEnd={() => setActiveDrag(null)}
-                              className={`flex min-h-12 items-center justify-between gap-3 px-3 py-1.5 transition-colors hover:bg-surface sm:px-4 ${
-                                selectedIds.has(item.id) ? 'bg-active/60' : ''
-                              }`}
-                            >
-                              <div className="flex min-w-0 items-center gap-1.5">
+                      <div
+                        id={panelId}
+                        className="cards-batch-expand"
+                        data-expanded={expanded ? 'true' : 'false'}
+                        aria-hidden={!expanded || undefined}
+                        inert={!expanded || undefined}
+                      >
+                        <div className="cards-batch-expand-inner">
+                          <ul className="cards-batch-row-list">
+                            {group.items.map((item) => (
+                              <li
+                                key={item.id}
+                                draggable
+                                data-selected={
+                                  selectedIds.has(item.id) ? 'true' : undefined
+                                }
+                                data-dragging={
+                                  draggingKey === `row-${item.id}` ? 'true' : undefined
+                                }
+                                onDragStart={(e) => {
+                                  e.stopPropagation();
+                                  const payload: QrDragPayload = {
+                                    qrIds: [item.id],
+                                    label: item.code,
+                                  };
+                                  serializeQrDrag(e, payload);
+                                  setActiveDrag(payload);
+                                  setDraggingKey(`row-${item.id}`);
+                                }}
+                                onDragEnd={() => {
+                                  setActiveDrag(null);
+                                  setDraggingKey(null);
+                                }}
+                                className="cards-batch-row"
+                              >
                                 <span
-                                  className="shrink-0 cursor-grab text-faint active:cursor-grabbing"
+                                  className="cards-drag-handle cards-drag-handle--small"
+                                  title="Drag this card onto a client"
                                   aria-hidden="true"
                                 >
-                                  <GripVertical className="h-3.5 w-3.5" />
+                                  <GripVertical className="cards-drag-icon" />
                                 </span>
                                 <Checkbox
                                   checked={selectedIds.has(item.id)}
                                   onChange={() => toggleRowSelection(item.id)}
                                   ariaLabel={`Select QR ${item.code}`}
-                                  className="min-h-11 min-w-11 shrink-0 justify-center"
+                                  className="cards-row-checkbox"
                                 />
-                                <span className="mono-id shrink-0 text-[12px] font-medium text-ink">
-                                  {item.code}
-                                </span>
-                                <span className="truncate text-[12px] text-muted">
-                                  {item.label ?? item.destination_url ?? 'No destination'}
-                                </span>
-                              </div>
-                              <div className="flex shrink-0 items-center gap-2">
-                                <span className="hidden text-[12px] text-faint sm:inline">
-                                  {item.owner_client_name ?? 'Admin'}
+                                <span className="cards-batch-row-main">
+                                  <span className="cards-batch-row-code">{item.code}</span>
+                                  <span
+                                    className="cards-batch-row-label"
+                                    title={item.label ?? item.destination_url ?? undefined}
+                                  >
+                                    {item.label ?? item.destination_url ?? 'No destination'}
+                                  </span>
+                                  <span className="cards-batch-row-owner">
+                                    {item.owner_client_name ?? 'Admin'}
+                                  </span>
                                 </span>
                                 <StatusText status={item.status} />
                                 <Button
@@ -1096,445 +1213,606 @@ export function ManageQrsPage() {
                                   size="sm"
                                   onClick={() => setInspectingId(item.id)}
                                   aria-label={`Inspect QR ${item.code}`}
-                                  className="min-h-11 min-w-11 px-0 text-muted hover:text-ink sm:min-h-8 sm:min-w-0 sm:px-2.5"
+                                  className="cards-batch-inspect"
                                 >
-                                  <ChevronRight className="h-4 w-4 sm:hidden" aria-hidden="true" />
-                                  <span className="hidden sm:inline">Inspect</span>
+                                  <ChevronRight
+                                    className="cards-inspect-chevron"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="cards-inspect-label">Inspect</span>
                                 </Button>
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
                       </div>
-                    )}
-                  </article>
-                );
-              })
-            )}
-          </section>
-
-          <div className="lg:sticky lg:top-20 lg:col-span-4">
-            <ClientDropDock
-              clients={clientAccounts}
-              activeDrag={activeDrag}
-              quickAssignPayload={
-                selectedLinks.length > 0
-                  ? {
-                      qrIds: selectedLinks.map((l) => l.id),
-                      label: `${selectedLinks.length} selected ${
-                        selectedLinks.length === 1 ? 'card' : 'cards'
-                      }`,
-                    }
-                  : null
-              }
-              assigningClientId={assigningClientId}
-              recentlyAssignedClientId={recentlyAssignedClientId}
-              onAssignToClient={handleDropAssignToClient}
-              title="Assign to client"
-              subtitle="Drag a batch from the list onto a client to assign it."
-            />
-          </div>
-        </div>
-      ) : (
-        /* Card catalog */
-        <section aria-label="QR code catalog" className="panel overflow-hidden">
-          <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-3 py-1 sm:px-4 sm:py-2">
-            <div className="flex min-w-0 items-center gap-3">
-              {pageItems.length > 0 && (
-                <Checkbox
-                  checked={allPageSelected}
-                  onChange={togglePageSelection}
-                  className="min-h-11 md:hidden"
-                >
-                  Select all
-                </Checkbox>
+                    </article>
+                  );
+                })
               )}
-              <span className="truncate text-[12px] text-muted tabular-nums">
-                Showing {filteredLinks.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
-                {Math.min(safePage * PAGE_SIZE, filteredLinks.length)} of{' '}
-                {filteredLinks.length.toLocaleString()}
-              </span>
-            </div>
-            <span className="hidden shrink-0 text-[12px] text-muted sm:inline">
-              Click any row to inspect
-            </span>
-          </div>
+            </section>
 
-          {loading ? (
-            <div className="space-y-2 p-4" aria-busy="true">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <div key={i} className="skeleton h-12 w-full" />
-              ))}
+            <div className="cards-dock">
+              <ClientDropDock
+                clients={clientAccounts}
+                activeDrag={activeDrag}
+                quickAssignPayload={
+                  selectedLinks.length > 0
+                    ? {
+                        qrIds: selectedLinks.map((l) => l.id),
+                        label: `${selectedLinks.length} selected ${
+                          selectedLinks.length === 1 ? 'card' : 'cards'
+                        }`,
+                      }
+                    : null
+                }
+                assigningClientId={assigningClientId}
+                recentlyAssignedClientId={recentlyAssignedClientId}
+                onAssignToClient={handleDropAssignToClient}
+                title="Assign to client"
+                subtitle="Drag a batch from the list onto a client to assign it."
+              />
             </div>
-          ) : pageItems.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-              <p className="text-sm font-medium text-ink">
-                {links.length === 0
-                  ? 'No cards yet'
-                  : 'No cards match these filters'}
-              </p>
-              <p className="max-w-md text-[12px] leading-5 text-muted">
-                {links.length === 0
-                  ? 'Create your first card or generate a bulk batch to start managing destinations and scans.'
-                  : 'Try a different code, name, client, or domain, or clear the active filters.'}
-              </p>
-              <div className="mt-2">
-                {hasActiveFilters ? (
+          </div>
+        ) : (
+          <section aria-label="QR code catalog" className="cards-list ui-group">
+            <div className="cards-list-head">
+              <div className="cards-list-head-left">
+                {pageItems.length > 0 && (
+                  <Checkbox
+                    checked={allPageSelected}
+                    onChange={togglePageSelection}
+                    className="cards-compact-selectall"
+                  >
+                    Select all
+                  </Checkbox>
+                )}
+                <span className="cards-showing">
+                  Showing {filteredLinks.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
+                  {Math.min(safePage * PAGE_SIZE, filteredLinks.length)} of{' '}
+                  {filteredLinks.length.toLocaleString()}
+                </span>
+              </div>
+              <span className="cards-list-hint">Click any row to inspect</span>
+            </div>
+
+            <div ref={listBodyRef} className="cards-list-body">
+              {loading ? (
+                <div className="cards-loading" aria-busy="true">
+                  {[0, 1, 2, 3, 4, 5].map((i) => (
+                    <div key={i} className="skeleton cards-skeleton-row" />
+                  ))}
+                </div>
+              ) : loadFailed ? (
+                <div className="cards-empty" data-tone="error">
+                  <span className="cards-empty-icon" aria-hidden="true">
+                    <AlertTriangle />
+                  </span>
+                  <p className="cards-empty-title">Could not load cards</p>
+                  <p className="cards-empty-text">{error}</p>
+                  <div className="cards-empty-action">
+                    <Button variant="secondary" size="sm" onClick={retryLoad}>
+                      Try again
+                    </Button>
+                  </div>
+                </div>
+              ) : pageItems.length === 0 ? (
+                <div className="cards-empty">
+                  <span className="cards-empty-icon" aria-hidden="true">
+                    <Inbox />
+                  </span>
+                  <p className="cards-empty-title">{emptyTitle}</p>
+                  <p className="cards-empty-text">{emptyText}</p>
+                  <div className="cards-empty-action">
+                    {hasActiveFilters ? (
+                      <Button variant="secondary" size="sm" onClick={resetFilters}>
+                        Clear filters
+                      </Button>
+                    ) : (
+                      <Link
+                        to="/admin/qr/new"
+                        className={buttonClass({ variant: 'primary', size: 'sm' })}
+                      >
+                        Create your first card
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Compact two-line list below the desktop breakpoint */}
+                  <ul className="cards-compact">
+                    {pageItems.map((item) => {
+                      const isChecked = selectedIds.has(item.id);
+                      const isInspecting = inspectingId === item.id;
+                      const clientName = extractClientGroup(item);
+                      const owner = item.owner_client_name ?? clientName;
+
+                      return (
+                        <li
+                          key={item.id}
+                          data-flip-row={`card-${item.id}`}
+                          data-selected={isChecked ? 'true' : undefined}
+                          data-inspecting={isInspecting ? 'true' : undefined}
+                          className="cards-compact-row"
+                        >
+                          <div className="cards-compact-check">
+                            <Checkbox
+                              checked={isChecked}
+                              onChange={() => toggleRowSelection(item.id)}
+                              ariaLabel={`Select QR ${item.code}`}
+                              className="cards-row-checkbox"
+                            />
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setInspectingId(item.id)}
+                            className="cards-compact-main"
+                          >
+                            <span className="cards-compact-line1">
+                              <span className="cards-code">{item.code}</span>
+                              <span
+                                className="cards-compact-label"
+                                title={
+                                  owner
+                                    ? `${item.label ?? 'Untitled card'} · ${owner}`
+                                    : undefined
+                                }
+                              >
+                                {item.label ?? 'Untitled card'}
+                              </span>
+                              <StatusText status={item.status} />
+                            </span>
+                            <span className="cards-compact-line2">
+                              <span
+                                className="cards-compact-destination"
+                                title={item.destination_url ?? undefined}
+                              >
+                                {item.destination_type === 'profile'
+                                  ? `/p/${item.code}`
+                                  : item.destination_url
+                                    ? truncateUrl(item.destination_url, 30)
+                                    : 'No destination yet'}
+                              </span>
+                              <span className="cards-compact-figures">
+                                <span className="cards-compact-scans">
+                                  <span className="cards-code-figure">
+                                    {item.scan_count.toLocaleString()}
+                                  </span>{' '}
+                                  {item.scan_count === 1 ? 'scan' : 'scans'}
+                                </span>
+                                <span aria-hidden="true" className="cards-batch-dot">
+                                  ·
+                                </span>
+                                <span>{formatDateTime(item.last_scan_at)}</span>
+                              </span>
+                            </span>
+                          </button>
+
+                          <div className="cards-compact-tools">
+                            <button
+                              type="button"
+                              onClick={(e) => void handleCopyRedirect(e, item)}
+                              aria-label={`${
+                                item.destination_type === 'profile'
+                                  ? 'Copy profile link'
+                                  : 'Copy redirect URL'
+                              } for ${item.code}`}
+                              title={
+                                item.destination_type === 'profile'
+                                  ? 'Copy profile link'
+                                  : 'Copy permanent redirect link'
+                              }
+                              className="cards-icon-action"
+                            >
+                              {copiedId === item.id ? (
+                                <Check
+                                  className="cards-action-icon cards-copied"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <Copy className="cards-action-icon" aria-hidden="true" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setInspectingId(item.id)}
+                              aria-label={`Inspect QR ${item.code}`}
+                              title="Inspect card"
+                              className="cards-icon-action"
+                            >
+                              <ChevronRight
+                                className="cards-action-icon"
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  {/* Desktop table */}
+                  <div className="cards-table-scroll">
+                    <table className="cards-table">
+                      <caption className="sr-only">Cards in the catalog</caption>
+                      <colgroup>
+                        <col className="cards-col-select" />
+                        <col className="cards-col-code" />
+                        <col />
+                        <col />
+                        <col className="cards-col-status" />
+                        <col className="cards-col-scans" />
+                        <col className="cards-col-last" />
+                        <col className="cards-col-actions" />
+                      </colgroup>
+                      <thead>
+                        <tr>
+                          <th scope="col" className="cards-th-select">
+                            <Checkbox
+                              checked={allPageSelected}
+                              onChange={togglePageSelection}
+                              ariaLabel="Select all QR codes on this page"
+                            />
+                          </th>
+                          <th scope="col" aria-sort={sortBy === 'code_asc' ? 'ascending' : undefined}>
+                            <button
+                              type="button"
+                              onClick={() => handleSortHeader('code_asc', 'created_desc')}
+                              className="cards-sort-button"
+                            >
+                              QR ID
+                              {renderSortIcon(['code_asc', 'asc'])}
+                            </button>
+                          </th>
+                          <th scope="col" aria-sort={sortBy === 'client_asc' ? 'ascending' : undefined}>
+                            <button
+                              type="button"
+                              onClick={() => handleSortHeader('client_asc', 'created_desc')}
+                              className="cards-sort-button"
+                            >
+                              Card / owner
+                              {renderSortIcon(['client_asc', 'asc'])}
+                            </button>
+                          </th>
+                          <th
+                            scope="col"
+                            aria-sort={
+                              sortBy === 'destination_asc' ? 'ascending' : undefined
+                            }
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSortHeader('destination_asc', 'created_desc')}
+                              className="cards-sort-button"
+                            >
+                              Destination
+                              {renderSortIcon(['destination_asc', 'asc'])}
+                            </button>
+                          </th>
+                          <th scope="col">Status</th>
+                          <th
+                            scope="col"
+                            className="cards-th-num"
+                            aria-sort={
+                              sortBy === 'scans_desc'
+                                ? 'descending'
+                                : sortBy === 'scans_asc'
+                                  ? 'ascending'
+                                  : undefined
+                            }
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSortHeader('scans_desc', 'scans_asc')}
+                              className="cards-sort-button"
+                            >
+                              Scans
+                              {renderSortIcon(['scans_asc', 'asc'], ['scans_desc', 'desc'])}
+                            </button>
+                          </th>
+                          <th
+                            scope="col"
+                            className="cards-th-num"
+                            aria-sort={
+                              sortBy === 'last_scan_desc' ? 'descending' : undefined
+                            }
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSortHeader('last_scan_desc', 'created_desc')}
+                              className="cards-sort-button"
+                            >
+                              Last scan
+                              {renderSortIcon(['last_scan_desc', 'desc'])}
+                            </button>
+                          </th>
+                          <th scope="col" className="cards-th-actions">
+                            Actions
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pageItems.map((item) => {
+                          const isChecked = selectedIds.has(item.id);
+                          const isInspecting = inspectingId === item.id;
+                          const clientName = extractClientGroup(item);
+
+                          return (
+                            <tr
+                              key={item.id}
+                              data-flip-row={`card-${item.id}`}
+                              data-selected={isChecked ? 'true' : undefined}
+                              data-inspecting={isInspecting ? 'true' : undefined}
+                              onClick={() => setInspectingId(item.id)}
+                            >
+                              <td className="cards-cell-select" onClick={(e) => e.stopPropagation()}>
+                                <Checkbox
+                                  checked={isChecked}
+                                  onChange={() => toggleRowSelection(item.id)}
+                                  ariaLabel={`Select QR ${item.code}`}
+                                  className="cards-row-checkbox"
+                                />
+                              </td>
+
+                              <td>
+                                <div className="cards-code">{item.code}</div>
+                                {item.batch_name && (
+                                  <div
+                                    className="cards-subtle"
+                                    title={
+                                      item.batch_id
+                                        ? `${item.batch_name} (${item.batch_id})`
+                                        : item.batch_name
+                                    }
+                                  >
+                                    {item.batch_name}
+                                  </div>
+                                )}
+                              </td>
+
+                              <td>
+                                <div className="cards-primary-cell" title={item.label ?? ''}>
+                                  {item.label ?? 'Untitled card'}
+                                </div>
+                                {(item.owner_client_name || clientName) && (
+                                  <div className="cards-subtle">
+                                    {item.owner_client_name
+                                      ? `Portal: ${item.owner_client_name}`
+                                      : clientName}
+                                  </div>
+                                )}
+                              </td>
+
+                              <td>
+                                {item.destination_type === 'profile' ? (
+                                  <div className="cards-destination">/p/{item.code}</div>
+                                ) : item.destination_url ? (
+                                  <div
+                                    className="cards-destination"
+                                    title={item.destination_url}
+                                  >
+                                    {truncateUrl(item.destination_url, 38)}
+                                  </div>
+                                ) : (
+                                  <span className="cards-faint">No destination yet</span>
+                                )}
+                              </td>
+
+                              <td>
+                                <StatusText status={item.status} />
+                              </td>
+
+                              <td className="cards-cell-num">
+                                {item.scan_count.toLocaleString()}
+                              </td>
+
+                              <td className="cards-cell-num cards-cell-date">
+                                {formatDateTime(item.last_scan_at)}
+                              </td>
+
+                              <td
+                                className="cards-cell-actions"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="cards-row-actions">
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={(e) => void handleCopyRedirect(e, item)}
+                                    title={
+                                      item.destination_type === 'profile'
+                                        ? 'Copy profile link'
+                                        : 'Copy permanent redirect link'
+                                    }
+                                    aria-label={`${
+                                      item.destination_type === 'profile'
+                                        ? 'Copy profile link'
+                                        : 'Copy redirect URL'
+                                    } for ${item.code}`}
+                                    className="cards-row-action"
+                                  >
+                                    {copiedId === item.id ? (
+                                      <Check
+                                        className="cards-action-icon cards-copied"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <Copy
+                                        className="cards-action-icon"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() => setInspectingId(item.id)}
+                                    title="Inspect card"
+                                    aria-label={`Inspect QR ${item.code}`}
+                                    className="cards-row-action"
+                                  >
+                                    <Eye className="cards-action-icon" aria-hidden="true" />
+                                  </Button>
+                                  <ExpandButton
+                                    overlay
+                                    label="Delete"
+                                    icon={Trash2}
+                                    tone="danger"
+                                    size={32}
+                                    expandWidth={92}
+                                    onClick={() => setDeleteTarget(item)}
+                                    ariaLabel={`Delete QR ${item.code}`}
+                                  />
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {filteredLinks.length > PAGE_SIZE && (
+              <div className="cards-pagination">
+                <span className="cards-page-label">
+                  Page {safePage} of {totalPages}
+                </span>
+                <div className="cards-page-actions">
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={resetFilters}
-                    className="min-h-11 sm:min-h-8"
+                    onClick={() => goToPage(Math.max(1, safePage - 1))}
+                    disabled={safePage <= 1}
                   >
-                    Clear filters
+                    <ChevronLeft className="cards-btn-icon" aria-hidden="true" />
+                    Previous
                   </Button>
-                ) : (
-                  <Link
-                    to="/admin/qr/new"
-                    className={buttonClass({
-                      variant: 'primary',
-                      size: 'sm',
-                      className: 'min-h-11 sm:min-h-8',
-                    })}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => goToPage(Math.min(totalPages, safePage + 1))}
+                    disabled={safePage >= totalPages}
                   >
-                    Create your first card
-                  </Link>
-                )}
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* Mobile list: identity + status, then destination + figures */}
-              <ul className="md:hidden">
-                {pageItems.map((item) => {
-                  const isChecked = selectedIds.has(item.id);
-                  const isInspecting = inspectingId === item.id;
-                  const clientName = extractClientGroup(item);
-                  const owner = item.owner_client_name ?? clientName;
-
-                  return (
-                    <li
-                      key={item.id}
-                      className={`border-b border-line last:border-b-0 ${
-                        isInspecting ? 'bg-active/60' : isChecked ? 'bg-raised' : ''
-                      }`}
-                    >
-                      <div className="flex items-stretch gap-0.5 px-1.5 py-1.5">
-                        <Checkbox
-                          checked={isChecked}
-                          onChange={() => toggleRowSelection(item.id)}
-                          ariaLabel={`Select QR ${item.code}`}
-                          className="min-h-11 min-w-11 shrink-0 justify-center"
-                        />
-
-                        <button
-                          type="button"
-                          onClick={() => setInspectingId(item.id)}
-                          className="flex min-w-0 flex-1 flex-col justify-center rounded-control px-1.5 py-1 text-left transition-colors hover:bg-raised"
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span className="mono-id shrink-0 text-[12px] font-medium text-ink">
-                              {item.code}
-                            </span>
-                            <span
-                              className="min-w-0 truncate text-[13px] font-medium text-ink"
-                              title={owner ? `${item.label ?? 'Untitled card'} Â· ${owner}` : undefined}
-                            >
-                              {item.label ?? 'Untitled card'}
-                            </span>
-                            <span className="ml-auto shrink-0">
-                              <StatusText status={item.status} />
-                            </span>
-                          </span>
-                          <span className="mt-1 flex min-w-0 items-center justify-between gap-2 text-[11px] leading-4">
-                            <span className="min-w-0 truncate font-mono text-muted">
-                              {item.destination_type === 'profile'
-                                ? `/p/${item.code}`
-                                : item.destination_url
-                                  ? truncateUrl(item.destination_url, 30)
-                                  : 'No destination yet'}
-                            </span>
-                            <span className="shrink-0 whitespace-nowrap text-faint tabular-nums">
-                              <span className="font-mono font-medium text-ink">
-                                {item.scan_count.toLocaleString()}
-                              </span>{' '}
-                              {item.scan_count === 1 ? 'scan' : 'scans'}
-                              <span aria-hidden="true" className="mx-1 text-line-strong">
-                                Â·
-                              </span>
-                              {formatDateTime(item.last_scan_at)}
-                            </span>
-                          </span>
-                        </button>
-
-                        <div className="flex shrink-0 flex-col justify-center gap-0.5 self-center">
-                          <button
-                            type="button"
-                            onClick={(e) => void handleCopyRedirect(e, item)}
-                            aria-label={`${item.destination_type === 'profile' ? 'Copy profile link' : 'Copy redirect URL'} for ${item.code}`}
-                            title={item.destination_type === 'profile' ? 'Copy profile link' : 'Copy permanent redirect link'}
-                            className="flex h-11 w-11 items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-ink"
-                          >
-                            {copiedId === item.id ? (
-                              <Check className="h-4 w-4 text-positive" aria-hidden="true" />
-                            ) : (
-                              <Copy className="h-4 w-4" aria-hidden="true" />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setInspectingId(item.id)}
-                            aria-label={`Inspect QR ${item.code}`}
-                            title="Inspect card"
-                            className="flex h-11 w-11 items-center justify-center rounded-control text-muted transition-colors hover:bg-raised hover:text-ink"
-                          >
-                            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-
-              {/* Desktop table */}
-              <div className="hidden md:block">
-                <div className="table-wrap">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th scope="col" className="w-14 py-2.5 pl-4 pr-2">
-                          <Checkbox
-                            checked={allPageSelected}
-                            onChange={togglePageSelection}
-                            ariaLabel="Select all QR codes on this page"
-                          />
-                        </th>
-                        <th scope="col" className="py-2.5">
-                          <button
-                            type="button"
-                            onClick={() => handleSortHeader('code_asc', 'created_desc')}
-                            className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap transition-colors hover:text-ink"
-                          >
-                            QR ID
-                            {renderSortIcon(['code_asc', 'asc'])}
-                          </button>
-                        </th>
-                        <th scope="col" className="py-2.5">
-                          <button
-                            type="button"
-                            onClick={() => handleSortHeader('client_asc', 'created_desc')}
-                            className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap transition-colors hover:text-ink"
-                          >
-                            Card name &amp; owner
-                            {renderSortIcon(['client_asc', 'asc'])}
-                          </button>
-                        </th>
-                        <th scope="col" className="py-2.5">
-                          <button
-                            type="button"
-                            onClick={() => handleSortHeader('destination_asc', 'created_desc')}
-                            className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap transition-colors hover:text-ink"
-                          >
-                            Destination
-                            {renderSortIcon(['destination_asc', 'asc'])}
-                          </button>
-                        </th>
-                        <th scope="col" className="py-2.5 whitespace-nowrap">
-                          Status
-                        </th>
-                        <th scope="col" className="py-2.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleSortHeader('scans_desc', 'scans_asc')}
-                            className="ml-auto inline-flex cursor-pointer items-center gap-1 whitespace-nowrap transition-colors hover:text-ink"
-                          >
-                            Scans
-                            {renderSortIcon(['scans_asc', 'asc'], ['scans_desc', 'desc'])}
-                          </button>
-                        </th>
-                        <th scope="col" className="py-2.5">
-                          <button
-                            type="button"
-                            onClick={() => handleSortHeader('last_scan_desc', 'created_desc')}
-                            className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap transition-colors hover:text-ink"
-                          >
-                            Last scan
-                            {renderSortIcon(['last_scan_desc', 'desc'])}
-                          </button>
-                        </th>
-                        <th scope="col" className="py-2.5 pr-4 text-right whitespace-nowrap">
-                          Actions
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pageItems.map((item) => {
-                        const isChecked = selectedIds.has(item.id);
-                        const isInspecting = inspectingId === item.id;
-                        const clientName = extractClientGroup(item);
-                        const host = extractDestinationHost(item.destination_url);
-
-                        return (
-                          <tr
-                            key={item.id}
-                            onClick={() => setInspectingId(item.id)}
-                            className={`cursor-pointer ${
-                              isInspecting ? 'bg-active/60' : isChecked ? 'bg-raised' : ''
-                            }`}
-                          >
-                            <td className="py-2 pl-4 pr-2" onClick={(e) => e.stopPropagation()}>
-                              <Checkbox
-                                checked={isChecked}
-                                onChange={() => toggleRowSelection(item.id)}
-                                ariaLabel={`Select QR ${item.code}`}
-                              />
-                            </td>
-
-                            <td className="px-3 py-2 whitespace-nowrap">
-                              <div className="mono-id text-[12px] font-medium text-ink">
-                                {item.code}
-                              </div>
-                              {item.batch_name && (
-                                <div
-                                  className="mt-0.5 max-w-[10rem] truncate text-[11px] text-faint"
-                                  title={
-                                    item.batch_id
-                                      ? `${item.batch_name} (${item.batch_id})`
-                                      : item.batch_name
-                                  }
-                                >
-                                  {item.batch_name}
-                                </div>
-                              )}
-                            </td>
-
-                            <td className="max-w-[14rem] px-3 py-2">
-                              <div
-                                className="truncate text-[13px] font-medium text-ink"
-                                title={item.label ?? ''}
-                              >
-                                {item.label ?? 'Untitled card'}
-                              </div>
-                              {(item.owner_client_name || clientName) && (
-                                <div className="mt-0.5 truncate text-[11px] text-faint">
-                                  {item.owner_client_name
-                                    ? `Portal: ${item.owner_client_name}`
-                                    : clientName}
-                                </div>
-                              )}
-                            </td>
-
-                            <td className="max-w-[16rem] px-3 py-2">
-                              {item.destination_type === 'profile' ? (
-                                <div className="mono-id truncate text-[12px] text-muted">
-                                  /p/{item.code}
-                                </div>
-                              ) : item.destination_url ? (
-                                <div
-                                  className="mono-id truncate text-[12px] text-muted"
-                                  title={item.destination_url}
-                                >
-                                  {truncateUrl(item.destination_url, 38)}
-                                </div>
-                              ) : (
-                                <span className="text-[12px] text-faint">No destination yet</span>
-                              )}
-                              {host && (
-                                <div className="mt-0.5 truncate text-[11px] text-faint">{host}</div>
-                              )}
-                            </td>
-
-                            <td className="px-3 py-2 whitespace-nowrap">
-                              <StatusText status={item.status} />
-                            </td>
-
-                            <td className="num px-3 py-2 font-mono text-[12px] font-medium text-ink whitespace-nowrap">
-                              {item.scan_count.toLocaleString()}
-                            </td>
-
-                            <td className="px-3 py-2 text-[12px] text-muted whitespace-nowrap tabular-nums">
-                              {formatDateTime(item.last_scan_at)}
-                            </td>
-
-                            <td
-                              className="py-2 pl-2 pr-4 text-right whitespace-nowrap"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <div className="inline-flex items-center justify-end gap-1">
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={(e) => void handleCopyRedirect(e, item)}
-                                  title={item.destination_type === 'profile' ? 'Copy profile link' : 'Copy permanent redirect link'}
-                                  aria-label={`${item.destination_type === 'profile' ? 'Copy profile link' : 'Copy redirect URL'} for ${item.code}`}
-                                  className="h-8 w-8 min-h-8 min-w-8 text-muted hover:text-ink"
-                                >
-                                  {copiedId === item.id ? (
-                                    <Check className="h-3.5 w-3.5 text-positive" aria-hidden="true" />
-                                  ) : (
-                                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                                  )}
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => setInspectingId(item.id)}
-                                  className="text-muted hover:text-ink"
-                                >
-                                  Inspect
-                                </Button>
-                                <ExpandButton
-                                  overlay
-                                  label="Delete"
-                                  icon={Trash2}
-                                  tone="danger"
-                                  size={32}
-                                  expandWidth={92}
-                                  onClick={() => setDeleteTarget(item)}
-                                  ariaLabel={`Delete QR ${item.code}`}
-                                />
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                    Next
+                    <ChevronRight className="cards-btn-icon" aria-hidden="true" />
+                  </Button>
                 </div>
               </div>
-            </>
-          )}
+            )}
+          </section>
+        )}
+      </div>
 
-          {filteredLinks.length > PAGE_SIZE && (
-            <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-2.5 sm:px-4">
-              <span className="text-[12px] text-muted tabular-nums">
-                Page {safePage} of {totalPages}
-              </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={safePage <= 1}
-                  className="min-h-11 sm:min-h-8"
+      {selectedCount > 0 && (
+        <section
+          role="region"
+          aria-label="Batch actions"
+          className="cards-batchbar ui-glass"
+        >
+          <div className="cards-batchbar-inner">
+            <div className="cards-batchbar-info">
+              <span className="cards-batchbar-count">{selectedCount} selected</span>
+              {filteredLinks.length > selectedCount && (
+                <button
+                  type="button"
+                  onClick={selectAllFiltered}
+                  className="cards-batchbar-link"
                 >
-                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  Previous
+                  Select all {filteredLinks.length} matching
+                </button>
+              )}
+              <button type="button" onClick={clearSelection} className="cards-batchbar-link">
+                Clear
+              </button>
+            </div>
+
+            <div className="cards-batchbar-actions">
+              <div className="cards-batchbar-scroll">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setBatchError(null);
+                    setBatchDownloadLinks(null);
+                    setBatchModal('print');
+                  }}
+                  disabled={batchSubmitting}
+                >
+                  <Printer className="cards-btn-icon" aria-hidden="true" />
+                  Download cards
                 </Button>
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={safePage >= totalPages}
-                  className="min-h-11 sm:min-h-8"
+                  onClick={() => {
+                    setBatchError(null);
+                    setBatchTargetCount(selectedCount);
+                    setBatchClientId(
+                      clientAccounts[0] ? String(clientAccounts[0].id) : '__unowned__'
+                    );
+                    setBatchModal('assign_client');
+                  }}
+                  disabled={batchSubmitting}
                 >
-                  Next
-                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Users className="cards-btn-icon" aria-hidden="true" />
+                  Assign to client
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void runBatchAction('enable')}
+                  disabled={batchSubmitting}
+                >
+                  <Power className="cards-btn-icon" aria-hidden="true" />
+                  Re-enable
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setBatchError(null);
+                    setBatchTargetCount(selectedCount);
+                    setBatchModal('assign');
+                  }}
+                  disabled={batchSubmitting}
+                  aria-label="Assign customer / link"
+                >
+                  <Tag className="cards-btn-icon" aria-hidden="true" />
+                  <span className="cards-action-label-full">Assign customer / link</span>
+                  <span className="cards-action-label-short">Customer / link</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void handleExportCsv(Array.from(selectedIds))}
+                  disabled={exportingCsv}
+                >
+                  <Download className="cards-btn-icon" aria-hidden="true" />
+                  Export CSV
                 </Button>
               </div>
+              <span className="cards-batchbar-sep" aria-hidden="true" />
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => {
+                  setBatchError(null);
+                  setBatchTargetCount(selectedCount);
+                  setBatchModal('disable');
+                }}
+                disabled={batchSubmitting}
+                className="cards-batchbar-destructive"
+              >
+                <Power className="cards-btn-icon" aria-hidden="true" />
+                Disable
+              </Button>
             </div>
-          )}
+          </div>
         </section>
       )}
 
@@ -1554,157 +1832,6 @@ export function ManageQrsPage() {
         onDeleted={handleQrDeleted}
       />
 
-      {/* Assign customer / destination */}
-      {batchModal === 'assign' && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Assign customer or destination to selected QR codes"
-        >
-          <div
-            className="fixed inset-0 bg-black/45"
-            onClick={() => !batchSubmitting && setBatchModal(null)}
-            aria-hidden="true"
-          />
-          <form
-            onSubmit={handleBatchAssignSubmit}
-            className={MODAL_PANEL}
-            noValidate
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-[15px] font-semibold leading-[1.3] text-ink">
-                  Assign customer or link
-                </h2>
-                <p className="mt-1 text-[12px] leading-5 text-muted">
-                  {selectedCount} {selectedCount === 1 ? 'card' : 'cards'} selected. Update a shared
-                  customer label, a destination URL, or both. Blank fields keep their current value.
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setBatchModal(null)}
-                aria-label="Close modal"
-                className="-mr-2 -mt-1 min-h-11 min-w-11 shrink-0 text-muted sm:min-h-9 sm:min-w-9"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
-
-            <div>
-              <LabelInput
-                id="batch-customer-label"
-                label="Card name (optional)"
-                type="text"
-                value={batchLabel}
-                onChange={setBatchLabel}
-                maxLength={100}
-              />
-            </div>
-
-            <div>
-              <LabelInput
-                id="batch-dest-url"
-                label="Destination URL (optional)"
-                type="url"
-                value={batchDestUrl}
-                onChange={setBatchDestUrl}
-              />
-              <p className="hint">
-                HTTPS only. Unassigned cards become active once a destination is set.
-              </p>
-            </div>
-
-            {batchError && (
-              <p
-                className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[12px] text-negative-ink"
-                role="alert"
-              >
-                {batchError}
-              </p>
-            )}
-
-            <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:items-center sm:justify-end">
-              <Button
-                variant="secondary"
-                onClick={() => setBatchModal(null)}
-                disabled={batchSubmitting}
-                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={batchSubmitting}
-                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
-              >
-                {batchSubmitting
-                  ? 'Applyingâ€¦'
-                  : `Apply to ${selectedCount} ${selectedCount === 1 ? 'card' : 'cards'}`}
-              </Button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Disable confirmation */}
-      {batchModal === 'disable' && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirm disabling selected QR codes"
-        >
-          <div
-            className="fixed inset-0 bg-black/45"
-            onClick={() => !batchSubmitting && setBatchModal(null)}
-            aria-hidden="true"
-          />
-          <div className={MODAL_PANEL}>
-            <h2 className="text-[15px] font-semibold leading-[1.3] text-ink">
-              Disable {selectedCount} selected {selectedCount === 1 ? 'card' : 'cards'}?
-            </h2>
-            <p className="text-[13px] leading-6 text-muted">
-              Scans stop redirecting immediately and show an inactive notice. The records are
-              kept â€” codes and scan history stay intact, and you can re-enable a card anytime.
-            </p>
-
-            {batchError && (
-              <p
-                className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[12px] text-negative-ink"
-                role="alert"
-              >
-                {batchError}
-              </p>
-            )}
-
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
-              <Button
-                variant="secondary"
-                onClick={() => setBatchModal(null)}
-                disabled={batchSubmitting}
-                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => void runBatchAction('disable')}
-                disabled={batchSubmitting}
-                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
-              >
-                {batchSubmitting
-                  ? 'Disablingâ€¦'
-                  : `Disable ${selectedCount} ${selectedCount === 1 ? 'card' : 'cards'}`}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
       <TemplateDownloadModal
         open={batchModal === 'print'}
         links={batchDownloadLinks ?? selectedLinks}
@@ -1720,111 +1847,232 @@ export function ManageQrsPage() {
         }}
       />
 
-      {/* Assign to client portal */}
-      {batchModal === 'assign_client' && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Assign selected QR codes to a client portal"
+      {/* Assign customer / destination */}
+      <IosSheet
+        open={batchModal === 'assign'}
+        onClose={closeBatchSheet}
+        title="Assign customer or link"
+        size="md"
+        dismissible={!batchSubmitting}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={closeBatchSheet}
+              disabled={batchSubmitting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="batch-assign-form"
+              variant="primary"
+              disabled={batchSubmitting}
+            >
+              {batchSubmitting
+                ? 'Applying…'
+                : `Apply to ${batchTargetCount} ${
+                    batchTargetCount === 1 ? 'card' : 'cards'
+                  }`}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="batch-assign-form"
+          onSubmit={handleBatchAssignSubmit}
+          className="cards-form"
+          noValidate
         >
-          <div
-            className="fixed inset-0 bg-black/45"
-            onClick={() => !batchSubmitting && setBatchModal(null)}
-            aria-hidden="true"
+          <p className="cards-form-note">
+            {batchTargetCount} {batchTargetCount === 1 ? 'card' : 'cards'} selected. Update a
+            shared customer label, a destination URL, or both. Blank fields keep their
+            current value.
+          </p>
+
+          <LabelInput
+            variant="ios"
+            id="batch-customer-label"
+            label="Card name (optional)"
+            type="text"
+            value={batchLabel}
+            onChange={setBatchLabel}
+            maxLength={100}
           />
-          <div className={MODAL_PANEL}>
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-[15px] font-semibold leading-[1.3] text-ink">
-                  Assign to client portal
-                </h2>
-                <p className="mt-1 text-[12px] leading-5 text-muted">
-                  {selectedCount} {selectedCount === 1 ? 'card' : 'cards'} selected. The client can
-                  manage these destinations from their own dashboard.
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setBatchModal(null)}
-                aria-label="Close modal"
-                className="-mr-2 -mt-1 min-h-11 min-w-11 shrink-0 text-muted sm:min-h-9 sm:min-w-9"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
 
-            {clientAccounts.length === 0 ? (
-              <div className="rounded-card border border-line bg-raised p-4 text-[12px] leading-5 text-muted">
-                <p>No client accounts exist yet.</p>
-                <Link
-                  to="/admin/clients"
-                  className="mt-1 inline-flex items-center gap-1 font-medium text-accent hover:underline"
-                >
-                  Create a client account â†’
-                </Link>
-              </div>
-            ) : (
-              <div>
-                <label htmlFor="batch-client-select" className="label">
-                  Target client account
-                </label>
-                <select
-                  id="batch-client-select"
-                  value={batchClientId}
-                  onChange={(e) => setBatchClientId(e.target.value)}
-                  className="select h-11 sm:h-10"
-                >
-                  {clientAccounts.map((c) => (
-                    <option key={c.id} value={String(c.id)}>
-                      {c.name} ({c.email})
-                    </option>
-                  ))}
-                  <option value="__unowned__">Unassign â€” return to admin inventory</option>
-                </select>
-              </div>
-            )}
+          <LabelInput
+            variant="ios"
+            id="batch-dest-url"
+            label="Destination URL (optional)"
+            type="url"
+            value={batchDestUrl}
+            onChange={setBatchDestUrl}
+            hint="HTTPS only. Unassigned cards become active once a destination is set."
+          />
 
-            {batchError && (
-              <p
-                className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[12px] text-negative-ink"
-                role="alert"
-              >
-                {batchError}
-              </p>
-            )}
+          {batchError && (
+            <p className="cards-form-error" role="alert">
+              {batchError}
+            </p>
+          )}
+        </form>
+      </IosSheet>
 
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
-              <Button
-                variant="secondary"
-                onClick={() => setBatchModal(null)}
-                disabled={batchSubmitting}
-                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
-              >
-                Cancel
-              </Button>
-              {clientAccounts.length > 0 && (
-                <Button
-                  variant="primary"
-                  onClick={() =>
-                    void runBatchAction('assign_client', {
-                      clientId: batchClientId === '__unowned__' ? null : Number(batchClientId),
-                    })
-                  }
-                  disabled={batchSubmitting}
-                  className="min-h-11 w-full sm:min-h-9 sm:w-auto"
-                >
-                  {batchSubmitting
-                    ? 'Updatingâ€¦'
-                    : `Assign ${selectedCount} ${selectedCount === 1 ? 'card' : 'cards'}`}
-                </Button>
-              )}
-            </div>
-          </div>
+      {/* Disable confirmation */}
+      <IosSheet
+        open={batchModal === 'disable'}
+        onClose={closeBatchSheet}
+        variant="alert"
+        size="sm"
+        dismissible={!batchSubmitting}
+        title={`Disable ${batchTargetCount} selected ${
+          batchTargetCount === 1 ? 'card' : 'cards'
+        }?`}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={closeBatchSheet}
+              disabled={batchSubmitting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => void runBatchAction('disable')}
+              disabled={batchSubmitting}
+            >
+              {batchSubmitting
+                ? 'Disabling…'
+                : `Disable ${batchTargetCount} ${
+                    batchTargetCount === 1 ? 'card' : 'cards'
+                  }`}
+            </Button>
+          </>
+        }
+      >
+        <div className="cards-form">
+          <p className="cards-form-note">
+            Scans stop redirecting immediately and show an inactive notice. The records are
+            kept — codes and scan history stay intact, and you can re-enable a card anytime.
+          </p>
+
+          {batchError && (
+            <p className="cards-form-error" role="alert">
+              {batchError}
+            </p>
+          )}
         </div>
-      )}
+      </IosSheet>
+
+      {/* Assign to client portal */}
+      <IosSheet
+        open={batchModal === 'assign_client'}
+        onClose={closeBatchSheet}
+        title="Assign to client portal"
+        size="md"
+        dismissible={!batchSubmitting}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={closeBatchSheet}
+              disabled={batchSubmitting}
+            >
+              Cancel
+            </Button>
+            {clientAccounts.length > 0 && (
+              <Button
+                variant="primary"
+                onClick={() =>
+                  void runBatchAction('assign_client', {
+                    clientId:
+                      batchClientId === '__unowned__' ? null : Number(batchClientId),
+                  })
+                }
+                disabled={batchSubmitting}
+              >
+                {batchSubmitting
+                  ? 'Updating…'
+                  : `Assign ${batchTargetCount} ${
+                      batchTargetCount === 1 ? 'card' : 'cards'
+                    }`}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="cards-form">
+          <p className="cards-form-note">
+            {batchTargetCount} {batchTargetCount === 1 ? 'card' : 'cards'} selected. The client
+            can manage these destinations from their own dashboard.
+          </p>
+
+          {clientAccounts.length === 0 ? (
+            <div className="cards-form-empty">
+              <p>No client accounts exist yet.</p>
+              <Link to="/admin/clients" className="cards-link">
+                Create a client account →
+              </Link>
+            </div>
+          ) : (
+            <div className="cards-filter-field">
+              <label htmlFor="batch-client-select" className="label">
+                Target client account
+              </label>
+              <select
+                id="batch-client-select"
+                value={batchClientId}
+                onChange={(e) => setBatchClientId(e.target.value)}
+                className="select cards-form-select"
+              >
+                {clientAccounts.map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.name} ({c.email})
+                  </option>
+                ))}
+                <option value="__unowned__">Unassign — return to admin inventory</option>
+              </select>
+            </div>
+          )}
+
+          {batchError && (
+            <p className="cards-form-error" role="alert">
+              {batchError}
+            </p>
+          )}
+        </div>
+      </IosSheet>
+
+      {/* Mobile filter sheet */}
+      <IosSheet
+        open={filterSheetOpen}
+        onClose={() => setFilterSheetOpen(false)}
+        title="Filters"
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              onClick={resetFilters}
+              disabled={!hasActiveFilters}
+            >
+              Clear all
+            </Button>
+            <Button variant="primary" onClick={() => setFilterSheetOpen(false)}>
+              Show {filteredLinks.length.toLocaleString()}{' '}
+              {filteredLinks.length === 1 ? 'card' : 'cards'}
+            </Button>
+          </>
+        }
+      >
+        <div className="cards-filter-sheet">
+          <p className="cards-filter-hint">
+            Narrow the catalog by owner, customer, destination, or batch.
+          </p>
+          {renderFilterFields('filter-sheet')}
+        </div>
+      </IosSheet>
     </div>
   );
 }
-
