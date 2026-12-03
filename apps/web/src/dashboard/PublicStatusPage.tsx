@@ -3,13 +3,14 @@ import { PublicShell } from '../components/PublicShell';
 import { buttonClass } from '../components/ui/Button';
 import { api, type PublicQrResponse } from '../lib/api';
 import { Link } from '../lib/router';
+import './PublicStatusPage.css';
 
 interface PublicStatusPageProps {
   code: string;
 }
 
 type PublicStatus = 'not_found' | 'disabled' | 'active';
-type StatusTone = 'text-faint' | 'text-warning' | 'text-positive';
+type StatusTone = 'neutral' | 'warning' | 'positive';
 
 const STATUS_COPY: Record<
   PublicStatus,
@@ -17,19 +18,19 @@ const STATUS_COPY: Record<
 > = {
   not_found: {
     label: 'Not found',
-    tone: 'text-faint',
+    tone: 'neutral',
     title: 'This code is not on a Tapify card.',
     sentence: 'Check the code printed on the card and scan again.',
   },
   disabled: {
     label: 'Disabled',
-    tone: 'text-warning',
+    tone: 'warning',
     title: 'This card has been disabled.',
     sentence: 'The business that issued this card can re-enable it from their Tapify dashboard.',
   },
   active: {
     label: 'Active',
-    tone: 'text-positive',
+    tone: 'positive',
     title: 'This card is active.',
     sentence: 'Scans open the destination set in the Tapify dashboard.',
   },
@@ -59,85 +60,73 @@ export function PublicStatusPage({ code }: PublicStatusPageProps) {
   const displayCode = (info?.code ?? code).toUpperCase();
 
   return (
-    <PublicShell className="max-w-lg">
+    <PublicShell className="ps-shell max-w-[500px]">
       <section
-        className="panel overflow-hidden"
+        className="ps-card"
         aria-labelledby="public-status-title"
         aria-busy={loading}
         aria-live="polite"
       >
-        <div className="flex items-center justify-between gap-4 border-b border-line px-6 py-3.5 sm:px-8">
-          <span className="text-[12px] font-medium text-muted">Card status</span>
+        <header className="ps-head">
+          <span className="ps-kicker">Card status</span>
           {copy ? (
-            <span
-              className={`inline-flex min-h-6 items-center gap-1.5 rounded-control border border-line bg-raised px-2 text-[11px] font-medium ${copy.tone}`}
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+            <span key={status} className={`ps-chip ps-chip--${copy.tone}`}>
+              <span className="ps-chip-dot" aria-hidden="true" />
               {copy.label}
             </span>
           ) : (
-            <span className="skeleton h-6 w-20 rounded-control" aria-hidden="true" />
+            <span className="skeleton ps-sk-chip" aria-hidden="true" />
           )}
-        </div>
+        </header>
 
-        <div className="px-6 pt-6 sm:px-8 sm:pt-7">
-          <h1
-            id="public-status-title"
-            className={
-              copy
-                ? 'text-[1.75rem] leading-[1.1] text-ink'
-                : 'sr-only'
-            }
-          >
+        <div className="ps-body">
+          <h1 id="public-status-title" className={copy ? 'ps-title' : 'sr-only'}>
             {copy ? copy.title : 'Card status'}
           </h1>
 
           {copy ? (
-            <>
-              <p className="mt-2 text-[14px] leading-relaxed text-muted">{copy.sentence}</p>
+            <div key={status} className="ps-content">
+              <p className="ps-sentence">{copy.sentence}</p>
 
-              <div className="mt-6 flex items-center justify-between gap-3 border-t border-line py-4">
-                <span className="text-[12px] font-medium text-muted">Card code</span>
-                <span className="mono-id text-[15px] font-medium tracking-[0.01em]">
-                  <span className="text-faint">/q/</span>
-                  <span className="text-accent">{displayCode}</span>
+              <div className="ps-route">
+                <span className="ps-route-label">Card code</span>
+                <span className="ps-route-code">
+                  <span className="ps-route-prefix">/q/</span>
+                  {displayCode}
                 </span>
               </div>
-            </>
+            </div>
           ) : (
             <>
-              <p className="sr-only">Checking this card…</p>
+              <div className="ps-loading" aria-hidden="true">
+                <div className="skeleton ps-sk-title" />
+                <div className="skeleton ps-sk-title ps-sk-title-short" />
 
-              <div aria-hidden="true">
-                <div className="mt-2 space-y-2.5">
-                  <div className="skeleton h-7 w-4/5" />
-                  <div className="skeleton h-4 w-full" />
-                  <div className="skeleton h-4 w-2/3" />
+                <div className="ps-sk-copy">
+                  <div className="skeleton ps-sk-line" />
+                  <div className="skeleton ps-sk-line ps-sk-line-short" />
                 </div>
 
-                <div className="mt-6 flex items-center justify-between gap-3 border-t border-line py-4">
-                  <div className="skeleton h-3.5 w-16" />
-                  <div className="skeleton h-5 w-28" />
+                <div className="ps-route ps-route--loading">
+                  <div className="skeleton ps-sk-label" />
+                  <div className="skeleton ps-sk-code" />
                 </div>
               </div>
+              <p className="sr-only">Checking this card…</p>
             </>
           )}
         </div>
 
-        <div
-          className={`border-t border-line px-6 py-3.5 sm:px-8 ${
-            loading ? 'bg-surface' : 'bg-raised'
-          }`}
-        >
+        <footer className={`ps-foot${loading ? ' ps-foot--loading' : ''}`}>
           {loading ? (
-            <div className="skeleton h-11 w-full rounded-control" aria-hidden="true" />
+            <div className="skeleton ps-sk-action" aria-hidden="true" />
           ) : status === 'not_found' ? (
             <Link
               to="/"
               className={buttonClass({
                 variant: 'secondary',
                 size: 'lg',
-                className: 'min-h-11 w-full',
+                className: 'ps-action',
               })}
             >
               Go to Tapify home
@@ -148,17 +137,15 @@ export function PublicStatusPage({ code }: PublicStatusPageProps) {
               className={buttonClass({
                 variant: 'primary',
                 size: 'lg',
-                className: 'min-h-11 w-full',
+                className: 'ps-action',
               })}
             >
               Test the redirect
             </a>
           ) : (
-            <p className="flex min-h-11 items-center text-[12px] leading-relaxed text-muted">
-              Scans do not redirect while the card is disabled.
-            </p>
+            <p className="ps-note">Scans do not redirect while the card is disabled.</p>
           )}
-        </div>
+        </footer>
       </section>
     </PublicShell>
   );

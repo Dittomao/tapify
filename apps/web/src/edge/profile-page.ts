@@ -88,72 +88,308 @@ export function renderProfilePage(
   <meta name="twitter:title" content="${escapeHtml(title)}">
   <meta name="twitter:description" content="${escapeHtml(description)}">
   <meta name="twitter:image" content="${escapeHtml(ogImage)}">
-  <meta name="theme-color" content="#f3efe4">
+  <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <link rel="preload" href="/fonts/satoshi/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/tanker/Tanker-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <style>
     @font-face { font-family: "Satoshi"; src: url("/fonts/satoshi/Satoshi-Variable.woff2") format("woff2"); font-weight: 300 900; font-style: normal; font-display: swap; }
     @font-face { font-family: "Tanker"; src: url("/fonts/tanker/Tanker-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
-    :root { color-scheme: light; --paper: #f3efe4; --surface: #ffffff; --ink: #171916; --muted: #62655e; --line: #e4ded0; --accent: #0f6b5c; --accent-soft: #e1f0eb; }
+    :root {
+      color-scheme: light;
+      --canvas: #F2F2F7;
+      --surface: #FFFFFF;
+      --raised: #F7F7FA;
+      --active: #E5E5EA;
+      --line: #D1D1D6;
+      --line-strong: #C7C7CC;
+      --ink: #000000;
+      --muted: #545456;
+      --faint: #6C6C70;
+      --accent: #0F766E;
+      --accent-soft: #D9F3EE;
+      --accent-ink: #064E45;
+      --focus: #0F766E;
+      --avatar-shadow: 0 0 0 1px var(--line), 0 18px 38px -20px rgba(0, 0, 0, .45), 0 4px 12px -6px rgba(0, 0, 0, .14);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --canvas: #000000;
+        --surface: #1C1C1E;
+        --raised: #2C2C2E;
+        --active: #3A3A3C;
+        --line: #38383A;
+        --line-strong: #48484A;
+        --ink: #FFFFFF;
+        --muted: #B0B0B8;
+        --faint: #8E8E93;
+        --accent: #5EEAD4;
+        --accent-soft: #133B36;
+        --accent-ink: #A7F3E8;
+        --focus: #5EEAD4;
+        --avatar-shadow: 0 0 0 1px var(--line), 0 20px 44px -20px rgba(0, 0, 0, .9), 0 4px 14px -6px rgba(0, 0, 0, .55);
+      }
+    }
     * { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100%; }
-    body { min-height: 100dvh; background: var(--paper); color: var(--ink); font-family: "Satoshi", "Segoe UI", system-ui, sans-serif; font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
-    body::before, body::after { content: ""; position: fixed; z-index: -1; border: 1.5px solid rgba(15,107,92,.18); border-radius: 50%; pointer-events: none; }
-    body::before { width: 420px; height: 420px; top: -210px; right: -150px; }
-    body::after { width: 360px; height: 360px; bottom: -210px; left: -160px; }
-    main { display: flex; flex-direction: column; width: 100%; max-width: 520px; min-height: 100dvh; margin: 0 auto; padding: calc(48px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom)); }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      min-height: 100dvh;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: "Satoshi", "Segoe UI", system-ui, sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      overflow-x: clip;
+    }
+    main {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      max-width: 520px;
+      min-height: 100dvh;
+      margin: 0 auto;
+      padding: calc(48px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+    }
     .profile-head { display: flex; flex-direction: column; align-items: center; text-align: center; }
-    .avatar { width: 104px; height: 104px; border-radius: 50%; object-fit: cover; border: 4px solid var(--surface); box-shadow: 0 0 0 1px var(--line); background: var(--accent-soft); }
-    h1 { font-family: "Satoshi", sans-serif; font-size: 28px; line-height: 1.15; letter-spacing: -.025em; font-weight: 700; margin: 18px 0 0; overflow-wrap: anywhere; }
-    .headline { max-width: 360px; margin: 8px 0 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
-    .bio { max-width: 380px; margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; white-space: pre-line; }
-    .links { display: flex; flex-direction: column; gap: 10px; margin-top: 28px; }
-    .link-card { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); text-decoration: none; transition: transform 160ms ease, border-color 160ms ease; }
-    .link-card:hover { transform: translateY(-1px); border-color: #cfc8b8; }
-    .link-card:focus-visible, .social:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .link-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
-    .link-icon svg { width: 20px; height: 20px; }
-    .link-label { min-width: 0; flex: 1; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
-    .chevron { flex: none; color: #9a958a; font-size: 18px; line-height: 1; }
-    .socials { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
-    .social { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); text-decoration: none; }
-    .social:hover { color: var(--accent); border-color: var(--accent); }
-    .social svg { width: 18px; height: 18px; }
-    .empty { margin-top: 28px; padding: 24px; border: 1px dashed #cfc8b8; border-radius: 18px; color: var(--muted); text-align: center; font-size: 14px; }
-    footer { display: flex; justify-content: center; align-items: center; gap: 7px; margin-top: auto; padding-top: 48px; color: var(--muted); font-size: 11px; }
-    .brand { font-family: "Tanker", "Satoshi", sans-serif; font-size: 13px; color: var(--ink); letter-spacing: .01em; }
-    @media (max-width: 420px) { main { padding-top: calc(34px + env(safe-area-inset-top)); } h1 { font-size: 25px; } }
-    @media (prefers-reduced-motion: reduce) { .link-card { transition: none; } }
+    .avatar {
+      display: block;
+      width: 108px;
+      height: 108px;
+      border: 4px solid #FFFFFF;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      object-fit: cover;
+      box-shadow: var(--avatar-shadow);
+      animation: fade-in 200ms cubic-bezier(.22, 1, .36, 1) backwards;
+    }
+    h1 {
+      margin: 18px 0 0;
+      font-size: 30px;
+      line-height: 1.12;
+      font-weight: 700;
+      letter-spacing: -.02em;
+      overflow-wrap: anywhere;
+      text-wrap: balance;
+      animation: fade-in 240ms cubic-bezier(.22, 1, .36, 1) 20ms backwards;
+    }
+    .headline {
+      max-width: 390px;
+      margin: 7px 0 0;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+      text-wrap: balance;
+      animation: fade-in 240ms cubic-bezier(.22, 1, .36, 1) 40ms backwards;
+    }
+    .bio {
+      max-width: 390px;
+      margin: 9px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.55;
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+      text-wrap: pretty;
+      animation: fade-in 240ms cubic-bezier(.22, 1, .36, 1) 60ms backwards;
+    }
+    .links {
+      display: flex;
+      flex-direction: column;
+      margin-top: 30px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .link-card {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 56px;
+      padding: 8px 14px;
+      color: var(--ink);
+      text-decoration: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 120ms ease, transform 160ms cubic-bezier(.22, 1, .36, 1);
+      animation: row-in 260ms cubic-bezier(.22, 1, .36, 1) 100ms backwards;
+    }
+    .link-card:nth-child(1) { animation-delay: 0ms; }
+    .link-card:nth-child(2) { animation-delay: 20ms; }
+    .link-card:nth-child(3) { animation-delay: 40ms; }
+    .link-card:nth-child(4) { animation-delay: 60ms; }
+    .link-card:nth-child(5) { animation-delay: 80ms; }
+    .link-card:nth-child(6) { animation-delay: 100ms; }
+    .link-card:first-child { border-radius: 15px 15px 0 0; }
+    .link-card:last-child { border-radius: 0 0 15px 15px; }
+    .link-card:only-child { border-radius: 15px; }
+    .link-card + .link-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 60px;
+      right: 0;
+      height: 1px;
+      background: var(--line);
+    }
+    .link-card:hover { background: var(--raised); }
+    .link-card:hover .chevron {
+      border-color: var(--accent);
+      transform: translateX(2px) rotate(45deg);
+    }
+    .link-card:active { background: var(--active); transform: scale(.98); transition-duration: 80ms; }
+    .link-card:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: -2px;
+      z-index: 1;
+    }
+    .link-icon {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+    .link-icon svg { display: block; width: 16px; height: 16px; }
+    .link-label {
+      flex: 1;
+      min-width: 0;
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+    .chevron {
+      flex: none;
+      width: 7px;
+      height: 7px;
+      margin-right: 2px;
+      border-top: 1.5px solid var(--faint);
+      border-right: 1.5px solid var(--faint);
+      transform: rotate(45deg);
+      transition: border-color 120ms ease, transform 120ms ease;
+    }
+    .socials {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 20px;
+    }
+    .social {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      border: 1px solid var(--line-strong);
+      border-radius: 50%;
+      background: var(--surface);
+      color: var(--ink);
+      text-decoration: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease, transform 160ms cubic-bezier(.22, 1, .36, 1);
+    }
+    .social:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .social:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .social:active { transform: scale(.98); transition-duration: 80ms; }
+    .social svg { display: block; width: 18px; height: 18px; }
+    .empty {
+      margin: 30px 0 0;
+      padding: 26px 20px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--surface);
+      color: var(--muted);
+      text-align: center;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    footer {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 5px;
+      margin-top: auto;
+      padding-top: 44px;
+      color: var(--faint);
+      font-size: 12px;
+      line-height: 1.2;
+    }
+    .brand {
+      color: var(--ink);
+      font-family: "Tanker", "Satoshi", sans-serif;
+      font-size: 14px;
+      font-weight: 400;
+      line-height: 1;
+      letter-spacing: .01em;
+    }
+    @keyframes fade-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes row-in {
+      from { opacity: 0; transform: translate3d(0, 8px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    @media (max-width: 420px) {
+      main { padding-top: calc(32px + env(safe-area-inset-top)); }
+      h1 { font-size: 28px; }
+      .links { margin-top: 26px; }
+      footer { padding-top: 36px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .avatar, h1, .headline, .bio, .link-card { animation: none; }
+      .link-card, .chevron, .social { transition: none; }
+      .link-card:active, .social:active { transform: none; }
+      .link-card:hover .chevron { transform: rotate(45deg); }
+    }
   </style>
 </head>
 <body>
   <main>
     <header class="profile-head">
-      <img class="avatar" src="${escapeHtml(avatar)}" alt="${escapeHtml(profile.display_name)}" width="104" height="104">
+      <img class="avatar" src="${escapeHtml(avatar)}" alt="${escapeHtml(profile.display_name)}" width="108" height="108">
       <h1>${escapeHtml(profile.display_name)}</h1>
       ${profile.headline ? `<p class="headline">${escapeHtml(profile.headline)}</p>` : ''}
       ${profile.bio ? `<p class="bio">${escapeHtml(profile.bio)}</p>` : ''}
     </header>
     ${
       cards.length > 0
-        ? `<div class="links">${cards
+        ? `<nav class="links" aria-label="Links">${cards
             .map(
               (link) => `<a class="link-card" href="${escapeHtml(safeHref(link.url))}"${externalAttrs(link.url)}>
                 <span class="link-icon">${icon(link.kind)}</span>
                 <span class="link-label">${escapeHtml(link.label ?? link.kind)}</span>
-                <span class="chevron" aria-hidden="true">›</span>
+                <span class="chevron" aria-hidden="true"></span>
               </a>`
             )
-            .join('')}</div>`
+            .join('')}</nav>`
         : '<p class="empty">This profile has no links yet.</p>'
     }
     ${
       socialLinks.length > 0
-        ? `<div class="socials">${socialLinks
+        ? `<nav class="socials" aria-label="Social profiles">${socialLinks
             .map(
               (link) => `<a class="social" href="${escapeHtml(safeHref(link.url))}"${externalAttrs(link.url)} aria-label="${escapeHtml(link.label ?? link.kind)}">${icon(link.kind)}</a>`
             )
-            .join('')}</div>`
+            .join('')}</nav>`
         : ''
     }
     <footer>Powered by <span class="brand">Tapify</span></footer>

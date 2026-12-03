@@ -1,0 +1,396 @@
+/* Public card status — iOS 26 grouped card.
+   Page-scoped styles for /q/:code only. Colour and geometry read from the
+   shared iOS 26 scope, with product fallbacks for older shells. */
+
+.ps-shell {
+  width: 100%;
+  max-width: 500px;
+}
+
+.ps-card {
+  --ps-surface: var(--surface, #ffffff);
+  --ps-raised: var(--raised, #f7f7fa);
+  --ps-line: var(--line, #d1d1d6);
+  --ps-line-strong: var(--line-strong, #c7c7cc);
+  --ps-ink: var(--ink, #000000);
+  --ps-muted: var(--muted, #545456);
+  --ps-faint: var(--faint, #6c6c70);
+  --ps-accent: var(--accent, #0f766e);
+  --ps-positive: var(--positive, #1f7a36);
+  --ps-positive-soft: var(--positive-soft, #dff5e5);
+  --ps-positive-ink: var(--positive-ink, #0b3d1c);
+  --ps-warning: var(--warning, #c93400);
+  --ps-warning-soft: var(--warning-soft, #fff1e0);
+  --ps-warning-ink: var(--warning-ink, #5c1a00);
+  --ps-neutral-soft: var(--neutral-soft, #e9e9ee);
+  --ps-neutral-ink: var(--neutral-ink, #3a3a3c);
+
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  border: 1px solid var(--ps-line);
+  border-radius: var(--radius-xl, 26px);
+  background: var(--ps-surface);
+  box-shadow: inset 0 1px 0 var(--glass-border, rgb(255 255 255 / 0.55));
+  color: var(--ps-ink);
+  animation: ps-card-in var(--motion-panel, 240ms)
+    var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+:root[data-theme="dark"] .ps-card {
+  box-shadow: inset 0 1px 0 var(--glass-border, rgb(255 255 255 / 0.08));
+}
+
+/* Header ------------------------------------------------------------------ */
+
+.ps-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--ps-line);
+}
+
+.ps-kicker {
+  color: var(--ps-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.ps-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill, 999px);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  animation: ps-chip-in var(--motion-fast, 160ms)
+    var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.ps-chip-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.ps-chip--neutral {
+  background: var(--ps-neutral-soft);
+  color: var(--ps-neutral-ink);
+}
+
+.ps-chip--neutral .ps-chip-dot {
+  background: var(--ps-faint);
+}
+
+.ps-chip--warning {
+  background: var(--ps-warning-soft);
+  color: var(--ps-warning-ink);
+}
+
+.ps-chip--warning .ps-chip-dot {
+  background: var(--ps-warning);
+}
+
+.ps-chip--positive {
+  background: var(--ps-positive-soft);
+  color: var(--ps-positive-ink);
+}
+
+.ps-chip--positive .ps-chip-dot {
+  background: var(--ps-positive);
+}
+
+/* Body -------------------------------------------------------------------- */
+
+.ps-body {
+  padding: 25px 20px 22px;
+}
+
+.ps-title {
+  margin: 0;
+  color: var(--ps-ink);
+  font-family: var(--font-body);
+  font-size: 1.625rem;
+  font-weight: 700 !important;
+  letter-spacing: -0.022em !important;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.ps-content {
+  animation: ps-content-in var(--motion-fast, 160ms)
+    var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.ps-sentence {
+  margin: 10px 0 0;
+  color: var(--ps-muted);
+  font-size: 0.9375rem;
+  line-height: 22px;
+  text-wrap: pretty;
+}
+
+.ps-route {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  margin-top: 24px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md, 14px);
+  background: var(--ps-raised);
+}
+
+.ps-route-label {
+  flex: none;
+  color: var(--ps-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.ps-route-code {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ps-accent);
+  font-family: var(--font-code, var(--font-body));
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ps-route-prefix {
+  /* Faint fails 4.5:1 on the dark inset row; muted keeps the route legible. */
+  color: var(--ps-muted);
+  font-weight: 500;
+}
+
+/* Footer ------------------------------------------------------------------ */
+
+.ps-foot {
+  padding: 16px 20px 18px;
+  border-top: 1px solid var(--ps-line);
+  background: var(--ps-raised);
+}
+
+.ps-foot--loading {
+  background: var(--ps-surface);
+}
+
+.ps-note {
+  margin: 0;
+  color: var(--ps-muted);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.ps-foot .ps-action {
+  width: 100%;
+  min-height: 48px;
+  border-radius: var(--radius-md, 14px);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.006em;
+  transition:
+    transform var(--motion-fast, 160ms)
+      var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    background-color var(--motion-hover, 120ms) ease,
+    border-color var(--motion-hover, 120ms) ease,
+    color var(--motion-hover, 120ms) ease;
+}
+
+.ps-foot .ps-action:active {
+  transform: scale(var(--motion-scale-press, 0.97));
+  transition-duration: var(--motion-press, 80ms);
+}
+
+/* Loading ----------------------------------------------------------------- */
+
+.ps-card .skeleton {
+  background: color-mix(in oklab, var(--ps-line) 90%, var(--ps-surface));
+}
+
+.ps-sk-chip {
+  width: 78px;
+  height: 26px;
+  flex: none;
+  border-radius: 999px;
+}
+
+.ps-sk-title {
+  width: 78%;
+  height: 26px;
+  border-radius: 7px;
+}
+
+.ps-sk-title-short {
+  width: 48%;
+  margin-top: 10px;
+}
+
+.ps-sk-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.ps-sk-line {
+  width: 100%;
+  height: 13px;
+  border-radius: 6px;
+}
+
+.ps-sk-line-short {
+  width: 86%;
+}
+
+/* At the desktop width a state title and its sentence fit on one or two
+   lines, so a single title bar keeps the skeleton at the loaded height. */
+@media (min-width: 640px) {
+  .ps-sk-title-short {
+    display: none;
+  }
+}
+
+.ps-route--loading {
+  margin-top: 24px;
+}
+
+.ps-sk-label {
+  width: 62px;
+  height: 12px;
+  border-radius: 5px;
+}
+
+.ps-sk-code {
+  width: 108px;
+  height: 17px;
+  border-radius: 5px;
+}
+
+.ps-sk-action {
+  width: 100%;
+  height: 48px;
+  border-radius: var(--radius-md, 14px);
+}
+
+/* Motion ------------------------------------------------------------------ */
+
+@keyframes ps-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ps-chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ps-content-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps-card,
+  .ps-chip,
+  .ps-content {
+    animation: none;
+  }
+
+  .ps-foot .ps-action {
+    transition: none;
+  }
+
+  .ps-foot .ps-action:active {
+    transform: none;
+  }
+}
+
+/* Larger group ------------------------------------------------------------ */
+
+@media (min-width: 640px) {
+  .ps-head {
+    min-height: 60px;
+    padding: 15px 28px;
+  }
+
+  .ps-body {
+    padding: 30px 28px 26px;
+  }
+
+  .ps-title {
+    font-size: 1.875rem;
+    line-height: 1.13;
+  }
+
+  .ps-foot {
+    padding: 16px 28px 20px;
+  }
+
+  .ps-foot .ps-action {
+    min-height: 44px;
+  }
+
+  .ps-sk-title {
+    height: 30px;
+  }
+
+  .ps-sk-action {
+    height: 44px;
+  }
+}
+
+/* Fallbacks --------------------------------------------------------------- */
+
+@media (prefers-reduced-transparency: reduce) {
+  .ps-card {
+    border-color: var(--ps-line-strong);
+    box-shadow: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ps-card,
+  .ps-chip,
+  .ps-route {
+    border: 1px solid CanvasText;
+  }
+}
