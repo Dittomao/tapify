@@ -76,9 +76,10 @@ export const CARD_TEMPLATES: readonly CardTemplateSpec[] = [
       radius: 12,
     },
     qrPadding: 15,
+    // Keep the ID under the QR frame, clear of the social icon row and trim edge.
     stampAnchor: {
-      xRatio: 0.743,
-      yRatio: 0.982,
+      xRatio: 0.88,
+      yRatio: 0.91,
       color: '#475569',
     },
   },
