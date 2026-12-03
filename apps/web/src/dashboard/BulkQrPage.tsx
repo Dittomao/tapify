@@ -499,7 +499,7 @@ export function BulkQrPage() {
     <div className="bulk-page">
       <PageHeader
         title="Bulk generate"
-        description="Create a print run of inactive cards, then download the print-ready cards and manifest in one ZIP."
+        description="Create a print run of inactive cards, then download print-card ZIPs, QR files and the manifest."
       />
 
       {isTestOrigin && (
