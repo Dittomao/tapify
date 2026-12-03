@@ -171,6 +171,28 @@ export function ClientPortalPage({
     void loadPortalData();
   }, [loadPortalData]);
 
+  /* Admin reviews happen outside this tab. Refresh the request history
+     when its section opens or the window regains focus; no polling. */
+  const refreshRequests = useCallback(async () => {
+    try {
+      const res = await api.listClientRequests();
+      setRequests(res.requests);
+    } catch {
+      // Keep the last good history; a focus refresh is silent.
+    }
+  }, []);
+
+  useEffect(() => {
+    const onFocus = () => void refreshRequests();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [refreshRequests]);
+
+  useEffect(() => {
+    if (section !== 'requests') return;
+    void refreshRequests();
+  }, [section, refreshRequests]);
+
   const statusCounts = useMemo(() => {
     let active = 0;
     let unassigned = 0;

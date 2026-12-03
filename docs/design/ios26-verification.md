@@ -73,7 +73,7 @@ For every primary route:
 - Charts: 3–5 grid lines, no y-axis line, teal bars, readable ticks, no legend for one series.
 - Tables: 52px rows, 12px sentence-case headers, right-aligned tabular numbers, one status mark, no zebra.
 - Forms: label above, 44/48px fields, hints/errors visible, disabled readable.
-- Sheets: 26px mobile top radius, grabber, scrim, focus trap, Escape, return focus, body scroll lock.
+- Sheets: 34px mobile top radius, 20px desktop, grabber, scrim, focus trap, Escape, return focus, body scroll lock.
 - Toasts: top banner, not covering the toolbar, stack, live regions.
 - Empty/loading/error states keep the frame and offer a next action.
 
@@ -85,7 +85,8 @@ For every primary route:
 - Scroll edge: toolbar blur/border after scroll; no scroll jank.
 - Segmented thumb; switch; checkbox; button press; row selection.
 - KPI count-up with no layout shift; chart bars reveal once; list stagger limited.
-- Reduced motion: no travel, complete final state, no missing content.
+- Reduced motion: no travel, complete final state, no missing content. Route changes commit
+  immediately with no crossfade or translate (motion spec §3.6).
 - `getAnimations()`: no layout property animations; no duration over 420ms except explicit exceptions.
 - PerformanceObserver: no long tasks from motion; no CLS from count-ups.
 - Max three simultaneous backdrop-filter layers; no animated blur.

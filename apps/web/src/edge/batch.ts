@@ -107,6 +107,13 @@ export async function executeBatchQrAction(
 
     try {
       if (action === 'disable') {
+        /* A blank card has no destination to disable. Turning it into a
+           disabled card would consume unassigned inventory that can no
+           longer be re-enabled; leave it unassigned instead. */
+        if (existing.status === 'unassigned') {
+          skippedIds.push(id);
+          continue;
+        }
         const updated =
           existing.status === 'disabled'
             ? existing

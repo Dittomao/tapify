@@ -81,14 +81,25 @@ function TapifyRoutes() {
       }
 
       const params = new URLSearchParams(search);
-      const next = params.get('next');
+      /* A signed-out visit to a protected admin URL renders the login form
+         in place, so the requested path is still in the address bar. Use it
+         when the page did not carry an explicit ?next= deep link. */
+      const requestedAdminPath =
+        pathname === '/admin' || pathname.startsWith('/admin/')
+          ? `${pathname}${search}`
+          : null;
+      const next = params.get('next') ?? requestedAdminPath;
       const safeNext =
-        next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/portal')
+        next &&
+        next.startsWith('/') &&
+        !next.startsWith('//') &&
+        !next.startsWith('/\\') &&
+        !next.startsWith('/portal')
           ? next
           : '/admin';
       navigate(safeNext, { replace: true });
     },
-    [navigate, search]
+    [navigate, pathname, search]
   );
 
   const handleLogout = useCallback(async () => {

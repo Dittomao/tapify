@@ -72,7 +72,7 @@ Defined in `ios26.css` on `[data-ui="ios26"]`. Use the Tailwind utilities genera
 | Control border | `--line-strong` | `#48484A` |
 | Primary ink | `--ink` | `#FFFFFF` |
 | Secondary ink | `--muted` | `#B0B0B8` |
-| Meta / placeholder | `--faint` | `#8E8E93` |
+| Meta / placeholder | `--faint` | `#99999F` |
 | Signal / data | `--accent` | `#5EEAD4` |
 | Selected tint | `--accent-soft` | `#133B36` |
 | Text on tint | `--accent-ink` | `#A7F3E8` |

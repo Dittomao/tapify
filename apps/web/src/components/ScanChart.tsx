@@ -40,10 +40,36 @@ const reducedMotion = (): boolean =>
   typeof window !== 'undefined' &&
   Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
+/* Below 640px, fourteen bars cannot each reach a 24px pointer target.
+   The bars stay as a visual summary and stop being interactive; the
+   visible Daily scans table below carries the same 14 days at 44px rows. */
+const MOBILE_CHART_QUERY = '(max-width: 639px)';
+
+function useMobileChart(): boolean {
+  const [mobile, setMobile] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia(MOBILE_CHART_QUERY).matches
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia(MOBILE_CHART_QUERY);
+    const onChange = () => setMobile(media.matches);
+    onChange();
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  return mobile;
+}
+
 const STAGGER_MS = 24;
 
 export function ScanChart({ data, title, subtitle, bare = false, className }: ScanChartProps) {
   const chartTitleId = useId();
+  const mobile = useMobileChart();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [revealed, setRevealed] = useState(reducedMotion);
   const [staggering, setStaggering] = useState(false);
@@ -51,7 +77,7 @@ export function ScanChart({ data, title, subtitle, bare = false, className }: Sc
   const totalInRange = data.reduce((sum, point) => sum + point.scans, 0);
   const maxScans = Math.max(0, ...data.map((point) => point.scans));
   const { axisMax, ticks } = useMemo(() => buildScale(maxScans), [maxScans]);
-  const activePoint = hoveredIdx !== null ? data[hoveredIdx] : null;
+  const activePoint = !mobile && hoveredIdx !== null ? data[hoveredIdx] : null;
   const first = data[0];
   const middle = data[Math.floor(data.length / 2)];
   const last = data[data.length - 1];
@@ -161,35 +187,19 @@ export function ScanChart({ data, title, subtitle, bare = false, className }: Sc
                 >
                   {data.map((point, index) => {
                     const ratio = axisMax > 0 ? Math.min(1, point.scans / axisMax) : 0;
-                    const isActive = hoveredIdx === index;
+                    const isActive = !mobile && hoveredIdx === index;
                     const isZero = point.scans === 0;
                     const edge =
                       index === 0 ? 'start' : index === data.length - 1 ? 'end' : 'middle';
-                    return (
-                      <button
-                        key={point.day}
-                        type="button"
-                        className="ios-chart__bar"
-                        data-active={isActive ? 'true' : undefined}
-                        data-zero={isZero ? 'true' : undefined}
-                        data-edge={edge}
-                        onMouseEnter={() => setHoveredIdx(index)}
-                        onMouseLeave={() => setHoveredIdx(null)}
-                        onFocus={() => setHoveredIdx(index)}
-                        onBlur={() => setHoveredIdx(null)}
-                        onClick={() =>
-                          setHoveredIdx((current) => (current === index ? null : index))
-                        }
-                        aria-label={`${formatShortDay(point.day)}: ${point.scans} ${
-                          point.scans === 1 ? 'scan' : 'scans'
-                        }`}
-                        style={
-                          {
-                            '--bar-ratio': ratio,
-                            '--bar-delay': `${Math.min(index, 13) * STAGGER_MS}ms`,
-                          } as CSSProperties
-                        }
-                      >
+                    const barStyle = {
+                      '--bar-ratio': ratio,
+                      '--bar-delay': `${Math.min(index, 13) * STAGGER_MS}ms`,
+                    } as CSSProperties;
+                    const barLabel = `${formatShortDay(point.day)}: ${point.scans} ${
+                      point.scans === 1 ? 'scan' : 'scans'
+                    }`;
+                    const content = (
+                      <>
                         <span className="ios-chart__track" aria-hidden="true">
                           <span
                             className="ios-chart__fill"
@@ -210,6 +220,42 @@ export function ScanChart({ data, title, subtitle, bare = false, className }: Sc
                             </span>
                           </span>
                         ) : null}
+                      </>
+                    );
+
+                    if (mobile) {
+                      return (
+                        <span
+                          key={point.day}
+                          className="ios-chart__bar"
+                          data-zero={isZero ? 'true' : undefined}
+                          aria-hidden="true"
+                          style={barStyle}
+                        >
+                          {content}
+                        </span>
+                      );
+                    }
+
+                    return (
+                      <button
+                        key={point.day}
+                        type="button"
+                        className="ios-chart__bar"
+                        data-active={isActive ? 'true' : undefined}
+                        data-zero={isZero ? 'true' : undefined}
+                        data-edge={edge}
+                        onMouseEnter={() => setHoveredIdx(index)}
+                        onMouseLeave={() => setHoveredIdx(null)}
+                        onFocus={() => setHoveredIdx(index)}
+                        onBlur={() => setHoveredIdx(null)}
+                        onClick={() =>
+                          setHoveredIdx((current) => (current === index ? null : index))
+                        }
+                        aria-label={barLabel}
+                        style={barStyle}
+                      >
+                        {content}
                       </button>
                     );
                   })}
@@ -228,23 +274,51 @@ export function ScanChart({ data, title, subtitle, bare = false, className }: Sc
         )}
       </div>
 
-      <table className="sr-only">
-        <caption>{title}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Day</th>
-            <th scope="col">Scans</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((point) => (
-            <tr key={point.day}>
-              <th scope="row">{formatShortDay(point.day)}</th>
-              <td>{point.scans}</td>
+      {data.length === 0 ? null : mobile ? (
+        <details className="ios-chart__daily">
+          <summary className="ios-chart__daily-summary">
+            Daily scans
+            <span className="ios-chart__daily-chevron" aria-hidden="true">
+              ⌄
+            </span>
+          </summary>
+          <table>
+            <caption className="sr-only">{title}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Day</th>
+                <th scope="col">Scans</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((point) => (
+                <tr key={point.day}>
+                  <th scope="row">{formatShortDay(point.day)}</th>
+                  <td>{point.scans}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      ) : (
+        <table className="sr-only">
+          <caption>{title}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Day</th>
+              <th scope="col">Scans</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data.map((point) => (
+              <tr key={point.day}>
+                <th scope="row">{formatShortDay(point.day)}</th>
+                <td>{point.scans}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </section>
   );
 }

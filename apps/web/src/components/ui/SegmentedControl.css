@@ -157,9 +157,14 @@
   [data-ui="ios26"] .ios-seg,
   [data-ui="ios26"] .ios-seg[data-size='sm'] {
     height: 44px;
+    /* The 2px vertical inset stays on the thumb only. The option itself
+       fills the 44px track, so the finger target is not 40px tall. */
+    padding-top: 0;
+    padding-bottom: 0;
   }
 
   [data-ui="ios26"] .ios-seg-option {
+    min-height: 44px;
     padding: 0 14px;
     font-size: 14px;
     line-height: 20px;

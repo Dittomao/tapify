@@ -296,6 +296,26 @@ export function ClientsPage() {
     void loadAll();
   }, [loadAll]);
 
+  /* Requests arrive from client portals while this admin page is open.
+     Refresh them on demand — when the request tab becomes active or the
+     window regains focus — never on a timer. */
+  const refreshRequests = useCallback(async () => {
+    try {
+      const res = await api.listAdminRequests('all');
+      setRequests(res.requests);
+    } catch {
+      // Keep the page's last good request list; a focus refresh is silent.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'requests') return;
+    void refreshRequests();
+    const onFocus = () => void refreshRequests();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [activeTab, refreshRequests]);
+
   useEffect(
     () => () => {
       if (revealTimerRef.current !== null) {

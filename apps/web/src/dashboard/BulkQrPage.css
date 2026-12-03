@@ -1186,7 +1186,8 @@
 [data-ui="ios26"] .bulk-sticky {
   position: fixed;
   right: 12px;
-  bottom: calc(var(--ui-tabbar-height) + env(safe-area-inset-bottom) + 8px);
+  /* 8px tab-bar inset + 12px gap: matches New QR and QR detail. */
+  bottom: calc(var(--ui-tabbar-height) + 20px + env(safe-area-inset-bottom));
   left: 12px;
   z-index: 30;
   display: flex;

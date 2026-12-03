@@ -83,7 +83,7 @@ These are the product mapping. The kit's exact semantic values live in `docs/des
 | `--line-strong` | `#48484A` |
 | `--ink` | `#FFFFFF` |
 | `--muted` | `#B0B0B8` |
-| `--faint` | `#8E8E93` |
+| `--faint` | `#99999F` |
 | `--accent` | `#5EEAD4` |
 | `--accent-soft` | `#133B36` |
 | `--accent-ink` | `#A7F3E8` |

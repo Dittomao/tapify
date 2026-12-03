@@ -51,6 +51,12 @@ interface QrInspectorDrawerProps {
 const FIELD_CLASS =
   'h-12 w-full rounded-control border border-line-strong bg-surface px-3 text-[16px] leading-6 text-ink transition-colors duration-[var(--motion-hover,120ms)] hover:border-line-strong focus:border-accent disabled:cursor-not-allowed disabled:bg-raised disabled:text-muted sm:h-11 sm:text-[15px]';
 
+const STATUS_LABEL = {
+  active: 'Active',
+  unassigned: 'Unassigned',
+  disabled: 'Disabled',
+} as const;
+
 export function QrInspectorDrawer({
   qrId,
   onClose,
@@ -280,6 +286,29 @@ export function QrInspectorDrawer({
   };
 
   const clientName = detail ? extractClientGroup(detail.qr) : null;
+  const detailFacts = detail
+    ? [
+        detail.qr.owner_client_name
+          ? `Client: ${detail.qr.owner_client_name}`
+          : clientName
+            ? `Client: ${clientName}`
+            : '',
+        `Created ${formatDateTime(detail.qr.created_at)}`,
+        detail.qr.batch_name
+          ? `${detail.qr.batch_name}${detail.qr.batch_id ? ` (${detail.qr.batch_id})` : ''}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+  /* The visible title is two lines of styled chips. This plain sentence is
+     the dialog's accessible name, so a screen reader announces the code,
+     status, client and date with real separators. */
+  const accessibleTitle = detail
+    ? `${detail.qr.code}, ${STATUS_LABEL[detail.qr.status]}. ${detailFacts}`
+    : loading
+      ? 'Loading QR details…'
+      : 'QR details';
 
   return (
     <IosSheet
@@ -287,6 +316,7 @@ export function QrInspectorDrawer({
       onClose={onClose}
       variant="side"
       size="md"
+      ariaLabel={accessibleTitle}
       title={
         detail ? (
           <span className="block">
@@ -294,7 +324,9 @@ export function QrInspectorDrawer({
               <span className="mono-id text-[17px] font-semibold text-ink">
                 {detail.qr.code}
               </span>
+              <span className="sr-only">, </span>
               <StatusText status={detail.qr.status} />
+              <span className="sr-only">. </span>
             </span>
             <span className="mt-1 block truncate text-[12px] font-normal leading-4 text-muted">
               {detail.qr.owner_client_name

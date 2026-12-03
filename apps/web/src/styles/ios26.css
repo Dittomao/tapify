@@ -78,7 +78,8 @@
   --line-strong: #48484a;
   --ink: #ffffff;
   --muted: #b0b0b8;
-  --faint: #8e8e93;
+  /* 4.92:1 on --raised (#2C2C2E) and 6.00:1 on --surface. */
+  --faint: #99999f;
   --accent: #5eead4;
   --accent-soft: #133b36;
   --accent-ink: #a7f3e8;

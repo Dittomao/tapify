@@ -265,7 +265,8 @@
 @media (max-width: 639px) {
   .qrd-savebar {
     position: fixed;
-    bottom: calc(var(--ui-tabbar-height) + env(safe-area-inset-bottom) + 16px);
+    /* 8px tab-bar inset + 12px gap: matches New QR and Bulk. */
+    bottom: calc(var(--ui-tabbar-height) + 20px + env(safe-area-inset-bottom));
     left: 50%;
     z-index: 38;
     width: min(440px, calc(100% - 24px));

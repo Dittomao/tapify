@@ -43,10 +43,12 @@
   border-bottom-right-radius: var(--rct-in);
 }
 
-/* 44px tall target around a 32px visual key. */
+/* 48px tall, 52px wide target around a 32px visual key. The extra
+   inset keeps the target clear of both neighbours even when the rail
+   is compressed by its parent. */
 [data-ui="ios26"] .rct-btn::after {
   position: absolute;
-  inset: -6px -2px;
+  inset: -8px -4px;
   content: '';
 }
 

@@ -520,6 +520,22 @@
   white-space: nowrap;
 }
 
+/* A phone row has room for one short label beside the code and status.
+   Longer names get a second line instead of an early "Untitled…"; short
+   names keep the existing row height. */
+@media (max-width: 639px) {
+  [data-ui="ios26"] .cards-compact-label {
+    display: -webkit-box;
+    overflow: hidden;
+    line-height: 17px;
+    text-overflow: clip;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
 [data-ui="ios26"] .cards-compact-line1 .badge {
   margin-left: auto;
   flex: none;

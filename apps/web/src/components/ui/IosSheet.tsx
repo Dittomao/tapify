@@ -23,7 +23,8 @@ export interface IosSheetProps {
   labelledBy?: string;
   /** Id of supporting text inside the panel. */
   describedBy?: string;
-  /** Accessible name when there is no visible title. */
+  /** Accessible name that overrides the visible title's text, for a title
+      whose decorative layout does not read as a sentence. */
   ariaLabel?: string;
   children: React.ReactNode;
   /** Sticky action row below the scrolling body. */
@@ -599,9 +600,9 @@ export function IosSheet({
         }${className ? ` ${className}` : ''}`}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-labelledby={ariaLabel ? undefined : titleId}
         aria-describedby={describedBy}
-        aria-label={!titleId ? ariaLabel : undefined}
+        aria-label={ariaLabel}
         aria-hidden={phase === 'exit' ? true : undefined}
         inert={phase === 'exit' ? true : undefined}
         tabIndex={-1}

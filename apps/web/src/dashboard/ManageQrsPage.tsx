@@ -494,13 +494,24 @@ export function ManageQrsPage() {
       }`;
       let message: string;
       if (action === 'disable') {
-        message = `Disabled ${countText}. Printed codes and scan history are preserved.`;
+        const skipped = res.skippedIds.length;
+        if (res.updatedIds.length === 0) {
+          message = `No cards were disabled. ${skipped} unassigned ${
+            skipped === 1 ? 'card stays' : 'cards stay'
+          } in inventory.`;
+        } else if (skipped > 0) {
+          message = `Disabled ${countText}. ${skipped} unassigned ${
+            skipped === 1 ? 'card was' : 'cards were'
+          } left unchanged in inventory. Printed codes and scan history are preserved.`;
+        } else {
+          message = `Disabled ${countText}. Printed codes and scan history are preserved.`;
+        }
       } else if (action === 'enable') {
         message =
           res.skippedIds.length > 0
             ? `Re-enabled ${countText} (${res.skippedIds.length} unassigned ${
                 res.skippedIds.length === 1 ? 'card' : 'cards'
-              } skipped — assign a link first).`
+              } skipped — set a destination first).`
             : `Re-enabled ${countText}.`;
       } else if (action === 'assign_client') {
         const targetClient =
@@ -517,14 +528,16 @@ export function ManageQrsPage() {
       toast({
         title:
           action === 'disable'
-            ? 'Cards disabled'
+            ? res.updatedIds.length > 0
+              ? 'Cards disabled'
+              : 'No cards disabled'
             : action === 'enable'
               ? 'Cards re-enabled'
               : action === 'assign_client'
                 ? 'Cards reassigned'
                 : 'Cards updated',
         description: message,
-        tone: 'success',
+        tone: action !== 'disable' || res.updatedIds.length > 0 ? 'success' : 'neutral',
       });
     } catch (err) {
       setBatchError(err instanceof Error ? err.message : 'Batch update failed.');
@@ -631,6 +644,14 @@ export function ManageQrsPage() {
     () => links.filter((item) => selectedIds.has(item.id)),
     [links, selectedIds]
   );
+
+  /* Blank cards stay unassigned. They are not part of the disable count
+     and the confirmation does not claim they will be disabled. */
+  const selectedUnassignedCount = useMemo(
+    () => selectedLinks.filter((item) => item.status === 'unassigned').length,
+    [selectedLinks]
+  );
+  const selectedDisableableCount = selectedLinks.length - selectedUnassignedCount;
 
   const handleSortHeader = (primary: QrSortKey, alternate?: QrSortKey) => {
     const next = sortBy === primary && alternate ? alternate : primary;
@@ -1802,10 +1823,15 @@ export function ManageQrsPage() {
                 size="sm"
                 onClick={() => {
                   setBatchError(null);
-                  setBatchTargetCount(selectedCount);
+                  setBatchTargetCount(selectedDisableableCount);
                   setBatchModal('disable');
                 }}
-                disabled={batchSubmitting}
+                disabled={batchSubmitting || selectedDisableableCount === 0}
+                title={
+                  selectedDisableableCount === 0
+                    ? 'Unassigned cards stay in inventory; there is no active or disabled card to disable.'
+                    : undefined
+                }
                 className="cards-batchbar-destructive"
               >
                 <Power className="cards-btn-icon" aria-hidden="true" />
@@ -1956,6 +1982,13 @@ export function ManageQrsPage() {
             Scans stop redirecting immediately and show an inactive notice. The records are
             kept — codes and scan history stay intact, and you can re-enable a card anytime.
           </p>
+          {selectedUnassignedCount > 0 ? (
+            <p className="cards-form-note">
+              {selectedUnassignedCount} unassigned{' '}
+              {selectedUnassignedCount === 1 ? 'card stays' : 'cards stay'} in inventory. Blank
+              cards are not disabled.
+            </p>
+          ) : null}
 
           {batchError && (
             <p className="cards-form-error" role="alert">

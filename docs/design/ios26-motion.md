@@ -222,7 +222,7 @@ a code comment and in the PR description.
 | `--motion-stagger` | `40ms` | List rows, chart bars; KPI digits use 20ms |
 | `--motion-stagger-max` | `6` | Maximum staggered items |
 | `--motion-stagger-total` | `200ms` | Hard cap on total stagger delay |
-| `--motion-blur-nav` | `24px` | Top bar / bottom nav blur radius |
+| `--motion-blur-nav` | `28px` | Top bar / bottom nav blur radius (matches `.ui-glass`) |
 | `--motion-blur-overlay` | `24px` | Menu/popover/toast blur; sheets use the 40px `ui-glass-strong` |
 
 **Distance rule:** content travels ≤16px. Sheets and drawers are the exception because their travel
@@ -581,7 +581,7 @@ initial load.
 
 **Reduced motion**
 
-- The route still changes; the transition becomes a 120ms opacity crossfade with no translate.
+- The route commits immediately with no crossfade, matching §3.6. There is no translate.
 - Shared elements are skipped: the QR appears at its destination size.
 - Scroll restoration and focus behavior are unchanged.
 
@@ -781,7 +781,7 @@ primitive. Keep the public props so pages do not change their data logic.
 | Part | Spec |
 |---|---|
 | Scrim | `position: fixed; inset: 0; background: rgb(0 0 0 / var(--motion-opacity-scrim));` no blur |
-| Panel — mobile bottom sheet | `position: fixed; inset-inline: 0; bottom: 0; max-height: 92dvh; border-radius: 26px 26px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom));` |
+| Panel - mobile bottom sheet | `position: fixed; inset-inline: 0; bottom: 0; max-height: 92dvh; border-radius: 34px 34px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom));` |
 | Panel — desktop dialog | centered, `max-width: 440px`, `border-radius: 20px`, `max-height: 86dvh`, 24px padding |
 | Panel — desktop drawer | right edge, `width: 440px`, full height, `border-left: 1px solid var(--line)`, no radius on the outer edge |
 | Grabber | 36×5px, radius 999px, `--line-strong`, 44px hit area, only on a draggable mobile sheet |
@@ -802,8 +802,8 @@ primitive. Keep the public props so pages do not change their data logic.
 is a one-off; either promote it to the 320ms sheet token or keep 260ms if the shorter sheet tests
 better. Do not keep two sheet durations in the system.
 
-- The sheet radius comes from the direction: 26px top on mobile, 20px on desktop. The iOS 26
-  reference kit measured a 38px top radius; the product mapping chose 26px. Do not animate the radius
+- The sheet radius comes from the direction: 34px top on mobile, 20px on desktop. The iOS 26
+  reference kit measured a 38px top radius; the product mapping chose 34px. Do not animate the radius
   during a transition; the enter/exit and drag math are independent of it.
 - The sheet entrance may be a Motion spring (`SPRING.sheet`) instead of the CSS curve. If it is, the
   spring is the same 360ms perceptual duration and no overshoot; do not mix a spring entrance with a
@@ -1010,9 +1010,9 @@ attribute; do not call `setState` per frame.
 
 | Layer | Blur | Persistent? |
 |---|---:|---|
-| Desktop sidebar glass | 24px | Persistent on desktop; static |
-| Top bar glass | 24px | Only when scrolled; one layer |
-| Mobile bottom tab bar | 24px | Always on mobile |
+| Desktop sidebar glass | 28px | Persistent on desktop; static |
+| Top bar glass | 28px | Only when scrolled; one layer |
+| Mobile bottom tab bar | 28px | Always on mobile |
 | Sheet/dialog panel | 40px (`ui-glass-strong`) | Only while open; transient |
 | Toast | 24px | Only while visible |
 | Menus/popovers | 24px | Only while open |
@@ -1714,7 +1714,7 @@ Every motion has a static equivalent:
 
 - Max 2 persistent (desktop: sidebar + top bar; mobile: top bar + bottom tab bar).
 - Max 3 during an overlay; never nested.
-- Blur radius: 24px nav/toast/menus, 40px sheet/dialog (`ui-glass-strong`). The 40px is
+- Blur radius: 28px nav, 24px toast/menus, 40px sheet/dialog (`ui-glass-strong`). The 40px is
   transient-only, never for a persistent bar. If frames drop, reduce the sheet to 28px before
   removing the glass entirely.
 - Never on content.
@@ -2144,7 +2144,7 @@ that exists yet.
   --motion-stagger: 40ms;
   --motion-stagger-max: 6;
   --motion-stagger-total: 200ms;
-  --motion-blur-nav: 24px;
+  --motion-blur-nav: 28px;
   --motion-blur-overlay: 24px;
 }
 
