@@ -1,0 +1,620 @@
+/* ══ New QR ═══════════════════════════════════════════════════
+   /admin/qr/new: one grouped form and one sticky grouped preview.
+   The page owns layout and copy only; fields, buttons, segmented
+   control, switch, template picker and the QR reveal are shared.
+
+   Motion is ios26-motion.md §9.5: Generate keeps its one reveal,
+   a template change is a 160ms scale + border with no bounce, and
+   every later preview update is a 120ms image crossfade. No form
+   entrance, no auto-scroll, no second preview animation. */
+
+[data-ui="ios26"] .new-qr-page {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 20px;
+}
+
+@media (min-width: 640px) {
+  [data-ui="ios26"] .new-qr-page {
+    gap: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  [data-ui="ios26"] .new-qr-page {
+    gap: 28px;
+  }
+}
+
+/* ── Layout ─────────────────────────────────────────────────── */
+
+[data-ui="ios26"] .new-qr-layout {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+[data-ui="ios26"] .new-qr-preview-col {
+  min-width: 0;
+}
+
+@media (min-width: 1280px) {
+  [data-ui="ios26"] .new-qr-layout {
+    grid-template-columns: minmax(0, 1.18fr) minmax(380px, 0.82fr);
+    gap: 28px;
+  }
+}
+
+/* Only pin the preview when it fits under the toolbar. A sticky panel
+   taller than the viewport would strand its lower controls. */
+@media (min-width: 1280px) and (min-height: 940px) {
+  [data-ui="ios26"] .new-qr-preview-col {
+    position: sticky;
+    top: calc(var(--ui-toolbar-height) + var(--ui-inset) + 20px);
+  }
+}
+
+/* ── Form ───────────────────────────────────────────────────── */
+
+[data-ui="ios26"] .new-qr-form {
+  min-width: 0;
+  overflow: hidden;
+}
+
+[data-ui="ios26"] .new-qr-form-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 18px 16px 16px;
+}
+
+@media (min-width: 640px) {
+  [data-ui="ios26"] .new-qr-form-body {
+    padding: 24px;
+  }
+}
+
+[data-ui="ios26"] .new-qr-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-ui="ios26"] .new-qr-section + .new-qr-section {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+[data-ui="ios26"] .new-qr-section-head {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+[data-ui="ios26"] .new-qr-section-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 22px;
+}
+
+[data-ui="ios26"] .new-qr-section-desc {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+
+/* Info well */
+
+[data-ui="ios26"] .new-qr-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  background: var(--raised);
+}
+
+[data-ui="ios26"] .new-qr-info-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+[data-ui="ios26"] .new-qr-info-copy {
+  min-width: 0;
+}
+
+[data-ui="ios26"] .new-qr-info-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+[data-ui="ios26"] .new-qr-info-text {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+
+/* Steps */
+
+[data-ui="ios26"] .new-qr-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-ui="ios26"] .new-qr-step {
+  display: flex;
+  min-height: 44px;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+[data-ui="ios26"] .new-qr-step-num {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  margin-top: 0;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-soft);
+  color: var(--neutral-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+[data-ui="ios26"] .new-qr-step-text {
+  min-width: 0;
+  padding-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+
+[data-ui="ios26"] .new-qr-step-text .mono-id {
+  color: var(--ink);
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/* Error */
+
+[data-ui="ios26"] .new-qr-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--negative) 30%, transparent);
+  border-radius: var(--radius-control);
+  background: var(--negative-soft);
+  color: var(--negative-ink);
+}
+
+[data-ui="ios26"] .new-qr-error-icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+[data-ui="ios26"] .new-qr-error-text {
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+
+/* Actions */
+
+[data-ui="ios26"] .new-qr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+[data-ui="ios26"] .new-qr-submit {
+  min-width: 236px;
+}
+
+[data-ui="ios26"] .new-qr-spinner {
+  animation: new-qr-spin 700ms linear infinite;
+}
+
+@keyframes new-qr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── Preview card ───────────────────────────────────────────── */
+
+[data-ui="ios26"] .new-qr-preview {
+  min-width: 0;
+  overflow: hidden;
+}
+
+[data-ui="ios26"] .new-qr-preview-head {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 12px 18px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+[data-ui="ios26"] .new-qr-preview-head-copy {
+  min-width: 0;
+}
+
+[data-ui="ios26"] .new-qr-preview-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 22px;
+}
+
+[data-ui="ios26"] .new-qr-preview-sub {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+[data-ui="ios26"] .new-qr-code {
+  color: var(--ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui="ios26"] .new-qr-sample-chip {
+  display: inline-flex;
+  height: 24px;
+  flex: none;
+  align-items: center;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+[data-ui="ios26"] .new-qr-preview-body {
+  display: flex;
+  width: 100%;
+  max-width: 560px;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+@media (min-width: 640px) {
+  [data-ui="ios26"] .new-qr-preview-body {
+    padding: 20px;
+  }
+}
+
+[data-ui="ios26"] .new-qr-control-label {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+[data-ui="ios26"] .new-qr-control-note {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+  text-wrap: pretty;
+}
+
+[data-ui="ios26"] .new-qr-template {
+  margin-top: 8px;
+}
+
+/* One quiet selection answer: 160ms scale-in on the newly selected
+   card. The shared picker owns the border/ring; no spring, no bounce. */
+[data-ui="ios26"] .new-qr-template[data-touched] [role="radio"][data-selected="true"] {
+  animation: new-qr-template-select var(--motion-fast, 160ms)
+    var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+@keyframes new-qr-template-select {
+  from {
+    transform: scale(0.98);
+  }
+
+  to {
+    transform: scale(1);
+  }
+}
+
+/* Stage */
+
+[data-ui="ios26"] .new-qr-stage {
+  position: relative;
+  display: grid;
+  width: 100%;
+  max-width: 288px;
+  aspect-ratio: 1;
+  place-items: center;
+  margin: 0 auto;
+  padding: 12px;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--raised);
+}
+
+@media (min-width: 1280px) {
+  [data-ui="ios26"] .new-qr-stage {
+    max-width: 264px;
+  }
+}
+
+[data-ui="ios26"] .new-qr-generate {
+  width: 100%;
+}
+
+[data-ui="ios26"] .new-qr-preview-img {
+  position: absolute;
+  inset: 12px;
+  display: block;
+  width: auto;
+  height: auto;
+  border-radius: var(--radius-control);
+  object-fit: contain;
+}
+
+[data-ui="ios26"] .new-qr-preview-img-in {
+  animation: new-qr-preview-in var(--motion-hover, 120ms)
+    var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+@keyframes new-qr-preview-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+[data-ui="ios26"] .new-qr-preview-loading {
+  position: absolute;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+
+[data-ui="ios26"] .new-qr-preview-unavailable {
+  position: absolute;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 16px;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+}
+
+[data-ui="ios26"] .new-qr-preview-note {
+  margin: 0;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 16px;
+  text-wrap: pretty;
+}
+
+[data-ui="ios26"] .new-qr-stage-note {
+  margin-top: 8px;
+  text-align: center;
+}
+
+/* Permanent address */
+
+[data-ui="ios26"] .new-qr-address {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+}
+
+[data-ui="ios26"] .new-qr-address-value {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-ui="ios26"] .new-qr-copy {
+  flex: none;
+  min-width: 74px;
+}
+
+/* ECC + stamp */
+
+[data-ui="ios26"] .new-qr-controls {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+[data-ui="ios26"] .new-qr-ecc {
+  margin-top: 10px;
+}
+
+[data-ui="ios26"] .new-qr-switch-row {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+/* ── Mobile sticky create action ────────────────────────────── */
+
+[data-ui="ios26"] .new-qr-mobile-bar {
+  display: none;
+}
+
+[data-ui="ios26"] .new-qr-mobile-error {
+  display: none;
+}
+
+[data-ui="ios26"] .new-qr-mobile-bar-actions {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 1023px) {
+  [data-ui="ios26"] .new-qr-page {
+    /* The shell already clears the tab bar; this clears the fixed bar. */
+    padding-bottom: 64px;
+  }
+
+  [data-ui="ios26"] .new-qr-page[data-error="true"] {
+    padding-bottom: 128px;
+  }
+
+  [data-ui="ios26"] .new-qr-actions,
+  [data-ui="ios26"] .new-qr-error {
+    display: none;
+  }
+
+  [data-ui="ios26"] .new-qr-mobile-bar {
+    position: fixed;
+    right: 12px;
+    bottom: calc(var(--ui-tabbar-height) + 20px + env(safe-area-inset-bottom));
+    left: 12px;
+    z-index: 32;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px;
+    border-radius: 20px;
+  }
+
+  [data-ui="ios26"] .new-qr-mobile-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius-control);
+    background: var(--negative-soft);
+    color: var(--negative-ink);
+  }
+
+  [data-ui="ios26"] .new-qr-mobile-cancel {
+    flex: none;
+  }
+
+  [data-ui="ios26"] .new-qr-mobile-submit {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+}
+
+/* ── Preferences ────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="ios26"] .new-qr-template[data-touched] [role="radio"][data-selected="true"],
+  [data-ui="ios26"] .new-qr-preview-img-in {
+    animation: none;
+  }
+
+  /* The submit spinner is progress, not decoration; it stays. */
+  [data-ui="ios26"] .new-qr-spinner {
+    animation: new-qr-spin 900ms linear infinite;
+  }
+}
+
+@media (prefers-contrast: more) {
+  [data-ui="ios26"] .new-qr-address,
+  [data-ui="ios26"] .new-qr-stage {
+    border: 1px solid var(--ink);
+  }
+}
+
+@media (forced-colors: active) {
+  [data-ui="ios26"] .new-qr-info,
+  [data-ui="ios26"] .new-qr-address,
+  [data-ui="ios26"] .new-qr-stage,
+  [data-ui="ios26"] .new-qr-sample-chip,
+  [data-ui="ios26"] .new-qr-error,
+  [data-ui="ios26"] .new-qr-mobile-error {
+    border: 1px solid CanvasText;
+  }
+
+  [data-ui="ios26"] .new-qr-preview-loading,
+  [data-ui="ios26"] .new-qr-preview-unavailable {
+    background: Canvas;
+    color: CanvasText;
+  }
+}
