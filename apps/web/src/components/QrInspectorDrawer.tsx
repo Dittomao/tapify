@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Power,
   Printer,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -42,6 +43,8 @@ interface QrInspectorDrawerProps {
   qrId: number | null;
   onClose: () => void;
   onUpdated: (updated: QrLink) => void;
+  /** Admin-only permanent delete; the parent owns the typed-code dialog. */
+  onRequestDelete?: (qr: QrLink) => void;
   mode?: 'admin' | 'client';
 }
 
@@ -49,6 +52,7 @@ export function QrInspectorDrawer({
   qrId,
   onClose,
   onUpdated,
+  onRequestDelete,
   mode = 'admin',
 }: QrInspectorDrawerProps) {
   const [detail, setDetail] = useState<QrDetailWithOrigin | null>(null);
@@ -397,6 +401,16 @@ export function QrInspectorDrawer({
                     {detail.qr.destination_type === 'profile' ? 'Test scan' : 'Test redirect'}
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </a>
+                  {mode === 'admin' && onRequestDelete && (
+                    <button
+                      type="button"
+                      onClick={() => onRequestDelete(detail.qr)}
+                      className="btn btn-ghost btn-sm ml-auto text-negative hover:bg-negative-soft hover:text-negative-ink"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Delete card
+                    </button>
+                  )}
                 </div>
               </div>
 

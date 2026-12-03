@@ -17,6 +17,7 @@ import {
   Printer,
   SlidersHorizontal,
   Tag,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -43,6 +44,7 @@ import { LabelInput } from '../components/ui/LabelInput';
 import { Search } from '../components/ui/Search';
 import { useToast } from '../components/ui/ToastStack';
 import { QrInspectorDrawer } from '../components/QrInspectorDrawer';
+import { DeleteQrDialog } from '../components/DeleteQrDialog';
 import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
 import {
   ClientDropDock,
@@ -102,9 +104,10 @@ export function ManageQrsPage() {
   const [recentlyAssignedClientId, setRecentlyAssignedClientId] = useState<number | null>(null);
   const [batchDownloadLinks, setBatchDownloadLinks] = useState<QrLink[] | null>(null);
 
-  // Selection, inspector drawer, and batch modal state
+  // Selection, inspector drawer, delete dialog, and batch modal state
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [inspectingId, setInspectingId] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<QrLink | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
 
   const [batchModal, setBatchModal] = useState<
@@ -257,6 +260,22 @@ export function ManageQrsPage() {
 
   const handleSingleUpdated = (updated: QrLink) => {
     setLinks((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+  };
+
+  const handleQrDeleted = (deleted: QrLink) => {
+    setLinks((prev) => prev.filter((item) => item.id !== deleted.id));
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.delete(deleted.id);
+      return next;
+    });
+    setInspectingId((current) => (current === deleted.id ? null : current));
+    setDeleteTarget(null);
+    toast({
+      title: 'Card deleted',
+      description: `${deleted.code} and its profile were permanently removed.`,
+      tone: 'success',
+    });
   };
 
   const handleExportCsv = async (ids?: number[]) => {
@@ -1465,6 +1484,16 @@ export function ManageQrsPage() {
                                 >
                                   Inspect
                                 </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => setDeleteTarget(item)}
+                                  title="Delete card"
+                                  aria-label={`Delete QR ${item.code}`}
+                                  className="h-8 w-8 min-h-8 min-w-8 text-muted hover:bg-negative-soft hover:text-negative-ink"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                </Button>
                               </div>
                             </td>
                           </tr>
@@ -1513,6 +1542,16 @@ export function ManageQrsPage() {
         qrId={inspectingId}
         onClose={() => setInspectingId(null)}
         onUpdated={handleSingleUpdated}
+        onRequestDelete={(qr) => {
+          setInspectingId(null);
+          setDeleteTarget(qr);
+        }}
+      />
+
+      <DeleteQrDialog
+        qr={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={handleQrDeleted}
       />
 
       {/* Assign customer / destination */}
