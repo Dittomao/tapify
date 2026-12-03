@@ -29,6 +29,12 @@ export interface CardTemplateSpec {
     yRatio: number;
     color: string;
   };
+  /**
+   * `qr-frame-bottom` reserves a strip inside the QR's enclosing frame and
+   * centers the stamp beneath the QR modules. `bottom-right` keeps the
+   * template's normalized stamp anchor.
+   */
+  stampPlacement?: 'bottom-right' | 'qr-frame-bottom';
 }
 
 export const DEFAULT_CARD_TEMPLATE_ID: CardTemplateId = 'google-review';
@@ -76,7 +82,8 @@ export const CARD_TEMPLATES: readonly CardTemplateSpec[] = [
       radius: 12,
     },
     qrPadding: 15,
-    // Keep the ID under the QR frame, clear of the social icon row and trim edge.
+    // Keep the ID inside the QR frame, beneath the modules and above the border.
+    stampPlacement: 'qr-frame-bottom',
     stampAnchor: {
       xRatio: 0.88,
       yRatio: 0.91,
@@ -168,13 +175,19 @@ export function computeTemplateQrPlacement(
   };
 
   const pad = template.qrPadding * avgScale;
+  const fontSize = Math.max(12, Math.round(targetWidth * 0.0175));
+  const stampInsideFrame = template.stampPlacement === 'qr-frame-bottom';
+  // Reserve one line plus breathing room inside the frame for the stamp.
+  // Proportional to the mask so the QR keeps scaling linearly at any output size.
+  const stampSpace = stampInsideFrame ? maskRect.height * 0.117 : 0;
   const availableW = Math.max(16, maskRect.width - pad * 2);
-  const availableH = Math.max(16, maskRect.height - pad * 2);
+  const availableH = Math.max(16, maskRect.height - pad * 2 - stampSpace);
   const qrSize = Math.min(availableW, availableH);
+  const qrAreaHeight = maskRect.height - stampSpace;
 
   const qrRect: TemplateRect = {
     x: maskRect.x + (maskRect.width - qrSize) / 2,
-    y: maskRect.y + (maskRect.height - qrSize) / 2,
+    y: maskRect.y + (qrAreaHeight - qrSize) / 2,
     width: qrSize,
     height: qrSize,
   };
@@ -182,11 +195,17 @@ export function computeTemplateQrPlacement(
   return {
     maskRect,
     qrRect,
-    stampPos: {
-      x: template.stampAnchor.xRatio * targetWidth,
-      y: template.stampAnchor.yRatio * targetHeight,
-      fontSize: Math.max(12, Math.round(targetWidth * 0.0175)),
-    },
+    stampPos: stampInsideFrame
+      ? {
+          x: maskRect.x + maskRect.width / 2,
+          y: maskRect.y + maskRect.height - pad - stampSpace / 2,
+          fontSize,
+        }
+      : {
+          x: template.stampAnchor.xRatio * targetWidth,
+          y: template.stampAnchor.yRatio * targetHeight,
+          fontSize,
+        },
   };
 }
 
