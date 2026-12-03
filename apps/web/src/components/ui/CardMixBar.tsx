@@ -153,14 +153,16 @@ export function CardMixBar({
       aria-label={summary}
     >
       <div className="tap-card-mix-track" aria-hidden="true">
-        {CARD_STATUSES.map(({ status }) => (
-          <span
-            key={status}
-            className="tap-card-mix-segment"
-            data-status={status}
-            style={segmentStyle(widths[status])}
-          />
-        ))}
+        {CARD_STATUSES.map(({ status }) =>
+          widths[status] > 0 ? (
+            <span
+              key={status}
+              className="tap-card-mix-segment"
+              data-status={status}
+              style={segmentStyle(widths[status])}
+            />
+          ) : null
+        )}
       </div>
       {showLegend && (
         <ul className="tap-card-mix-legend" aria-hidden="true">

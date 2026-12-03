@@ -11,9 +11,9 @@ export interface RollingStatProps {
   locale?: string;
 }
 
-const DEFAULT_DURATION_MS = 700;
-const DIGIT_STAGGER_MS = 32;
-const MAX_STAGGER_MS = 128;
+const DEFAULT_DURATION_MS = 320;
+const DIGIT_STAGGER_MS = 20;
+const MAX_STAGGER_MS = 80;
 
 interface DigitToken {
   kind: 'digit';

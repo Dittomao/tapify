@@ -1,4 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import './LabelInput.css';
@@ -39,6 +47,12 @@ const S = 0.78;
 const IN = 0.75;
 
 export interface LabelInputProps {
+  /**
+   * `notch` is the frozen auth field: label in the field until focus lifts it
+   * through the top edge. `ios` is the app-skin field: label above, grouped
+   * 44/48px box, hint and error below. Defaults to `notch`.
+   */
+  variant?: 'notch' | 'ios';
   /** The floating label, also the field's accessible name. */
   label: string;
   value: string;
@@ -54,6 +68,12 @@ export interface LabelInputProps {
   describedBy?: string;
   invalid?: boolean;
   maxLength?: number;
+  /** Helper text under the `ios` field. Hidden while `error` is set. */
+  hint?: ReactNode;
+  /** Error text under the `ios` field. Sets the boundary and `aria-invalid`. */
+  error?: string;
+  /** Placeholder inside the `ios` field; the notch variant ignores it. */
+  placeholder?: string;
   /** Fill the column instead of sitting at the block's 280px. */
   fluid?: boolean;
   /** The field's corner, px - at half the height it is a pill. */
@@ -62,6 +82,7 @@ export interface LabelInputProps {
 }
 
 export function LabelInput({
+  variant = 'notch',
   label,
   value,
   onChange,
@@ -75,6 +96,9 @@ export function LabelInput({
   describedBy,
   invalid,
   maxLength,
+  hint,
+  error,
+  placeholder,
   fluid = true,
   corner = 20,
   className,
@@ -83,6 +107,9 @@ export function LabelInput({
   const secret = type === 'password';
   const generatedId = `lbi-${useId().replace(/:/g, '')}`;
   const inputId = id ?? generatedId;
+  const helperId = error || hint ? `${inputId}-helper` : undefined;
+  const described = [describedBy, helperId].filter(Boolean).join(' ') || undefined;
+  const isInvalid = invalid || Boolean(error);
 
   const [focus, setFocus] = useState(false);
   const [show, setShow] = useState(false);
@@ -169,10 +196,85 @@ export function LabelInput({
     setFlip((f) => f + 1);
   };
 
+  if (variant === 'ios') {
+    const fieldType = secret && !show ? 'password' : secret ? 'text' : type;
+
+    return (
+      <div
+        ref={root}
+        className={cn('lbi', 'lbi-ios', className)}
+        data-variant="ios"
+        data-disabled={disabled || undefined}
+      >
+        <label className="lbi-ios-label" htmlFor={inputId}>
+          {label}
+        </label>
+
+        <div
+          className="lbi-ios-field"
+          data-invalid={isInvalid || undefined}
+          data-disabled={disabled || undefined}
+        >
+          <input
+            ref={input}
+            id={inputId}
+            name={name}
+            className="lbi-ios-input"
+            type={fieldType}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onFocus={() => setFocus(true)}
+            onBlur={() => setFocus(false)}
+            autoComplete={autoComplete}
+            maxLength={maxLength}
+            required={required}
+            disabled={disabled}
+            autoFocus={autoFocus}
+            placeholder={placeholder}
+            aria-label={label}
+            aria-invalid={isInvalid || undefined}
+            aria-describedby={described}
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+          />
+
+          {secret && (
+            <button
+              className="lbi-ios-eye"
+              type="button"
+              data-show={show}
+              disabled={disabled}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={reveal}
+              aria-label={show ? 'Hide password' : 'Show password'}
+              aria-pressed={show}
+              aria-controls={inputId}
+            >
+              <Eye size={18} strokeWidth={1.8} aria-hidden="true" />
+              <EyeOff size={18} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        {(error || hint) && (
+          <p
+            id={helperId}
+            className={cn('lbi-ios-hint', error && 'lbi-ios-hint-error')}
+            role={error ? 'alert' : undefined}
+          >
+            {error || hint}
+          </p>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={root}
       className={cn('lbi', className)}
+      data-variant="notch"
       data-up={up}
       data-focus={focus}
       data-filled={value.length > 0}
@@ -228,7 +330,7 @@ export function LabelInput({
           disabled={disabled}
           autoFocus={autoFocus}
           aria-label={label}
-          aria-invalid={invalid || undefined}
+          aria-invalid={isInvalid || undefined}
           aria-describedby={describedBy}
           autoCorrect="off"
           autoCapitalize="off"

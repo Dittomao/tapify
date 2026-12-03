@@ -262,3 +262,252 @@
     opacity: 0.5;
   }
 }
+
+/* ── iOS variant ──────────────────────────────────────────────
+   App-skin only. The notch rules above are untouched so the frozen
+   auth fields keep their exact geometry and motion. */
+
+[data-ui="ios26"] .lbi[data-variant="ios"] {
+  --lbi-ios-boundary: color-mix(in srgb, var(--line-strong) 50%, var(--muted));
+
+  position: relative;
+  display: block;
+  width: 100%;
+  padding-top: 0;
+  align-items: normal;
+  justify-items: normal;
+  place-items: normal;
+  font-family: var(--font-body);
+}
+
+[data-ui="ios26"] .lbi-ios-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  letter-spacing: 0;
+}
+
+[data-ui="ios26"] .lbi-ios-field {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  align-items: center;
+  overflow: hidden;
+  border: 1.5px solid var(--lbi-ios-boundary);
+  border-radius: var(--radius-control, 12px);
+  background: var(--surface);
+  transition:
+    border-color var(--motion-hover, 120ms) ease,
+    background-color var(--motion-hover, 120ms) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-ui="ios26"] .lbi-ios-field:hover:not([data-disabled]):not([data-invalid]) {
+    border-color: color-mix(in srgb, var(--lbi-ios-boundary) 62%, var(--ink));
+  }
+}
+
+[data-ui="ios26"] .lbi-ios-field:focus-within {
+  border-color: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[data-ui="ios26"] .lbi-ios-field[data-invalid] {
+  border-color: var(--negative);
+  background: var(--negative-soft);
+}
+
+[data-ui="ios26"] .lbi-ios-field[data-invalid]:focus-within {
+  border-color: var(--negative);
+  outline-color: var(--negative);
+}
+
+[data-ui="ios26"] .lbi-ios-field[data-disabled] {
+  border-color: var(--line);
+  background: var(--raised);
+}
+
+[data-ui="ios26"] .lbi-ios-input {
+  min-width: 0;
+  height: 100%;
+  flex: 1;
+  padding: 0 14px;
+  border: 0;
+  border-radius: inherit;
+  appearance: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+  outline: none;
+}
+
+[data-ui="ios26"] .lbi-ios-input:focus,
+[data-ui="ios26"] .lbi-ios-input:focus-visible {
+  outline: none;
+}
+
+[data-ui="ios26"] .lbi-ios-input::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+
+[data-ui="ios26"] .lbi-ios-input:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+  -webkit-text-fill-color: var(--muted);
+}
+
+[data-ui="ios26"] .lbi-ios-input:-webkit-autofill,
+[data-ui="ios26"] .lbi-ios-input:-webkit-autofill:hover,
+[data-ui="ios26"] .lbi-ios-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--ink);
+  -webkit-box-shadow: 0 0 0 1000px var(--surface) inset;
+  caret-color: var(--ink);
+}
+
+[data-ui="ios26"] .lbi-ios-eye {
+  position: relative;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  margin-right: 4px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-hover, 120ms) ease,
+    color var(--motion-hover, 120ms) ease;
+}
+
+@media (hover: hover) {
+  [data-ui="ios26"] .lbi-ios-eye:hover:not(:disabled) {
+    background: var(--active);
+    color: var(--ink);
+  }
+}
+
+[data-ui="ios26"] .lbi-ios-eye:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+[data-ui="ios26"] .lbi-ios-eye:disabled {
+  color: var(--faint);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+[data-ui="ios26"] .lbi-ios-eye svg {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--motion-fast, 160ms) ease,
+    transform var(--motion-fast, 160ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+[data-ui="ios26"] .lbi-ios-eye svg:last-child {
+  opacity: 0;
+  transform: scale(0.86);
+}
+
+[data-ui="ios26"] .lbi-ios-eye[data-show="true"] svg:first-child {
+  opacity: 0;
+  transform: scale(0.86);
+}
+
+[data-ui="ios26"] .lbi-ios-eye[data-show="true"] svg:last-child {
+  opacity: 1;
+  transform: scale(1);
+}
+
+[data-ui="ios26"] .lbi-ios-hint {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-ui="ios26"] .lbi-ios-hint {
+    animation: lbi-ios-hint-in var(--motion-hover, 120ms)
+      var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  }
+}
+
+@keyframes lbi-ios-hint-in {
+  from {
+    opacity: 0;
+  }
+}
+
+[data-ui="ios26"] .lbi-ios-hint-error {
+  color: var(--negative);
+}
+
+@media (max-width: 639px) {
+  [data-ui="ios26"] .lbi-ios-field {
+    height: 48px;
+  }
+
+  [data-ui="ios26"] .lbi-ios-input {
+    font-size: 16px;
+    line-height: 22px;
+  }
+
+  [data-ui="ios26"] .lbi-ios-eye {
+    width: 44px;
+    height: 44px;
+    margin-right: 2px;
+  }
+}
+
+@media (prefers-contrast: more) {
+  [data-ui="ios26"] .lbi[data-variant="ios"] {
+    --lbi-ios-boundary: var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="ios26"] .lbi-ios-field,
+  [data-ui="ios26"] .lbi-ios-eye,
+  [data-ui="ios26"] .lbi-ios-eye svg {
+    transition-duration: 0.01ms;
+  }
+}
+
+@media (forced-colors: active) {
+  [data-ui="ios26"] .lbi-ios-field {
+    border: 1.5px solid CanvasText;
+    background: Field;
+    color: FieldText;
+  }
+
+  [data-ui="ios26"] .lbi-ios-field[data-invalid] {
+    border-style: dashed;
+  }
+
+  [data-ui="ios26"] .lbi-ios-input {
+    color: FieldText;
+    -webkit-text-fill-color: FieldText;
+  }
+
+  [data-ui="ios26"] .lbi-ios-eye {
+    color: ButtonText;
+  }
+
+  [data-ui="ios26"] .lbi-ios-hint-error {
+    color: CanvasText;
+  }
+}

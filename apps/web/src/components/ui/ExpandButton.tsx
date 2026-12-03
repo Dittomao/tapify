@@ -6,12 +6,10 @@ import './ExpandButton.css';
 /* From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/smart-emu-83
    MIT License, Copyright (c) vinodjangid07 (Vinod Jangid)
 
-   Adapted for Tapify: scoped class names, a real text node for the
-   label, keyboard-focus expansion, disabled state, an optional
-   router link, per-action tone, and project tokens instead of the
-   hard-coded red surface. The look, timings and motion are the
-   original's: the circle widens into a pill while the icon grows
-   and drops out of the bottom and the label rises into the top. */
+   Adapted for Tapify's iOS 26 skin: a tinted circular action whose pill opens
+   left over its neighbours on hover/focus. The closed footprint never changes,
+   so a table row or a form action row cannot reflow. The API, the optional
+   router link, the overlay slot and the tone names are unchanged. */
 
 type ExpandTone = 'accent' | 'positive' | 'warning' | 'success' | 'danger';
 

@@ -1,0 +1,260 @@
+/* iOS 26 buttons — scoped to the app skin.
+   The legacy `.btn*` rules in index.css stay on :root for the frozen auth
+   page; every rule here only resolves under [data-ui="ios26"].
+
+   The API and the class names are unchanged: primary is the ink fill,
+   secondary a gray tint, ghost a plain accent action, danger the iOS
+   destructive tint and accent the teal tint. `glass` is the floating-chrome
+   pill and is meant for one action over content, never for a form. */
+
+[data-ui="ios26"] .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  gap: 0.375rem;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 0.875rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control, 12px);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color var(--motion-hover, 120ms) ease,
+    border-color var(--motion-hover, 120ms) ease,
+    color var(--motion-hover, 120ms) ease,
+    transform var(--motion-fast, 160ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    box-shadow var(--motion-hover, 120ms) ease;
+}
+
+[data-ui="ios26"] .btn:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(var(--motion-scale-press, 0.97));
+  transition-duration: var(--motion-press, 120ms);
+}
+
+[data-ui="ios26"] .btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[data-ui="ios26"] .btn:disabled,
+[data-ui="ios26"] .btn[aria-disabled="true"] {
+  border-color: transparent;
+  background: var(--neutral-soft);
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 1;
+  transform: none;
+}
+
+/* ── Variants ───────────────────────────────────────────────── */
+
+[data-ui="ios26"] .btn-primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+
+@media (hover: hover) {
+  [data-ui="ios26"] .btn-primary:hover:not(:disabled):not([aria-disabled="true"]) {
+    border-color: color-mix(in oklab, var(--primary) 90%, var(--surface));
+    background: color-mix(in oklab, var(--primary) 90%, var(--surface));
+  }
+}
+
+[data-ui="ios26"] .btn-secondary {
+  border-color: transparent;
+  background: var(--neutral-soft);
+  color: var(--ink);
+}
+
+@media (hover: hover) {
+  [data-ui="ios26"] .btn-secondary:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--active);
+  }
+}
+
+[data-ui="ios26"] .btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+}
+
+@media (hover: hover) {
+  [data-ui="ios26"] .btn-ghost:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: color-mix(in oklab, var(--accent-soft) 72%, transparent);
+    color: var(--accent-ink);
+  }
+}
+
+[data-ui="ios26"] .btn-ghost:disabled,
+[data-ui="ios26"] .btn-ghost[aria-disabled="true"] {
+  background: transparent;
+  color: var(--faint);
+}
+
+[data-ui="ios26"] .btn-danger {
+  border-color: transparent;
+  background: var(--negative-soft);
+  color: var(--negative-ink);
+}
+
+@media (hover: hover) {
+  [data-ui="ios26"] .btn-danger:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: color-mix(in oklab, var(--negative-soft) 78%, var(--negative));
+  }
+}
+
+[data-ui="ios26"] .btn-accent {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+@media (hover: hover) {
+  [data-ui="ios26"] .btn-accent:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: color-mix(in oklab, var(--accent-soft) 82%, var(--accent));
+  }
+}
+
+[data-ui="ios26"] .btn-glass {
+  border-color: color-mix(in srgb, var(--glass-border) 80%, transparent);
+  border-radius: var(--radius-pill);
+  background: var(--glass);
+  color: var(--ink);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 var(--glass-border),
+    0 8px 24px -16px var(--glass-shadow);
+}
+
+@media (hover: hover) {
+  [data-ui="ios26"] .btn-glass:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--glass-strong);
+  }
+}
+
+[data-ui="ios26"] .btn-glass:disabled,
+[data-ui="ios26"] .btn-glass[aria-disabled="true"] {
+  background: var(--glass);
+  color: var(--muted);
+  box-shadow: none;
+}
+
+/* ── Sizes ─────────────────────────────────────────────────── */
+
+[data-ui="ios26"] .btn-sm {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 0.75rem;
+  gap: 0.3125rem;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+[data-ui="ios26"] .btn-lg {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 1.125rem;
+}
+
+[data-ui="ios26"] .btn-icon,
+[data-ui="ios26"] .btn-icon.btn-sm,
+[data-ui="ios26"] .btn-icon.btn-lg {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+}
+
+[data-ui="ios26"] .btn-icon.btn-sm {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+}
+
+[data-ui="ios26"] .btn-icon.btn-lg {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+}
+
+[data-ui="ios26"] .btn-glass.btn-sm:not(.btn-icon),
+[data-ui="ios26"] .btn-glass.btn-lg:not(.btn-icon) {
+  border-radius: var(--radius-pill);
+}
+
+/* ── Mobile: the same buttons, 44px or taller ──────────────── */
+
+@media (max-width: 639px) {
+  [data-ui="ios26"] .btn,
+  [data-ui="ios26"] .btn-sm {
+    height: 44px;
+    min-height: 44px;
+    padding: 0 0.875rem;
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  [data-ui="ios26"] .btn-lg {
+    height: 48px;
+    min-height: 48px;
+  }
+
+  [data-ui="ios26"] .btn-icon,
+  [data-ui="ios26"] .btn-icon.btn-sm,
+  [data-ui="ios26"] .btn-icon.btn-lg {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+}
+
+/* ── Fallbacks ─────────────────────────────────────────────── */
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-ui="ios26"] .btn-glass {
+    background: var(--surface);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-ui="ios26"] .btn-glass {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="ios26"] .btn {
+    transition-duration: 0.01ms;
+  }
+
+  [data-ui="ios26"] .btn:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  [data-ui="ios26"] .btn {
+    border: 1px solid ButtonText;
+    background: ButtonFace;
+    color: ButtonText;
+  }
+
+  [data-ui="ios26"] .btn:focus-visible {
+    outline: 2px solid Highlight;
+  }
+}

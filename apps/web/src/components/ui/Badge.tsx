@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '../../lib/cn';
+import './Badge.css';
 
 export type BadgeTone = 'neutral' | 'positive' | 'warning' | 'negative' | 'accent';
 

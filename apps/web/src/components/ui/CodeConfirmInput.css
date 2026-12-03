@@ -1,22 +1,58 @@
-.code-confirm-input {
+/* Code confirmation — one iOS grouped field, mono characters.
+   A transparent native input still sits over the decorative cells, so typing,
+   selection, paste and IME are unchanged. Every visual rule is scoped to the
+   app skin. */
+
+[data-ui="ios26"] .code-confirm-input {
+  --code-confirm-boundary: color-mix(in srgb, var(--line-strong) 50%, var(--muted));
+
   min-inline-size: 0;
 }
 
-.code-confirm-input__field {
+[data-ui="ios26"] .code-confirm-input .label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+[data-ui="ios26"] .code-confirm-input__field {
   --code-confirm-length: 6;
   --code-confirm-focus: var(--focus);
 
   position: relative;
+  box-sizing: border-box;
   inline-size: 100%;
   max-inline-size: 21rem;
-  container-type: inline-size;
+  block-size: 48px;
+  padding: 2px;
+  border: 1.5px solid var(--code-confirm-boundary);
+  border-radius: var(--radius-control, 12px);
+  background: var(--surface);
   color: var(--ink);
-  font-family: var(--font-code);
+  container-type: inline-size;
   font-variant-numeric: tabular-nums;
   cursor: text;
+  transition:
+    border-color var(--motion-hover, 120ms) ease,
+    background-color var(--motion-hover, 120ms) ease;
 }
 
-.code-confirm-input__input {
+@media (hover: hover) and (pointer: fine) {
+  [data-ui="ios26"] .code-confirm-input__field:hover:not([data-disabled]):not([data-invalid]) {
+    border-color: color-mix(in srgb, var(--code-confirm-boundary) 62%, var(--ink));
+  }
+}
+
+[data-ui="ios26"] .code-confirm-input__field:focus-within {
+  border-color: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[data-ui="ios26"] .code-confirm-input__input {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -25,7 +61,7 @@
   margin: 0;
   border: 0;
   padding: 0;
-  border-radius: var(--radius-control);
+  border-radius: inherit;
   appearance: none;
   background: transparent;
   color: transparent;
@@ -34,65 +70,62 @@
   /* Keeps iOS Safari from zooming the page when the field takes focus. */
   font-size: max(1rem, 16px);
   line-height: 1;
+  outline: none;
   cursor: text;
 }
 
-.code-confirm-input__input:disabled {
+[data-ui="ios26"] .code-confirm-input__input:focus,
+[data-ui="ios26"] .code-confirm-input__input:focus-visible {
+  outline: none;
+}
+
+[data-ui="ios26"] .code-confirm-input__input:disabled {
   cursor: not-allowed;
 }
 
-.code-confirm-input__cells {
+[data-ui="ios26"] .code-confirm-input__cells {
   display: grid;
+  block-size: 100%;
   grid-template-columns: repeat(var(--code-confirm-length), minmax(0, 1fr));
-  gap: 0.375rem;
+  align-items: stretch;
+  gap: 0;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
-@supports (container-type: inline-size) {
-  .code-confirm-input__cells {
-    /* Scales with the field, so six boxes never overflow at 320px. */
-    gap: clamp(2px, calc(12cqi / var(--code-confirm-length)), 0.5rem);
-  }
-}
-
-.code-confirm-input__cell {
+[data-ui="ios26"] .code-confirm-input__cell {
   box-sizing: border-box;
   display: grid;
-  place-items: center;
   min-inline-size: 0;
-  /* 48px is the field's touch target as well as the visual row height. */
-  block-size: 3rem;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--surface);
+  block-size: 100%;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--ink);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   font-size: 1.125rem;
   font-weight: 600;
   line-height: 1;
+  transition:
+    background-color var(--motion-hover, 120ms) ease,
+    color var(--motion-hover, 120ms) ease;
 }
 
 @supports (container-type: inline-size) {
-  .code-confirm-input__cell {
-    font-size: clamp(
-      0.6875rem,
-      calc(55cqi / var(--code-confirm-length)),
-      1.125rem
-    );
+  [data-ui="ios26"] .code-confirm-input__cell {
+    font-size: clamp(0.6875rem, calc(55cqi / var(--code-confirm-length)), 1.125rem);
   }
 }
 
-.code-confirm-input__cell[data-filled] {
-  background: var(--active);
-}
-
-.code-confirm-input__glyph {
+[data-ui="ios26"] .code-confirm-input__glyph {
   position: relative;
   display: block;
 }
 
-.code-confirm-input__glyph[data-caret]::after {
+[data-ui="ios26"] .code-confirm-input__glyph[data-caret]::after {
   position: absolute;
   inset-block-start: 50%;
   inline-size: 2px;
@@ -103,15 +136,15 @@
   content: '';
 }
 
-.code-confirm-input__glyph[data-caret='before']::after {
+[data-ui="ios26"] .code-confirm-input__glyph[data-caret='before']::after {
   inset-inline-start: -0.18em;
 }
 
-.code-confirm-input__glyph[data-caret='after']::after {
+[data-ui="ios26"] .code-confirm-input__glyph[data-caret='after']::after {
   inset-inline-end: -0.18em;
 }
 
-.code-confirm-input__caret {
+[data-ui="ios26"] .code-confirm-input__caret {
   display: block;
   inline-size: 2px;
   block-size: 1.15em;
@@ -119,113 +152,125 @@
   background: var(--code-confirm-focus);
 }
 
-.code-confirm-input__field:not(:focus-within) .code-confirm-input__caret,
-.code-confirm-input__field[data-disabled] .code-confirm-input__caret {
+[data-ui="ios26"] .code-confirm-input__field:not(:focus-within) .code-confirm-input__caret,
+[data-ui="ios26"] .code-confirm-input__field[data-disabled] .code-confirm-input__caret {
   display: none;
 }
 
-.code-confirm-input__field:not(:focus-within)
+[data-ui="ios26"]
+  .code-confirm-input__field:not(:focus-within)
   .code-confirm-input__glyph[data-caret]::after,
-.code-confirm-input__field[data-disabled] .code-confirm-input__glyph[data-caret]::after {
+[data-ui="ios26"]
+  .code-confirm-input__field[data-disabled]
+  .code-confirm-input__glyph[data-caret]::after {
   content: none;
 }
 
-.code-confirm-input__field[data-invalid] {
+[data-ui="ios26"] .code-confirm-input__field[data-invalid] {
   --code-confirm-focus: var(--negative);
-}
 
-.code-confirm-input__field[data-invalid] .code-confirm-input__cell {
   border-color: var(--negative);
   background: var(--negative-soft);
+}
+
+[data-ui="ios26"] .code-confirm-input__field[data-invalid] .code-confirm-input__cell {
   color: var(--negative-ink);
 }
 
-.code-confirm-input__field[data-disabled] {
+[data-ui="ios26"] .code-confirm-input__field[data-invalid]:focus-within {
+  border-color: var(--negative);
+  outline-color: var(--negative);
+}
+
+[data-ui="ios26"] .code-confirm-input__field[data-disabled] {
+  border-color: var(--line);
+  background: var(--raised);
   cursor: not-allowed;
 }
 
-.code-confirm-input__field[data-disabled] .code-confirm-input__cell {
-  border-color: var(--line);
-  background: var(--raised);
+[data-ui="ios26"] .code-confirm-input__field[data-disabled] .code-confirm-input__cell {
   color: var(--muted);
 }
 
-.code-confirm-input__field:not([data-disabled]):focus-within
+[data-ui="ios26"]
+  .code-confirm-input__field:not([data-disabled]):focus-within
   .code-confirm-input__cell[data-selected] {
-  border-color: color-mix(in oklab, var(--accent) 48%, var(--line-strong));
   background: var(--accent-soft);
   color: var(--accent-ink);
 }
 
-.code-confirm-input__field:not([data-disabled]):focus-within
+[data-ui="ios26"]
+  .code-confirm-input__field:not([data-disabled]):focus-within
   .code-confirm-input__cell[data-active] {
   position: relative;
   z-index: 1;
-  border-color: var(--code-confirm-focus);
-  outline: 2px solid var(--code-confirm-focus);
-  outline-offset: 2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .code-confirm-input__field:not([data-disabled]):not([data-invalid]):hover
-    .code-confirm-input__cell {
-    border-color: color-mix(in oklab, var(--line-strong) 68%, var(--ink));
-  }
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .code-confirm-input__cell {
-    transition:
-      background-color 120ms ease,
-      border-color 120ms ease,
-      color 120ms ease;
-  }
-
-  .code-confirm-input__glyph {
-    animation: code-confirm-glyph-in 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  [data-ui="ios26"] .code-confirm-input__glyph {
+    animation: code-confirm-glyph-in var(--motion-fast, 160ms)
+      var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
   }
 }
 
 @keyframes code-confirm-glyph-in {
   from {
     opacity: 0;
-    transform: translateY(0.08em) scale(0.92);
+    transform: translateY(0.08em);
+  }
+}
+
+@media (max-width: 639px) {
+  [data-ui="ios26"] .code-confirm-input__field {
+    block-size: 52px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="ios26"] .code-confirm-input__field,
+  [data-ui="ios26"] .code-confirm-input__cell,
+  [data-ui="ios26"] .code-confirm-input__glyph {
+    transition-duration: 0.01ms;
+    animation: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  [data-ui="ios26"] .code-confirm-input {
+    --code-confirm-boundary: var(--ink);
   }
 }
 
 @media (forced-colors: active) {
-  .code-confirm-input__cell,
-  .code-confirm-input__cell[data-filled] {
-    border-color: CanvasText;
-    background: Canvas;
-    color: CanvasText;
+  [data-ui="ios26"] .code-confirm-input__field {
+    border: 1.5px solid CanvasText;
+    background: Field;
+    color: FieldText;
   }
 
-  .code-confirm-input__field[data-invalid] .code-confirm-input__cell {
+  [data-ui="ios26"] .code-confirm-input__cell {
+    color: FieldText;
+  }
+
+  [data-ui="ios26"] .code-confirm-input__field[data-invalid] {
     border-style: dashed;
-    border-color: CanvasText;
   }
 
-  .code-confirm-input__field[data-disabled] .code-confirm-input__cell {
-    border-color: GrayText;
-    background: Canvas;
-    color: GrayText;
-  }
-
-  .code-confirm-input__field:not([data-disabled]):focus-within
+  [data-ui="ios26"]
+    .code-confirm-input__field:not([data-disabled]):focus-within
+    .code-confirm-input__cell[data-active],
+  [data-ui="ios26"]
+    .code-confirm-input__field:not([data-disabled]):focus-within
     .code-confirm-input__cell[data-selected] {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
   }
 
-  .code-confirm-input__field:not([data-disabled]):focus-within
-    .code-confirm-input__cell[data-active] {
-    outline-color: Highlight;
-  }
-
-  .code-confirm-input__caret,
-  .code-confirm-input__glyph[data-caret]::after {
+  [data-ui="ios26"] .code-confirm-input__caret,
+  [data-ui="ios26"] .code-confirm-input__glyph[data-caret]::after {
     forced-color-adjust: none;
     background: CanvasText;
   }

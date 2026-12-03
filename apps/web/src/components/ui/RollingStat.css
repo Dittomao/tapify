@@ -1,11 +1,11 @@
 /* RollingStat — an odometer-style KPI value.
    The value is a row of one-line-tall windows. Each window clips a ten-row
-   digit strip; moving the strip by whole line boxes reveals the digit.
-   No colour is declared: the stat inherits the font, weight, size and
-   currentColor of .kpi-value, so light, dark and warning cells all work. */
+   digit strip; moving the strip by whole line boxes reveals the digit. No
+   colour is declared: the stat inherits the font, weight, size and currentColor
+   of .kpi-value. Scoped to the app skin. */
 
-.tap-rolling-stat {
-  /* 1lh is the exact line box of the stat. The fallback matches .kpi-value's
+[data-ui="ios26"] .tap-rolling-stat {
+  /* 1lh is the exact line box of the stat. The fallback matches the KPI's
      1.15 line-height for browsers that do not understand lh units. */
   --tap-rolling-stat-line: 1.15em;
 
@@ -14,16 +14,17 @@
   vertical-align: top;
   color: inherit;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
 }
 
 @supports (height: 1lh) {
-  .tap-rolling-stat {
+  [data-ui="ios26"] .tap-rolling-stat {
     --tap-rolling-stat-line: 1lh;
   }
 }
 
 /* The visible digits are decorative. This is the value a screen reader gets. */
-.tap-rolling-stat-sr {
+[data-ui="ios26"] .tap-rolling-stat-sr {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -36,7 +37,7 @@
   border: 0;
 }
 
-.tap-rolling-stat-value {
+[data-ui="ios26"] .tap-rolling-stat-value {
   display: inline-flex;
   align-items: flex-start;
   height: var(--tap-rolling-stat-line);
@@ -48,7 +49,7 @@
 }
 
 /* One line tall, so exactly one strip row is visible at rest. */
-.tap-rolling-stat-digit {
+[data-ui="ios26"] .tap-rolling-stat-digit {
   display: block;
   flex: none;
   height: var(--tap-rolling-stat-line);
@@ -58,7 +59,7 @@
 
 /* Ten line boxes. --tap-rolling-digit is the row for this place, so only a
    digit that actually changed is asked to move. */
-.tap-rolling-stat-strip {
+[data-ui="ios26"] .tap-rolling-stat-strip {
   display: grid;
   grid-auto-rows: var(--tap-rolling-stat-line);
   justify-items: center;
@@ -67,23 +68,23 @@
   );
 }
 
-.tap-rolling-stat-strip > span,
-.tap-rolling-stat-static {
+[data-ui="ios26"] .tap-rolling-stat-strip > span,
+[data-ui="ios26"] .tap-rolling-stat-static {
   display: block;
   height: var(--tap-rolling-stat-line);
   line-height: inherit;
 }
 
-.tap-rolling-stat-static {
+[data-ui="ios26"] .tap-rolling-stat-static {
   flex: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .tap-rolling-stat-strip {
+  [data-ui="ios26"] .tap-rolling-stat-strip {
     transition-property: transform;
-    transition-duration: var(--tap-rolling-stat-duration, 700ms);
+    transition-duration: var(--tap-rolling-stat-duration, var(--motion-data, 320ms));
     transition-delay: var(--tap-rolling-stat-delay, 0ms);
-    transition-timing-function: cubic-bezier(0.22, 0.7, 0.3, 1);
+    transition-timing-function: var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
   }
 
   /* The first paint holds every strip at zero, then the browser rolls each
@@ -91,7 +92,7 @@
      laid out from the first frame, the mount does not move the line box.
      A browser without @starting-style simply shows the final value. */
   @starting-style {
-    .tap-rolling-stat[data-animate-on-mount] .tap-rolling-stat-strip {
+    [data-ui="ios26"] .tap-rolling-stat[data-animate-on-mount] .tap-rolling-stat-strip {
       transform: translateY(0);
     }
   }

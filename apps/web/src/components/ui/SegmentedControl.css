@@ -1,0 +1,225 @@
+/* Segmented control — iOS 26 track with a sliding thumb.
+   Controlled, one selection at a time, radiogroup semantics. The thumb is
+   measured from the selected segment and only its transform animates, so the
+   control never reflows between selections. Scoped to the app skin. */
+
+[data-ui="ios26"] .ios-seg {
+  position: relative;
+  display: inline-grid;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  height: 32px;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  padding: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-soft);
+  vertical-align: middle;
+  scrollbar-width: none;
+  isolation: isolate;
+}
+
+[data-ui="ios26"] .ios-seg::-webkit-scrollbar {
+  display: none;
+}
+
+[data-ui="ios26"] .ios-seg[data-fullwidth] {
+  display: grid;
+  width: 100%;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+[data-ui="ios26"] .ios-seg[data-size='sm'] {
+  height: 28px;
+}
+
+[data-ui="ios26"] .ios-seg-thumb {
+  position: absolute;
+  z-index: 0;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: var(--ios-seg-width, 0px);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.12),
+    0 0 0 0.5px rgba(0, 0, 0, 0.05);
+  opacity: 0;
+  transform: translateX(var(--ios-seg-x, 0px));
+  pointer-events: none;
+}
+
+[data-ui="ios26"] .ios-seg[data-ready] .ios-seg-thumb {
+  opacity: 1;
+}
+
+[data-ui="ios26"] .ios-seg[data-animate] .ios-seg-thumb {
+  transition: transform var(--motion-panel, 240ms)
+    var(--motion-ease-in-out, cubic-bezier(0.65, 0, 0.35, 1));
+}
+
+:root[data-theme='dark'] [data-ui="ios26"] .ios-seg-thumb {
+  background: var(--active);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.4),
+    0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+
+[data-ui="ios26"] .ios-seg-option {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  height: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    color var(--motion-hover, 120ms) ease,
+    transform var(--motion-press, 120ms)
+      var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+@media (hover: hover) {
+  [data-ui="ios26"] .ios-seg-option:hover:not(:disabled) {
+    color: var(--ink);
+  }
+}
+
+[data-ui="ios26"] .ios-seg-option[data-selected] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+[data-ui="ios26"] .ios-seg-option:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+[data-ui="ios26"] .ios-seg-option:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+[data-ui="ios26"] .ios-seg-option:disabled {
+  color: var(--faint);
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+[data-ui="ios26"] .ios-seg-count {
+  display: inline-flex;
+  min-width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui="ios26"] .ios-seg-option[data-selected] .ios-seg-count {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+[data-ui="ios26"] .ios-seg[data-size='sm'] .ios-seg-option {
+  padding: 0 10px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+[data-ui="ios26"] .ios-seg[data-size='sm'] .ios-seg-count {
+  min-width: 14px;
+  height: 14px;
+  font-size: 10px;
+  line-height: 12px;
+}
+
+@media (max-width: 639px) {
+  [data-ui="ios26"] .ios-seg,
+  [data-ui="ios26"] .ios-seg[data-size='sm'] {
+    height: 44px;
+  }
+
+  [data-ui="ios26"] .ios-seg-option {
+    padding: 0 14px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  [data-ui="ios26"] .ios-seg[data-size='sm'] .ios-seg-option {
+    padding: 0 12px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+}
+
+@media (prefers-contrast: more) {
+  [data-ui="ios26"] .ios-seg {
+    box-shadow: inset 0 0 0 1px var(--ink);
+  }
+
+  [data-ui="ios26"] .ios-seg-thumb {
+    box-shadow: 0 0 0 1px var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="ios26"] .ios-seg-thumb,
+  [data-ui="ios26"] .ios-seg-option {
+    transition: none;
+  }
+
+  [data-ui="ios26"] .ios-seg-option:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  [data-ui="ios26"] .ios-seg {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  [data-ui="ios26"] .ios-seg-thumb {
+    background: Highlight;
+    box-shadow: none;
+  }
+
+  [data-ui="ios26"] .ios-seg-option {
+    color: CanvasText;
+  }
+
+  [data-ui="ios26"] .ios-seg-option[data-selected] {
+    color: HighlightText;
+  }
+
+  [data-ui="ios26"] .ios-seg-count {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}

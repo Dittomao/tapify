@@ -1,7 +1,14 @@
 import React, { forwardRef } from 'react';
 import { cn } from '../../lib/cn';
+import './Button.css';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'accent';
+export type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'ghost'
+  | 'danger'
+  | 'accent'
+  | 'glass';
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
 const VARIANTS: Record<ButtonVariant, string> = {
@@ -10,6 +17,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
   ghost: 'btn-ghost',
   danger: 'btn-danger',
   accent: 'btn-accent',
+  glass: 'btn-glass',
 };
 
 const SIZES: Record<ButtonSize, string> = {

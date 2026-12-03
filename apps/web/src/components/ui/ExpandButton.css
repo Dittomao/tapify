@@ -1,14 +1,11 @@
 /* From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/smart-emu-83
    MIT License, Copyright (c) vinodjangid07 (Vinod Jangid)
 
-   Scoped to .ub-btn so the generic class names cannot collide.
-   The geometry, timing and motion are the source's; the surface
-   is the project's ink, the hover tone is a token, and the drop
-   shadow is a hairline ring because this system does not use
-   shadows at rest. */
+   iOS 26 tinted circular action. The button keeps its closed footprint; the
+   background pill grows left as an absolutely positioned layer, so opening it
+   never reflows a table row or an action row. Scoped to the app skin. */
 
-/* Keeps the row footprint closed; the open pill floats left over the row. */
-.ub-slot {
+[data-ui="ios26"] .ub-slot {
   position: relative;
   display: inline-flex;
   inline-size: var(--ub-size, 50px);
@@ -16,129 +13,187 @@
   flex: none;
 }
 
-.ub-slot > .ub-btn {
+[data-ui="ios26"] .ub-slot > .ub-btn {
   position: absolute;
   inset-block-start: 0;
   inset-inline-end: 0;
 }
 
-.ub-slot:hover,
-.ub-slot:focus-within {
+[data-ui="ios26"] .ub-slot:hover,
+[data-ui="ios26"] .ub-slot:focus-within {
   z-index: 20;
 }
 
-.ub-btn {
+[data-ui="ios26"] .ub-btn {
+  --ub-bg: var(--accent-soft);
+  --ub-ink: var(--accent-ink);
+  --ub-hover: var(--accent);
+  --ub-hover-fg: var(--primary-ink);
+
+  position: relative;
+  display: flex;
   width: var(--ub-size, 50px);
   height: var(--ub-size, 50px);
-  border-radius: 50%;
-  background-color: var(--ub-base, var(--ink));
-  border: none;
-  font-weight: 600;
-  display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 0 1px var(--ub-ring, color-mix(in srgb, var(--ink) 12%, transparent));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ub-bg);
+  color: var(--ub-ink);
   cursor: pointer;
-  transition-duration: 0.3s;
-  overflow: hidden;
-  position: relative;
-  flex: none;
-  color: var(--ub-base-fg, var(--surface));
-  font-family: var(--font-body);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color var(--motion-hover, 120ms) ease,
+    color var(--motion-hover, 120ms) ease;
 }
 
-.ub-icon {
-  width: 12px;
-  height: 12px;
-  transition-duration: 0.3s;
+/* The open pill. It is a child layer, not the button box: the row footprint
+   stays exactly one circle wide. */
+[data-ui="ios26"] .ub-btn::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  width: var(--ub-size, 50px);
+  border-radius: var(--radius-pill);
+  background: var(--ub-bg);
+  transition:
+    width var(--motion-ui, 200ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    background-color var(--motion-hover, 120ms) ease;
+}
+
+[data-ui="ios26"] .ub-btn:hover,
+[data-ui="ios26"] .ub-btn:focus-visible {
+  z-index: 5;
+  background: var(--ub-hover);
+  color: var(--ub-hover-fg);
+}
+
+[data-ui="ios26"] .ub-btn:hover::before,
+[data-ui="ios26"] .ub-btn:focus-visible::before {
+  width: var(--ub-w, 160px);
+  background: var(--ub-hover);
+}
+
+[data-ui="ios26"] .ub-icon {
+  position: relative;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  flex: none;
   color: currentColor;
 }
 
-.ub-btn:not(:disabled):hover,
-.ub-btn:not(:disabled):focus-visible {
-  width: var(--ub-w, 140px);
-  border-radius: 50px;
-  transition-duration: 0.3s;
-  background-color: var(--ub-hover);
-  color: var(--ub-hover-fg);
-  box-shadow: 0 0 0 1px var(--ub-hover-ring, color-mix(in srgb, var(--ub-hover) 55%, transparent));
-}
-
-.ub-btn:not(:disabled):hover .ub-icon,
-.ub-btn:not(:disabled):focus-visible .ub-icon {
-  width: 50px;
-  height: 50px;
-  transition-duration: 0.3s;
-  transform: translateY(60%);
-}
-
-/* the label, hidden in the top edge until the object opens */
-.ub-label {
+[data-ui="ios26"] .ub-label {
   position: absolute;
-  top: -20px;
-  font-size: 2px;
-  line-height: 1.2;
+  z-index: 1;
+  top: 50%;
+  right: calc(var(--ub-size, 50px) + 4px);
+  width: calc(var(--ub-w, 160px) - var(--ub-size, 50px) - 24px);
+  overflow: hidden;
   color: inherit;
-  transition-duration: 0.3s;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.ub-btn:not(:disabled):hover .ub-label,
-.ub-btn:not(:disabled):focus-visible .ub-label {
+  font-family: var(--font-body);
   font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%) translateX(4px);
+  transition:
+    opacity var(--motion-fast, 160ms) ease,
+    transform var(--motion-fast, 160ms)
+      var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+[data-ui="ios26"] .ub-btn:hover .ub-label,
+[data-ui="ios26"] .ub-btn:focus-visible .ub-label {
   opacity: 1;
-  transform: translateY(30px);
-  transition-duration: 0.3s;
+  transform: translateY(-50%) translateX(0);
+  transition-delay: 40ms;
 }
 
-.ub-btn[data-tone='accent'] {
-  --ub-hover: var(--accent);
-  --ub-hover-fg: var(--primary-ink);
+[data-ui="ios26"] .ub-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
-.ub-btn[data-tone='positive'] {
+[data-ui="ios26"] .ub-btn:active:not(:disabled) {
+  transform: scale(var(--motion-scale-press-sm, 0.94));
+}
+
+[data-ui="ios26"] .ub-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ── Tones ─────────────────────────────────────────────────── */
+
+[data-ui="ios26"] .ub-btn[data-tone='positive'],
+[data-ui="ios26"] .ub-btn[data-tone='success'] {
+  --ub-bg: var(--positive-soft);
+  --ub-ink: var(--positive-ink);
   --ub-hover: var(--positive);
   --ub-hover-fg: var(--primary-ink);
 }
 
-.ub-btn[data-tone='warning'] {
+[data-ui="ios26"] .ub-btn[data-tone='warning'] {
+  --ub-bg: var(--warning-soft);
+  --ub-ink: var(--warning-ink);
   --ub-hover: var(--warning);
   --ub-hover-fg: var(--primary-ink);
 }
 
-/* Static tones keep their colour through the open animation. */
-.ub-btn[data-tone='success'] {
-  --ub-base: #b7e4a8;
-  --ub-base-fg: #0b2f1a;
-  --ub-hover: #b7e4a8;
-  --ub-hover-fg: #0b2f1a;
-  --ub-ring: color-mix(in srgb, #b7e4a8 55%, transparent);
-  --ub-hover-ring: color-mix(in srgb, #b7e4a8 55%, transparent);
-}
-
-.ub-btn[data-tone='danger'] {
-  --ub-base: var(--negative);
-  --ub-base-fg: var(--primary-ink);
+[data-ui="ios26"] .ub-btn[data-tone='danger'] {
+  --ub-bg: var(--negative-soft);
+  --ub-ink: var(--negative-ink);
   --ub-hover: var(--negative);
   --ub-hover-fg: var(--primary-ink);
-  --ub-ring: color-mix(in srgb, var(--negative) 45%, transparent);
-  --ub-hover-ring: color-mix(in srgb, var(--negative) 45%, transparent);
 }
 
-.ub-btn:focus-visible {
-  outline: none;
-}
-
-.ub-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+@media (max-width: 639px) {
+  [data-ui="ios26"] .ub-slot,
+  [data-ui="ios26"] .ub-btn {
+    width: max(var(--ub-size, 50px), 44px);
+    height: max(var(--ub-size, 50px), 44px);
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ub-btn,
-  .ub-icon,
-  .ub-label {
+  [data-ui="ios26"] .ub-btn,
+  [data-ui="ios26"] .ub-btn::before,
+  [data-ui="ios26"] .ub-label {
     transition-duration: 0.01ms;
+  }
+
+  [data-ui="ios26"] .ub-btn:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  [data-ui="ios26"] .ub-btn {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+}
+
+@media (forced-colors: active) {
+  [data-ui="ios26"] .ub-btn,
+  [data-ui="ios26"] .ub-btn::before {
+    background: ButtonFace;
+    color: ButtonText;
+    border: 1px solid ButtonText;
+  }
+
+  [data-ui="ios26"] .ub-btn:focus-visible {
+    outline: 2px solid Highlight;
   }
 }

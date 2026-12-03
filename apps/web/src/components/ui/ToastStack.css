@@ -1,182 +1,207 @@
-/* Toast stack — from Bencho (bencho.dev/blocks/toast-stack, MIT).
-   Three toasts stacked, fanning into a list on hover. Tones are the
-   reference's: the front one on the surface, the tucked ones a
-   barely-there grey - both the same, so they read as paper behind
-   paper rather than a darkening ramp. Status icons are their own
-   solid colours, never faded.
+/* Toast banner — iOS 26 top placement, glass card.
+   The timer, stack and focus behaviour build on the Bencho toast-stack block
+   (bencho.dev/blocks/toast-stack, MIT). The visual layer is Tapify's: a
+   top-center phone banner and a top-right desktop banner under the toolbar. */
 
-   Tapify mapping: Bencho's tokens resolve to this project's ink,
-   surface, line and body face on the component root; the dock pins
-   the frame where the old toast list sat. */
-
-.tst-dock {
+[data-ui="ios26"] .tst-dock {
   position: fixed;
   z-index: 60;
-  right: calc(0.75rem + env(safe-area-inset-right));
-  /* Clear the 3.5rem mobile nav plus its safe-area padding. */
-  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  top: calc(var(--ui-toolbar-height, 56px) + 12px + env(safe-area-inset-top));
+  right: 12px;
+  left: 12px;
   box-sizing: border-box;
-  inline-size: min(
-    300px,
-    calc(100% - 1.5rem - env(safe-area-inset-left) - env(safe-area-inset-right))
-  );
+  width: auto;
+  max-width: 520px;
+  margin-inline: auto;
+  pointer-events: none;
 }
 
 @media (min-width: 64rem) {
-  .tst-dock {
-    right: calc(1rem + env(safe-area-inset-right));
-    bottom: calc(1rem + env(safe-area-inset-bottom));
+  [data-ui="ios26"] .tst-dock {
+    top: calc(var(--ui-inset, 12px) + var(--ui-toolbar-height, 56px) + 12px);
+    right: calc(var(--ui-inset, 12px) + env(safe-area-inset-right));
+    left: auto;
+    width: 380px;
+    max-width: calc(100vw - 24px);
+    margin-inline: 0;
   }
 }
 
-.tst {
-  --fill-on: var(--ink);
-  --fill-slab: var(--surface);
-  --font-ui: var(--font-body);
-  --pane-edge: var(--line);
-  --signal: var(--accent);
-  --tst-mute: color-mix(in srgb, var(--fill-on) 52%, var(--fill-slab));
-  --tst-wash: color-mix(in srgb, var(--fill-on) 6%, var(--fill-slab));
-
+[data-ui="ios26"] .tst {
   position: relative;
   inline-size: 100%;
-  font-family: var(--font-ui);
-  color: var(--fill-on);
+  color: var(--ink);
+  font-family: var(--font-body);
+  pointer-events: none;
 }
 
-.tst-toast {
+/* While the stack is open, the gaps between cards must keep the pointer
+   inside the stack or crossing a 10px gap would collapse it. */
+[data-ui="ios26"] .tst[data-open] {
+  pointer-events: auto;
+}
+
+[data-ui="ios26"] .tst-toast {
   position: absolute;
-  left: 0;
   top: 0;
-  width: 100%;
+  left: 0;
   box-sizing: border-box;
   display: flex;
+  width: 100%;
   align-items: center;
-  gap: 12px;
-  padding: 0 12px 0 16px;
-  border-radius: var(--tst-r, 20px);
-  background: var(--fill-slab);
-  box-shadow: 0 0 0 1px var(--line);
+  gap: 10px;
+  padding: 0 8px 0 10px;
+  border: 1px solid color-mix(in srgb, var(--glass-border) 80%, transparent);
+  border-radius: var(--radius-lg, 20px);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 var(--glass-border),
+    0 0 0 1px color-mix(in srgb, var(--ink) 5%, transparent),
+    0 20px 48px -28px var(--glass-shadow);
   transform-origin: 50% 0;
+  pointer-events: auto;
   transition:
-    background-color 220ms ease,
-    box-shadow 220ms ease;
+    background-color var(--motion-fast, 160ms) ease,
+    border-color var(--motion-fast, 160ms) ease,
+    box-shadow var(--motion-fast, 160ms) ease;
 }
 
-/* tucked: the same near-surface for all of them, and a faint edge so
-   each sliver has a line to read by */
-.tst:not([data-open]) .tst-toast:not([data-front]) {
-  background: color-mix(in srgb, var(--fill-on) 6%, var(--fill-slab));
+/* Tucked cards are slightly dimmer glass; the front card is the read one. */
+[data-ui="ios26"] .tst:not([data-open]) .tst-toast:not([data-front]) {
+  background: var(--glass);
 }
 
-/* only the front one is read while stacked; the rest are slivers */
-.tst-toast > * {
-  transition: opacity 220ms ease;
+[data-ui="ios26"] .tst-toast > * {
+  transition: opacity var(--motion-fast, 160ms) ease;
 }
 
-.tst:not([data-open]) .tst-toast:not([data-front]) > * {
+[data-ui="ios26"] .tst:not([data-open]) .tst-toast:not([data-front]) > * {
   opacity: 0;
 }
 
-.tst-icon {
-  flex: none;
+[data-ui="ios26"] .tst-icon {
   display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
   place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-soft);
+  color: var(--neutral-ink);
 }
 
-.tst-toast[data-kind='success'] .tst-icon {
+[data-ui="ios26"] .tst-toast[data-kind='success'] .tst-icon {
+  background: var(--positive-soft);
   color: var(--positive);
 }
 
-.tst-toast[data-kind='error'] .tst-icon {
+[data-ui="ios26"] .tst-toast[data-kind='error'] .tst-icon {
+  background: var(--negative-soft);
   color: var(--negative);
 }
 
-.tst-toast[data-kind='warning'] .tst-icon {
+[data-ui="ios26"] .tst-toast[data-kind='warning'] .tst-icon {
+  background: var(--warning-soft);
   color: var(--warning);
 }
 
-.tst-toast[data-kind='info'] .tst-icon {
-  color: var(--tst-mute);
+[data-ui="ios26"] .tst-toast[data-kind='info'] .tst-icon {
+  background: var(--neutral-soft);
+  color: var(--neutral-ink);
 }
 
-.tst-text {
-  flex: 1;
-  min-width: 0;
+[data-ui="ios26"] .tst-text {
   display: flex;
+  min-width: 0;
+  flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
-.tst-text b {
+[data-ui="ios26"] .tst-text b {
+  overflow: hidden;
+  color: var(--ink);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 18px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   letter-spacing: -0.01em;
-}
-
-.tst-text span {
-  font-size: 13px;
-  line-height: 17px;
-  color: var(--tst-mute);
-  white-space: nowrap;
-  overflow: hidden;
   text-overflow: ellipsis;
-  letter-spacing: 0;
+  white-space: nowrap;
 }
 
-.tst-act {
+[data-ui="ios26"] .tst-text span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 17px;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-ui="ios26"] .tst-act {
+  height: 32px;
   flex: none;
-  height: 28px;
-  padding: 0 12px;
+  padding: 0 11px;
   border: 0;
-  border-radius: 999px;
-  background: var(--tst-wash);
-  color: inherit;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   font: inherit;
   font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: scale 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  font-weight: 600;
   letter-spacing: 0;
-}
-
-.tst-act:active {
-  scale: 0.96;
-}
-
-.tst-x {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: var(--tst-mute);
   cursor: pointer;
   transition:
-    background-color 160ms ease,
-    color 160ms ease;
+    background-color var(--motion-hover, 120ms) ease,
+    transform var(--motion-press, 120ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-.tst-x:hover {
-  background: var(--tst-wash);
-  color: var(--fill-on);
+@media (hover: hover) {
+  [data-ui="ios26"] .tst-act:hover {
+    background: color-mix(in oklab, var(--accent-soft) 82%, var(--accent));
+  }
 }
 
-.tst-act:focus-visible,
-.tst-x:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--signal);
+[data-ui="ios26"] .tst-act:active {
+  transform: scale(var(--motion-scale-press, 0.97));
 }
 
-/* screen-reader-only live regions (kept from the previous system) */
-.tap-toast-live {
+[data-ui="ios26"] .tst-x {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-hover, 120ms) ease,
+    color var(--motion-hover, 120ms) ease;
+}
+
+@media (hover: hover) {
+  [data-ui="ios26"] .tst-x:hover {
+    background: var(--active);
+    color: var(--ink);
+  }
+}
+
+[data-ui="ios26"] .tst-act:focus-visible,
+[data-ui="ios26"] .tst-x:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Screen-reader-only live regions (kept from the previous system). */
+[data-ui="ios26"] .tap-toast-live,
+[data-ui="ios26"] .tap-toast-sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -188,23 +213,75 @@
   border: 0;
 }
 
-.tap-toast-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
+@media (max-width: 639px) {
+  [data-ui="ios26"] .tst-act {
+    height: 44px;
+    padding: 0 14px;
+  }
+
+  [data-ui="ios26"] .tst-x {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-ui="ios26"] .tst-toast {
+    background: var(--surface);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-ui="ios26"] .tst-toast,
+  [data-ui="ios26"] .tst:not([data-open]) .tst-toast:not([data-front]) {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--line-strong);
+  }
+}
+
+@media (prefers-contrast: more) {
+  [data-ui="ios26"] .tst-toast {
+    border-color: var(--ink);
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tst-toast,
-  .tst-toast > *,
-  .tst-act,
-  .tst-x {
+  [data-ui="ios26"] .tst-toast,
+  [data-ui="ios26"] .tst-toast > *,
+  [data-ui="ios26"] .tst-act,
+  [data-ui="ios26"] .tst-x {
     transition-duration: 0.01ms;
+  }
+}
+
+@media (forced-colors: active) {
+  [data-ui="ios26"] .tst-toast {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  [data-ui="ios26"] .tst-icon {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  [data-ui="ios26"] .tst-act {
+    border: 1px solid ButtonText;
+    background: ButtonFace;
+    color: ButtonText;
+  }
+
+  [data-ui="ios26"] .tst-x {
+    color: ButtonText;
   }
 }

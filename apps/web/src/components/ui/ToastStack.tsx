@@ -65,7 +65,7 @@ const TOAST_SPRING = { type: 'spring', stiffness: 380, damping: 34, mass: 1 } as
 const MAX_ANNOUNCEMENTS = 4;
 const DEFAULT_DURATION_MS = 5000;
 /** Keep in sync with the exit transition in ToastStack.css. */
-const EXIT_MS = 180;
+const EXIT_MS = 160;
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 const TONE_ICONS = {
@@ -380,7 +380,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const activeCount = frontFirst.filter((item) => !item.exiting).length;
   const count = Math.max(1, Math.min(MAX_VISIBLE, activeCount));
   const listH = count * TOAST_H + (count - 1) * TOAST_GAP;
-  const stackH = TOAST_H + (count - 1) * PEEK;
 
   const depthById = new Map<string, number>();
   let newerActive = 0;
@@ -390,15 +389,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }
 
   const place = (depth: number) => {
-    if (expanded) {
-      return {
-        y: (count - 1 - Math.min(depth, count - 1)) * (TOAST_H + TOAST_GAP),
-        scale: 1,
-      };
-    }
     const d = Math.min(depth, count - 1);
-    const top = (listH - stackH) / 2;
-    return { y: top + (count - 1 - d) * PEEK, scale: 1 - d * 0.05 };
+    if (expanded) {
+      return { y: d * (TOAST_H + TOAST_GAP), scale: 1 };
+    }
+    // Top banner: the newest card sits at the top; older cards tuck below it.
+    return { y: d * PEEK, scale: d === 0 ? 1 : 0.95 };
   };
 
   const portalRoot = typeof document === 'undefined' ? null : document.body;
@@ -423,7 +419,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
       {portalRoot &&
         createPortal(
-          <>
+          <div data-ui="ios26" className="tst-root">
             <div
               className="tap-toast-live"
               role="status"
@@ -496,7 +492,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                         data-front={front || undefined}
                         data-toast-id={item.id}
                         style={{ height: TOAST_H, zIndex: MAX_VISIBLE - depth }}
-                        initial={{ y: place(0).y + 24, scale: 1, opacity: 0, x: 0 }}
+                        initial={{ y: place(0).y + 8, scale: 1, opacity: 0, x: 0 }}
                         animate={
                           item.exiting
                             ? { y: position.y, scale: position.scale, opacity: 0, x: 60 }
@@ -507,7 +503,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                             ? { duration: 0 }
                             : item.exiting
                               ? { duration: EXIT_MS / 1000, ease: [0.4, 0, 1, 1] }
-                              : TOAST_SPRING
+                              : {
+                                  y: TOAST_SPRING,
+                                  scale: TOAST_SPRING,
+                                  opacity: {
+                                    duration: 0.2,
+                                    ease: [0.22, 1, 0.36, 1],
+                                  },
+                                }
                         }
                         role="group"
                         aria-labelledby={titleId}
@@ -557,7 +560,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 </div>
               </div>
             )}
-          </>,
+          </div>,
           portalRoot
         )}
     </ToastContext.Provider>

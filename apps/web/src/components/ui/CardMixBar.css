@@ -1,48 +1,60 @@
-.tap-card-mix {
+/* Card mix — iOS segmented progress strip.
+   Three rounded segments on a neutral track, 2px apart, no gradient and no
+   animated width. Active is the teal data signal, unassigned is the warning
+   amber, disabled is neutral gray. Scoped to the app skin. */
+
+[data-ui="ios26"] .tap-card-mix {
+  --tap-card-mix-gap: 2px;
+
   inline-size: 100%;
   min-inline-size: 0;
 }
 
-.tap-card-mix-track {
+[data-ui="ios26"] .tap-card-mix-track {
   display: flex;
   align-items: stretch;
+  gap: var(--tap-card-mix-gap);
   inline-size: 100%;
   block-size: 8px;
   overflow: hidden;
-  border-radius: 999px;
-  background-color: var(--line);
+  border-radius: var(--radius-pill);
+  background-color: var(--active);
 }
 
-.tap-card-mix-compact .tap-card-mix-track {
+[data-ui="ios26"] .tap-card-mix-compact {
+  --tap-card-mix-gap: 1px;
+}
+
+[data-ui="ios26"] .tap-card-mix-compact .tap-card-mix-track {
   block-size: 4px;
 }
 
-.tap-card-mix-segment {
-  flex: none;
+[data-ui="ios26"] .tap-card-mix-segment {
   min-inline-size: 0;
+  flex: 0 1 auto;
   width: var(--tap-card-mix-width, 0%);
+  border-radius: var(--radius-pill);
 }
 
-.tap-card-mix-segment[data-status="active"],
-.tap-card-mix-dot[data-status="active"] {
-  background-color: var(--positive);
+[data-ui="ios26"] .tap-card-mix-segment[data-status='active'],
+[data-ui="ios26"] .tap-card-mix-dot[data-status='active'] {
+  background-color: var(--accent);
 }
 
-.tap-card-mix-segment[data-status="unassigned"],
-.tap-card-mix-dot[data-status="unassigned"] {
+[data-ui="ios26"] .tap-card-mix-segment[data-status='unassigned'],
+[data-ui="ios26"] .tap-card-mix-dot[data-status='unassigned'] {
   background-color: var(--warning);
 }
 
-.tap-card-mix-segment[data-status="disabled"],
-.tap-card-mix-dot[data-status="disabled"] {
+[data-ui="ios26"] .tap-card-mix-segment[data-status='disabled'],
+[data-ui="ios26"] .tap-card-mix-dot[data-status='disabled'] {
   background-color: var(--faint);
 }
 
-.tap-card-mix-legend {
+[data-ui="ios26"] .tap-card-mix-legend {
   display: grid;
   gap: 0.25rem;
-  margin-block-start: 0.5rem;
-  margin-block-end: 0;
+  margin-block: 0.5rem 0;
   margin-inline: 0;
   padding: 0;
   list-style: none;
@@ -51,7 +63,7 @@
   line-height: 1.4;
 }
 
-.tap-card-mix-legend-item {
+[data-ui="ios26"] .tap-card-mix-legend-item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -59,18 +71,18 @@
   min-inline-size: 0;
 }
 
-.tap-card-mix-dot {
-  inline-size: 0.375rem;
-  block-size: 0.375rem;
+[data-ui="ios26"] .tap-card-mix-dot {
+  inline-size: 6px;
+  block-size: 6px;
   border-radius: 50%;
 }
 
-.tap-card-mix-label {
+[data-ui="ios26"] .tap-card-mix-label {
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 
-.tap-card-mix-value {
+[data-ui="ios26"] .tap-card-mix-value {
   display: inline-flex;
   align-items: baseline;
   gap: 0.3125rem;
@@ -79,34 +91,48 @@
   white-space: nowrap;
 }
 
-.tap-card-mix-count {
+[data-ui="ios26"] .tap-card-mix-count {
   font-weight: 500;
 }
 
-.tap-card-mix-separator {
+[data-ui="ios26"] .tap-card-mix-separator {
   color: var(--faint);
 }
 
-.tap-card-mix-percent {
+[data-ui="ios26"] .tap-card-mix-percent {
   color: var(--muted);
   font-size: 0.6875rem;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .tap-card-mix-segment {
-    transition: width var(--chatcn-duration-fast, 160ms)
-      var(--chatcn-ease-out, cubic-bezier(0.23, 1, 0.32, 1));
-  }
-
-  @starting-style {
-    .tap-card-mix-segment {
-      width: 0%;
-    }
+@media (prefers-contrast: more) {
+  [data-ui="ios26"] .tap-card-mix-track {
+    box-shadow: inset 0 0 0 1px var(--ink);
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tap-card-mix-segment {
-    transition: none;
+@media (forced-colors: active) {
+  [data-ui="ios26"] .tap-card-mix-track {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  [data-ui="ios26"] .tap-card-mix-segment,
+  [data-ui="ios26"] .tap-card-mix-dot {
+    forced-color-adjust: none;
+  }
+
+  [data-ui="ios26"] .tap-card-mix-segment[data-status='active'],
+  [data-ui="ios26"] .tap-card-mix-dot[data-status='active'] {
+    background: Highlight;
+  }
+
+  [data-ui="ios26"] .tap-card-mix-segment[data-status='unassigned'],
+  [data-ui="ios26"] .tap-card-mix-dot[data-status='unassigned'] {
+    background: CanvasText;
+  }
+
+  [data-ui="ios26"] .tap-card-mix-segment[data-status='disabled'],
+  [data-ui="ios26"] .tap-card-mix-dot[data-status='disabled'] {
+    background: GrayText;
   }
 }
