@@ -27,7 +27,7 @@ Structure:
 - Recent changes: grouped list, relative date right-aligned, destination/name left.
 - Top cards: ranked list with a thin teal bar or count; no icon chips.
 
-Motion: KPI count-up on first load; chart bar reveal; sections fade/rise once; no re-animation on filter changes.
+Motion: follow ios26-motion.md §9.2 — KPI odometer, chart reveal, attention/recent first-data row stagger. No section fades or page-load choreography.
 
 Preserve: filters/search, Backup JSON, Export CSV, bulk generate link, data loading/empty/error, row inspect.
 
@@ -44,7 +44,7 @@ Structure:
 - Row actions: Inspect, Copy, Delete. Use the shared context menu if available; otherwise keep one trailing menu with those actions. Do not lose any action.
 - Inspect opens the shared inspector sheet. Delete uses the typed-code dialog.
 
-Motion: segmented thumb; row selection; batch bar slide-up; filter sheet; context menu; drag/drop ring.
+Motion: follow ios26-motion.md §9.3 — segmented thumb, row selection, batch bar rise, filter sheet, context menu, drag/drop, shared QR lift.
 
 Preserve: search, status/owner/customer/domain/batch filters, sorting, pagination, select all filtered, batch actions, drag-to-client, inspect, delete, export, empty/loading/error.
 
@@ -61,7 +61,7 @@ Structure:
 - Add client: sheet with name, email, password, notes, card assignment. Edit client: sheet with status/password/notes.
 - Destructive actions: disable client / remove access in a separate danger section with confirmation.
 
-Motion: tab thumb; grouped list reveal; sheets; status chip transitions.
+Motion: follow ios26-motion.md §9.4 — tab indicator, first-data row stagger, sheet transitions, status-chip crossfade. No page-load section entrance.
 
 Preserve: search, tabs, create/edit client, password reset, assign/unassign cards, request review, statuses, loading/empty/error, all API behavior.
 
@@ -77,7 +77,7 @@ Structure:
 - Preview uses the shared Generate/QR preview; keep the real sample code.
 - Create action: primary, loading state, success navigates to detail with a route transition.
 
-Motion: template selection spring; preview reveal; sticky action; success transition.
+Motion: follow ios26-motion.md §9.5 — existing Generate preview motion, 160ms template selection, standard success navigation. No extra preview animation.
 
 Preserve: name optional, template selection persistence, ECC, stamp, copy, create API, validation, loading/error.
 
@@ -92,7 +92,7 @@ Structure:
 - Results: grouped result list with codes, status, copy/download; success toast; progress while generating.
 - Quantity: shared rolling counter, 1–100; summary updates.
 
-Motion: quantity roll; summary value transitions; generate progress; success toast; list reveal.
+Motion: follow ios26-motion.md §9.6 — RollingCounter, 240ms segmented thumb, 160ms selection, determinate progress, result fade. No row stagger for a large run.
 
 Preserve: batch name, quantity, template, ECC, stamp, ZIP generation/download, results, errors, inactive note.
 
@@ -110,7 +110,7 @@ Structure:
 - Danger zone: permanent delete, separate, negative surface, typed-code confirmation.
 - Mobile: stacked; sticky save/action; delete reachable through the page.
 
-Motion: segmented control; shared QR preview; chart/history reveal; danger confirm; save success.
+Motion: follow ios26-motion.md §9.7 — shared QR preview, 160ms form crossfade, chart reveal once, inline save confirmation, typed-code sheet. No page-load choreography.
 
 Preserve: redirect/profile switching, profile editing, save, label, status transitions, reset, delete, copy/test/back, chart, history, loading/error/not-found.
 
@@ -125,7 +125,7 @@ Structure:
 - Request cards: request form (count, note), submit; request history grouped list with status.
 - Mobile bottom tab bar; sheet forms; no horizontal scroll.
 
-Motion: section transition; request validation; inspector sheet; download sheet; toast.
+Motion: follow ios26-motion.md §9.8 — local section crossfade, KPI odometer, shared QR inspector, request validation, sheet transitions. No page-load stagger.
 
 Preserve: client isolation, data, selection, filters, inspect, downloads, request count/note, pending/approved/declined, logout.
 
@@ -141,7 +141,7 @@ Structure:
 - Disabled/not found/active: one clear explanation and action; no dead ends.
 - Use the shared ProfileEditor.
 
-Motion: choice selection; step/form reveal; success check draw; toast.
+Motion: follow ios26-motion.md §9.9 — 140ms choice selection, 160ms form crossfade, one route trace on success, 240ms check draw, no confetti.
 
 Preserve: all states, validation, activate redirect/profile, label, copy profile link, toast, authenticated manage link, no edit form after activation.
 
@@ -158,7 +158,7 @@ Structure:
 - Loading skeleton at final size.
 - Keep `aria-live` and status semantics.
 
-Motion: card entrance; status icon/chip transition; button press. Reduced motion final state.
+Motion: follow ios26-motion.md §9.10 — one 200ms card fade/8px and a 160ms status-icon crossfade. No stagger. Reduced motion removes the fade.
 
 Preserve: public fetch, status mapping, route, links, no unauthorized data.
 
@@ -173,6 +173,6 @@ Structure:
 - Avatar fade, row stagger, press feedback, reduced motion.
 - Keep tests, metadata, escaping, safeHref.
 
-Motion: avatar fade, row stagger, press.
+Motion: follow ios26-motion.md §9.11 — the one public-page entrance: avatar fade, link rows rise 8px with 40ms stagger, press scale. No loop.
 
 Preserve: all metadata, escaping, link limit, avatar URL, external link behavior, CSP.
