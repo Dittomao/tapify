@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import "./Generate.css";
 
 /* ── inlined from lab/spring ──────────────────────── */
 /* ── one spring, for everything that settles ───────────────
@@ -185,7 +186,15 @@ export function Generate({
 
   const generate = () => {
     if (loading) return;
-    const total = still ? 400 : Math.max(2, pace) * 1000;
+    /* Tapify: reduced motion gets the finished print immediately. */
+    if (still) {
+      curve.current = knots();
+      setT(1);
+      setMade(true);
+      setHeld(false);
+      return;
+    }
+    const total = Math.max(2, pace) * 1000;
     let t0 = 0;
     const tick = (now: number) => {
       if (!t0) t0 = now;
@@ -209,6 +218,11 @@ export function Generate({
   generateRef.current = generate;
   useEffect(() => {
     if (!auto || !src) return;
+    if (stillness()) {
+      setT(1);
+      setMade(true);
+      return;
+    }
     const id = requestAnimationFrame(() => generateRef.current());
     return () => cancelAnimationFrame(id);
   }, [auto, src]);
@@ -229,12 +243,13 @@ export function Generate({
      sitting as a fixed distortion */
   const f = 0.006 + 0.0018 * Math.sin(t * 4.4);
   const cut = (PAPER - PAPER * k).toFixed(3);
-  const rootClass = `gen${variant === "qr" ? " gen-qr" : ""}${className ? ` ${className}` : ""}`;
+  const rootClass = `gen ios-gen${variant === "qr" ? " gen-qr" : ""}${className ? ` ${className}` : ""}`;
 
   return (
     <div
       className={rootClass}
       data-stroke="on"
+      data-variant={variant}
       data-busy={busy}
       data-loading={loading}
       data-made={made}

@@ -1,0 +1,141 @@
+/* ══ RollingCounter — iOS stepper ════════════════════════════
+   A 32px visual rail with 44px hit targets. The native buttons are
+   44×32; a transparent ::after grows each one to 44×44 without
+   drawing a larger control. Digits roll on the component's own
+   spring, which is the point of this control; reduced motion snaps
+   them through the component's stillness check. */
+
+[data-ui="ios26"] .rct {
+  --pane-edge: var(--line);
+  --fill-slab: var(--raised);
+  --fill-on: var(--ink);
+  --signal: var(--focus);
+  height: var(--rct-cell);
+  padding: 0;
+  gap: 0;
+  border-radius: var(--rct-r);
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line);
+  isolation: isolate;
+}
+
+[data-ui="ios26"] .rct-btn {
+  position: relative;
+  width: 44px;
+  height: var(--rct-cell);
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  transition:
+    background-color var(--motion-hover, 120ms) ease,
+    color var(--motion-hover, 120ms) ease,
+    scale var(--motion-fast, 160ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  touch-action: manipulation;
+}
+
+[data-ui="ios26"] .rct-btn:first-of-type {
+  border-top-left-radius: var(--rct-in);
+  border-bottom-left-radius: var(--rct-in);
+}
+
+[data-ui="ios26"] .rct-btn:last-of-type {
+  border-top-right-radius: var(--rct-in);
+  border-bottom-right-radius: var(--rct-in);
+}
+
+/* 44px tall target around a 32px visual key. */
+[data-ui="ios26"] .rct-btn::after {
+  position: absolute;
+  inset: -6px -2px;
+  content: '';
+}
+
+[data-ui="ios26"] .rct-btn:hover {
+  background: var(--active);
+  color: var(--ink);
+}
+
+[data-ui="ios26"] .rct-btn:active {
+  scale: 0.97;
+  transition-duration: var(--motion-press, 120ms);
+}
+
+[data-ui="ios26"] .rct-btn:focus-visible,
+[data-ui="ios26"] .rct-num:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+[data-ui="ios26"] .rct-num {
+  height: var(--rct-cell);
+  border-right: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  padding: 0 12px;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: var(--rct-cell);
+}
+
+@media (min-width: 640px) {
+  [data-ui="ios26"] .rct-num {
+    font-size: 17px;
+  }
+}
+
+[data-ui="ios26"] .rct-strip {
+  will-change: auto;
+}
+
+[data-ui="ios26"] .rct-col,
+[data-ui="ios26"] .rct-sep {
+  transition:
+    width 260ms var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity var(--motion-fast, 160ms) ease;
+}
+
+[data-ui="ios26"] .rct-col[data-on] {
+  width: 0.62em;
+}
+
+[data-ui="ios26"] .rct-sep[data-on] {
+  width: 0.24em;
+}
+
+/* ── Opaque, high-contrast and forced-colour fallbacks ───── */
+@media (prefers-reduced-transparency: reduce) {
+  [data-ui="ios26"] .rct {
+    background: var(--surface);
+  }
+}
+
+@media (prefers-contrast: more) {
+  [data-ui="ios26"] .rct {
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+
+  [data-ui="ios26"] .rct-num {
+    border-color: var(--ink);
+  }
+}
+
+@media (forced-colors: active) {
+  [data-ui="ios26"] .rct {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    box-shadow: none;
+  }
+
+  [data-ui="ios26"] .rct-num {
+    border-color: CanvasText;
+  }
+
+  [data-ui="ios26"] .rct-btn:focus-visible,
+  [data-ui="ios26"] .rct-num:focus-visible {
+    outline: 3px solid Highlight;
+  }
+}

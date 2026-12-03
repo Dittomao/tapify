@@ -158,68 +158,83 @@ export function QrPreviewCard({
   };
 
   return (
-    <div className="panel">
-      <div className="panel-header items-center">
-        <div>
-          <h2 className="panel-title">
+    <div className="ui-group overflow-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
+        <div className="min-w-0">
+          <h2 className="text-[17px] font-semibold leading-[22px] tracking-[-0.01em] text-ink">
             {selectedTemplate ? 'Print-ready card' : 'Redirect QR'}
           </h2>
-          <p className="panel-desc">
+          <p className="mt-0.5 max-w-[52ch] text-[12px] leading-5 text-muted">
             The printed code stays the same when you change the destination.
           </p>
         </div>
-        <span className="font-mono text-[11px] text-muted tabular-nums">
-          ECC {ecLevel} · {selectedTemplate ? `${selectedTemplate.naturalWidth}×${selectedTemplate.naturalHeight}px` : '4-module quiet zone'}
+        <span className="rounded-full bg-raised px-2.5 py-1 font-mono text-[11px] text-muted tabular-nums">
+          ECC {ecLevel} ·{' '}
+          {selectedTemplate
+            ? `${selectedTemplate.naturalWidth}×${selectedTemplate.naturalHeight}px`
+            : '4-module quiet zone'}
         </span>
       </div>
 
-      <div className="panel-body space-y-4">
-        <div className="space-y-1.5">
-          <p className="text-[12px] font-medium text-muted">Card template</p>
+      <div className="space-y-5 p-4 sm:p-5">
+        <div>
+          <p className="mb-2 text-[13px] font-medium text-ink">Card template</p>
           <CardTemplatePicker value={templateId} onChange={handleTemplateChange} compact />
         </div>
 
-        <div className="flex justify-center py-1">
-          {previewUri ? (
-            <Generate
-              src={previewUri}
-              alt={
-                selectedTemplate
-                  ? `${selectedTemplate.name} with QR code encoding ${redirectUrl}`
-                  : `QR code encoding ${redirectUrl}`
-              }
-              variant="qr"
-              initialMade
-              auto
-              pace={2}
-              ripple={30}
-              corner={8}
-              actionLabel="Preview again"
-              className="w-full max-w-[300px]"
-            />
-          ) : (
-            <div className="flex aspect-square w-full max-w-[280px] items-center justify-center rounded-card border border-line bg-surface text-xs text-muted">
-              {renderingPreview ? 'Applying QR to card…' : 'Generating preview…'}
-            </div>
-          )}
+        <div
+          className="rounded-[16px] border border-line bg-raised p-4 sm:p-5"
+          data-qr-target={code}
+        >
+          <div className="flex justify-center">
+            {previewUri ? (
+              <Generate
+                src={previewUri}
+                alt={
+                  selectedTemplate
+                    ? `${selectedTemplate.name} with QR code encoding ${redirectUrl}`
+                    : `QR code encoding ${redirectUrl}`
+                }
+                variant="qr"
+                initialMade
+                auto
+                pace={2}
+                ripple={30}
+                corner={16}
+                actionLabel="Preview again"
+                className="w-full max-w-[320px]"
+              />
+            ) : (
+              <div
+                className="flex aspect-square w-full max-w-[300px] items-center justify-center rounded-[16px] border border-line bg-surface text-center text-[12px] leading-5 text-muted"
+                aria-busy={renderingPreview || undefined}
+              >
+                {renderingPreview ? 'Applying QR to card…' : 'Generating preview…'}
+              </div>
+            )}
+          </div>
+          <p className="mt-3 text-center text-[11px] leading-4 text-faint">
+            Scan a test print before sending the card to production.
+          </p>
         </div>
 
         <div>
-          <p className="mb-1.5 text-[12px] font-medium text-muted">
+          <p className="mb-1.5 text-[13px] font-medium text-ink">
             Permanent address encoded in the QR
           </p>
-          <div className="flex items-center gap-2 rounded-control border border-line bg-raised px-3 py-2">
+          <div className="flex items-center gap-2 rounded-control border border-line bg-raised py-1 pl-3 pr-1">
             <code
-              className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink"
+              className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink tabular-nums"
               title={redirectUrl}
             >
               {redirectUrl}
             </code>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={handleCopy}
               aria-label="Copy permanent redirect URL"
-              className="btn btn-ghost btn-sm shrink-0 px-1.5 text-muted hover:text-ink"
+              className="min-h-11 shrink-0 px-2 sm:min-h-9"
             >
               {copied ? (
                 <Check className="h-3.5 w-3.5 text-positive" aria-hidden="true" />
@@ -227,7 +242,7 @@ export function QrPreviewCard({
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               {copied ? 'Copied' : 'Copy'}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -241,7 +256,7 @@ export function QrPreviewCard({
               type="button"
               onClick={() => setEcLevel('Q')}
               aria-pressed={ecLevel === 'Q'}
-              className={`min-h-[38px] flex-1 sm:min-h-[30px] ${ecLevel === 'Q' ? 'bg-surface text-ink shadow-none' : ''}`}
+              className={`min-h-11 flex-1 sm:min-h-9 ${ecLevel === 'Q' ? 'bg-surface text-ink shadow-none' : ''}`}
             >
               Level Q (25%)
             </button>
@@ -249,7 +264,7 @@ export function QrPreviewCard({
               type="button"
               onClick={() => setEcLevel('H')}
               aria-pressed={ecLevel === 'H'}
-              className={`min-h-[38px] flex-1 sm:min-h-[30px] ${ecLevel === 'H' ? 'bg-surface text-ink shadow-none' : ''}`}
+              className={`min-h-11 flex-1 sm:min-h-9 ${ecLevel === 'H' ? 'bg-surface text-ink shadow-none' : ''}`}
             >
               Level H (30%)
             </button>
@@ -260,28 +275,28 @@ export function QrPreviewCard({
           </Switch>
         </div>
 
-        {showDownloads && qrId && (
+        {showDownloads && qrId ? (
           <div className="space-y-2.5 border-t border-line pt-4">
-            {selectedTemplate && (
+            {selectedTemplate ? (
               <Button
                 variant="primary"
                 onClick={handleDownloadCard}
                 disabled={downloading !== null}
-                className="min-h-[44px] w-full sm:min-h-10"
+                className="min-h-11 w-full"
               >
                 <Printer className="h-4 w-4" aria-hidden="true" />
                 {downloading === 'card'
                   ? 'Rendering print card…'
                   : `Download ${selectedTemplate.shortName} card (PNG)`}
               </Button>
-            )}
+            ) : null}
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <Button
                 variant={selectedTemplate ? 'secondary' : 'primary'}
                 onClick={handleDownloadSvg}
                 disabled={downloading !== null}
-                className="min-h-[44px] sm:min-h-9"
+                className="min-h-11 sm:min-h-9"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 {downloading === 'svg' ? 'Exporting…' : 'QR only (SVG)'}
@@ -290,7 +305,7 @@ export function QrPreviewCard({
                 variant="secondary"
                 onClick={handleDownloadPng}
                 disabled={downloading !== null}
-                className="min-h-[44px] sm:min-h-9"
+                className="min-h-11 sm:min-h-9"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 {downloading === 'png' ? 'Exporting…' : 'QR only (PNG)'}
@@ -303,20 +318,20 @@ export function QrPreviewCard({
               rel="noopener noreferrer"
               className={buttonClass({
                 variant: 'ghost',
-                className: 'min-h-[44px] w-full sm:min-h-9',
+                className: 'min-h-11 w-full sm:min-h-9',
               })}
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               Test redirect (/q/{code})
             </a>
 
-            {downloadError && (
-              <p className="text-[12px] text-negative" role="alert">
+            {downloadError ? (
+              <p className="text-[12px] leading-5 text-negative" role="alert">
                 {downloadError}
               </p>
-            )}
+            ) : null}
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

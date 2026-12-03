@@ -1,0 +1,306 @@
+/* ══ ScanChart ═══════════════════════════════════════════════
+   The one chart. A grouped iOS surface: teal bars, faint
+   horizontal rules, no y-axis line, 4px top corners. Each bar is a
+   full-height track plus an inner fill; only `transform: scaleY()`
+   moves, so the plot never changes layout.
+
+   Foundation 4: `.ios-chart__bars[data-revealed]` is the hook for
+   the one reveal (already run here with 24ms stagger). A data
+   update changes `--bar-ratio` on the fill's parent and transitions
+   in place. Do not re-run the stagger on filter or refetch. */
+
+[data-ui="ios26"] .ios-chart {
+  overflow: hidden;
+}
+
+[data-ui="ios26"] .ios-chart--bare {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-ui="ios26"] .ios-chart__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 16px 16px 0;
+}
+
+[data-ui="ios26"] .ios-chart--bare .ios-chart__head {
+  padding: 0;
+}
+
+[data-ui="ios26"] .ios-chart__heading {
+  min-width: 0;
+}
+
+[data-ui="ios26"] .ios-chart__title {
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 22px;
+}
+
+[data-ui="ios26"] .ios-chart__subtitle {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+[data-ui="ios26"] .ios-chart__summary {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: right;
+}
+
+[data-ui="ios26"] .ios-chart__summary [data-numeric] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+[data-ui="ios26"] .ios-chart__body {
+  padding: 12px 16px 16px;
+}
+
+[data-ui="ios26"] .ios-chart--bare .ios-chart__body {
+  padding: 12px 0 0;
+}
+
+[data-ui="ios26"] .ios-chart__grid {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  column-gap: 12px;
+}
+
+[data-ui="ios26"] .ios-chart__axis {
+  position: relative;
+  height: 184px;
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: right;
+}
+
+[data-ui="ios26"] .ios-chart__tick {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+}
+
+[data-ui="ios26"] .ios-chart__plot-column {
+  min-width: 0;
+}
+
+[data-ui="ios26"] .ios-chart__plot {
+  position: relative;
+  height: 184px;
+}
+
+[data-ui="ios26"] .ios-chart__gridline {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--chart-grid);
+  pointer-events: none;
+}
+
+[data-ui="ios26"] .ios-chart__gridline--base {
+  border-top-color: var(--line);
+}
+
+[data-ui="ios26"] .ios-chart__bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+@media (min-width: 640px) {
+  [data-ui="ios26"] .ios-chart__bars {
+    gap: 6px;
+  }
+}
+
+[data-ui="ios26"] .ios-chart__bar {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  flex: 1 1 0;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+[data-ui="ios26"] .ios-chart__bar:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+[data-ui="ios26"] .ios-chart__track {
+  display: flex;
+  width: 100%;
+  max-width: 30px;
+  height: 100%;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+[data-ui="ios26"] .ios-chart__fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px 4px 0 0;
+  background: var(--chart);
+  opacity: 0.82;
+  transform: scaleY(0.001);
+  transform-origin: bottom;
+  transition:
+    transform var(--motion-chart, 400ms)
+      var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity var(--motion-hover, 120ms) ease;
+  transition-delay:
+    var(--bar-delay, 0ms),
+    0ms;
+}
+
+[data-ui="ios26"] .ios-chart__bars[data-revealed="true"] .ios-chart__fill {
+  transform: scaleY(var(--bar-ratio, 0));
+}
+
+[data-ui="ios26"] .ios-chart__bars[data-staggering="false"] .ios-chart__fill {
+  transition-delay:
+    0ms,
+    0ms;
+  transition-duration:
+    var(--motion-panel, 240ms),
+    var(--motion-hover, 120ms);
+}
+
+[data-ui="ios26"] .ios-chart__bar[data-zero="true"] .ios-chart__fill {
+  opacity: 0;
+}
+
+[data-ui="ios26"] .ios-chart__bar[data-active="true"] .ios-chart__fill {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-ui="ios26"] .ios-chart__bar:hover .ios-chart__fill {
+    opacity: 1;
+  }
+}
+
+/* ── Tooltip ─────────────────────────────────────────────── */
+[data-ui="ios26"] .ios-chart__tip {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  transform: translateX(-50%);
+  border-radius: 8px;
+  background: var(--ink);
+  padding: 6px 8px;
+  color: var(--canvas);
+  box-shadow: 0 10px 24px -12px var(--glass-shadow);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+[data-ui="ios26"] .ios-chart__bar[data-edge="start"] .ios-chart__tip {
+  left: 0;
+  transform: none;
+}
+
+[data-ui="ios26"] .ios-chart__bar[data-edge="end"] .ios-chart__tip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+[data-ui="ios26"] .ios-chart__tip-day {
+  font-weight: 600;
+}
+
+[data-ui="ios26"] .ios-chart__tip-value {
+  opacity: 0.72;
+}
+
+/* ── Day labels and empty state ──────────────────────────── */
+[data-ui="ios26"] .ios-chart__days {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+}
+
+[data-ui="ios26"] .ios-chart__day-middle {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  [data-ui="ios26"] .ios-chart__day-middle {
+    display: inline;
+  }
+}
+
+[data-ui="ios26"] .ios-chart__empty {
+  display: grid;
+  min-height: 10rem;
+  place-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* ── Reduced motion: final ratios, no stagger ────────────── */
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="ios26"] .ios-chart__fill {
+    transition: none;
+    opacity: 0.82;
+  }
+}
+
+/* ── Forced colors ───────────────────────────────────────── */
+@media (forced-colors: active) {
+  [data-ui="ios26"] .ios-chart__fill {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  [data-ui="ios26"] .ios-chart__gridline {
+    border-top-color: CanvasText;
+  }
+
+  [data-ui="ios26"] .ios-chart__tip {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+  }
+}

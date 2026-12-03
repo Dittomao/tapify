@@ -1,0 +1,403 @@
+/* ══ IosSheet ════════════════════════════════════════════════
+   One primitive for the mobile bottom sheet, the desktop side
+   drawer and the centred dialog/alert. Every rule is scoped to the
+   portal root's [data-ui="ios26"], so the auth pages never see it.
+
+   Motion tokens come from ios26-motion.css when Foundation 4 adds
+   it; the fallbacks below are the same values from
+   docs/design/ios26-motion.md §2. Foundation 4's drag work should
+   use the data attributes:
+     [data-sheet-surface]  the panel that translates
+     [data-sheet-grabber]  the mobile drag handle
+     [data-sheet-scroll]   the body; drag only while scrollTop is 0
+     [data-sheet-footer]   sticky actions
+   The phase attribute is the only enter/exit state:
+     data-phase="enter" | "entered" | "exit"
+   Drag writes --sheet-drag-y (phone) or --sheet-drag-x (desktop
+   side) and can set a transform from those variables. Do not
+   animate height. */
+
+[data-ui="ios26"].ios-sheet-root {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  isolation: isolate;
+}
+
+[data-ui="ios26"].ios-sheet-root .ios-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / var(--motion-opacity-scrim, 0.32));
+  opacity: 0;
+  transition: opacity var(--motion-ui, 200ms)
+    var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  touch-action: none;
+}
+
+[data-ui="ios26"].ios-sheet-root[data-phase="entered"] .ios-sheet-scrim {
+  opacity: 1;
+}
+
+[data-ui="ios26"].ios-sheet-root[data-phase="exit"] .ios-sheet-scrim {
+  opacity: 0;
+  transition-duration: var(--motion-fast, 160ms);
+  transition-timing-function: var(--motion-ease-in, cubic-bezier(0.4, 0, 1, 1));
+  pointer-events: none;
+}
+
+[data-ui="ios26"].ios-sheet-root[data-phase="exit"] {
+  pointer-events: none;
+}
+
+/* ── Panel — phone: bottom sheet ─────────────────────────── */
+[data-ui="ios26"].ios-sheet-root .ios-sheet-panel {
+  --sheet-size: 440px;
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-height: 92dvh;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--glass-border) 80%, transparent);
+  border-radius: 34px 34px 0 0;
+  outline: none;
+  transform: translateY(calc(100% + var(--sheet-drag-y, 0px)));
+  transition:
+    transform var(--motion-sheet-in, 360ms)
+      var(--motion-ease-sheet, cubic-bezier(0.32, 0.72, 0, 1)),
+    opacity var(--motion-ui, 200ms)
+      var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  will-change: transform;
+}
+
+[data-ui="ios26"].ios-sheet-root[data-phase="entered"] .ios-sheet-panel {
+  transform: translateY(var(--sheet-drag-y, 0px));
+}
+
+[data-ui="ios26"].ios-sheet-root[data-phase="exit"] .ios-sheet-panel {
+  transform: translateY(calc(100% + var(--sheet-drag-y, 0px)));
+  transition:
+    transform var(--motion-sheet-out, 240ms)
+      var(--motion-ease-in, cubic-bezier(0.4, 0, 1, 1)),
+    opacity var(--motion-fast, 160ms)
+      var(--motion-ease-in, cubic-bezier(0.4, 0, 1, 1));
+}
+
+[data-ui="ios26"].ios-sheet-root[data-size="sm"] .ios-sheet-panel {
+  --sheet-size: 380px;
+}
+
+[data-ui="ios26"].ios-sheet-root[data-size="md"] .ios-sheet-panel {
+  --sheet-size: 440px;
+}
+
+[data-ui="ios26"].ios-sheet-root[data-size="lg"] .ios-sheet-panel {
+  --sheet-size: 520px;
+}
+
+[data-ui="ios26"].ios-sheet-root[data-size="full"] .ios-sheet-panel {
+  --sheet-size: 680px;
+}
+
+/* ── Grabber (phones only) ───────────────────────────────── */
+[data-ui="ios26"].ios-sheet-root .ios-sheet-grabber {
+  display: grid;
+  height: 22px;
+  flex: none;
+  place-items: center;
+  padding-top: 8px;
+  cursor: grab;
+  touch-action: none;
+}
+
+[data-ui="ios26"].ios-sheet-root .ios-sheet-grabber > span {
+  display: block;
+  width: 36px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+/* ── Header ──────────────────────────────────────────────── */
+[data-ui="ios26"].ios-sheet-root .ios-sheet-head {
+  display: flex;
+  min-height: 56px;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 10px 10px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+[data-ui="ios26"].ios-sheet-root .ios-sheet-head-text {
+  min-width: 0;
+  flex: 1;
+  padding-top: 6px;
+}
+
+[data-ui="ios26"].ios-sheet-root .ios-sheet-title {
+  color: var(--ink) !important;
+  font-family: var(--font-body) !important;
+  font-size: 17px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+  line-height: 22px !important;
+}
+
+[data-ui="ios26"].ios-sheet-root .ios-sheet-close {
+  display: inline-grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--muted);
+  transition:
+    background-color var(--motion-hover, 120ms) ease,
+    color var(--motion-hover, 120ms) ease;
+}
+
+[data-ui="ios26"].ios-sheet-root .ios-sheet-close:hover:not(:disabled) {
+  background: var(--active);
+  color: var(--ink);
+}
+
+[data-ui="ios26"].ios-sheet-root .ios-sheet-close:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+/* ── Body and footer ─────────────────────────────────────── */
+[data-ui="ios26"].ios-sheet-root .ios-sheet-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 20px;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+}
+
+[data-ui="ios26"].ios-sheet-root .ios-sheet-panel--with-footer .ios-sheet-body {
+  padding-bottom: 20px;
+}
+
+[data-ui="ios26"].ios-sheet-root .ios-sheet-footer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
+}
+
+[data-ui="ios26"].ios-sheet-root .ios-sheet-footer > * {
+  min-width: 0;
+}
+
+/* ── Desktop: centred dialog and side drawer ─────────────── */
+@media (min-width: 768px) {
+  [data-ui="ios26"].ios-sheet-root {
+    align-items: center;
+    padding: 24px;
+  }
+
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-panel {
+    width: min(var(--sheet-size), calc(100vw - 48px));
+    max-height: 86dvh;
+    border-radius: 20px;
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+    transition:
+      opacity var(--motion-ui, 200ms)
+        var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+      transform var(--motion-ui, 200ms)
+        var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+    will-change: auto;
+  }
+
+  [data-ui="ios26"].ios-sheet-root[data-phase="entered"] .ios-sheet-panel {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  [data-ui="ios26"].ios-sheet-root[data-phase="exit"] .ios-sheet-panel {
+    opacity: 0;
+    transform: translateY(4px) scale(0.99);
+    transition:
+      opacity var(--motion-fast, 160ms)
+        var(--motion-ease-in, cubic-bezier(0.4, 0, 1, 1)),
+      transform var(--motion-fast, 160ms)
+        var(--motion-ease-in, cubic-bezier(0.4, 0, 1, 1));
+  }
+
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-grabber {
+    display: none;
+  }
+
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-head {
+    min-height: 60px;
+    padding: 12px 12px 12px 24px;
+  }
+
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-head-text {
+    padding-top: 8px;
+  }
+
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-body {
+    padding: 24px;
+    padding-bottom: 24px;
+  }
+
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-footer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 12px 24px 16px;
+  }
+
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-footer > * {
+    flex: 0 0 auto;
+  }
+
+  /* Side drawer */
+  [data-ui="ios26"].ios-sheet-root[data-variant="side"] {
+    justify-content: flex-end;
+    padding: 0;
+  }
+
+  [data-ui="ios26"].ios-sheet-root[data-variant="side"] .ios-sheet-scrim {
+    background: rgb(0 0 0 / 0.24);
+  }
+
+  [data-ui="ios26"].ios-sheet-root[data-variant="side"] .ios-sheet-panel {
+    width: min(var(--sheet-size), 100vw);
+    height: 100dvh;
+    max-height: 100dvh;
+    border-width: 0 0 0 1px;
+    border-color: var(--line);
+    border-radius: 0;
+    box-shadow:
+      inset 1px 0 0 var(--glass-border),
+      -32px 0 80px -48px var(--glass-shadow);
+    opacity: 1;
+    transform: translateX(calc(100% + var(--sheet-drag-x, 0px)));
+    transition: transform var(--motion-sheet-in, 360ms)
+      var(--motion-ease-sheet, cubic-bezier(0.32, 0.72, 0, 1));
+  }
+
+  [data-ui="ios26"].ios-sheet-root[data-variant="side"][data-phase="entered"]
+    .ios-sheet-panel {
+    transform: translateX(var(--sheet-drag-x, 0px));
+  }
+
+  [data-ui="ios26"].ios-sheet-root[data-variant="side"][data-phase="exit"]
+    .ios-sheet-panel {
+    transform: translateX(calc(100% + var(--sheet-drag-x, 0px)));
+    transition: transform var(--motion-sheet-out, 240ms)
+      var(--motion-ease-in, cubic-bezier(0.4, 0, 1, 1));
+  }
+}
+
+/* ── Reduced motion: opacity only, final position ────────── */
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-panel {
+    opacity: 0;
+    transform: translateY(var(--sheet-drag-y, 0px));
+    transition: opacity 120ms ease;
+    will-change: auto;
+  }
+
+  [data-ui="ios26"].ios-sheet-root[data-variant="side"] .ios-sheet-panel {
+    opacity: 0;
+    transform: translateX(var(--sheet-drag-x, 0px));
+    transition: opacity 120ms ease;
+  }
+
+  [data-ui="ios26"].ios-sheet-root[data-phase="entered"] .ios-sheet-panel {
+    opacity: 1;
+  }
+
+  [data-ui="ios26"].ios-sheet-root[data-variant="side"][data-phase="entered"]
+    .ios-sheet-panel {
+    opacity: 1;
+  }
+
+  [data-ui="ios26"].ios-sheet-root[data-phase="exit"] .ios-sheet-panel {
+    opacity: 0;
+    transform: translateY(var(--sheet-drag-y, 0px));
+    transition: opacity 120ms ease;
+  }
+
+  [data-ui="ios26"].ios-sheet-root[data-variant="side"][data-phase="exit"]
+    .ios-sheet-panel {
+    opacity: 0;
+    transform: translateX(var(--sheet-drag-x, 0px));
+    transition: opacity 120ms ease;
+  }
+
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-scrim {
+    transition: opacity 120ms ease;
+  }
+}
+
+/* ── Opaque fallbacks ────────────────────────────────────── */
+@media (prefers-reduced-transparency: reduce) {
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-panel {
+    background: var(--surface);
+    border-color: var(--line-strong);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-panel {
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-head {
+    border-bottom-color: var(--ink);
+  }
+
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-footer {
+    border-top-color: var(--ink);
+  }
+}
+
+@media (forced-colors: active) {
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-panel {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-scrim {
+    background: Canvas !important;
+    opacity: 0.72 !important;
+  }
+
+  [data-ui="ios26"].ios-sheet-root[data-phase="entered"] .ios-sheet-scrim {
+    opacity: 0.72;
+  }
+
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-head,
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-footer {
+    border-color: CanvasText;
+  }
+
+  [data-ui="ios26"].ios-sheet-root .ios-sheet-grabber > span {
+    background: CanvasText;
+  }
+}

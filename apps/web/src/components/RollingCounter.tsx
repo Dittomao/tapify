@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
+import "./RollingCounter.css";
 
 /* ══ Rolling counter ══════════════════════════════════════
    A number between a minus and a plus. Every digit is a strip
@@ -100,16 +101,15 @@ const stillness = () =>
 
 const PLACES = 5;
 const MAX = 10 ** PLACES - 1;
-/* the window a digit is seen through, and the type in it */
-const CELL = 46;
+/* the visual window a digit is seen through; the hit target around
+   the stepper is 44px and is drawn by RollingCounter.css */
+const CELL = 32;
 /* a step of drag, px */
 const PX = 12;
-/* the slab's inset round the buttons */
-const PAD = 5;
-/* the buttons are upright keys the full height of the inside of
-   the box, the same height as the window the digits roll in, so
-   every edge of the box is the same 5px from something */
-const BTN = CELL;
+/* the stepper's visual rail has no internal padding */
+const PAD = 0;
+/* the keys are 44px wide; the rail is 32px tall */
+const BTN = 44;
 const H = BTN + PAD * 2;
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -124,7 +124,7 @@ export function RollingCounter({
   /* how much a spinning digit smears, 0..100 */
   blur = 50,
   /* the slab's corner, px */
-  corner = 16,
+  corner = 10,
   start = 95,
   /* Tapify: form-friendly bounds and a controlled value. */
   value: controlledValue,

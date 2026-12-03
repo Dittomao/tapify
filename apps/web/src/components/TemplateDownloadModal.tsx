@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, X } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { buildRedirectUrl, type QrLink } from '@tapify/core';
 import {
   DEFAULT_CARD_TEMPLATE_ID,
@@ -17,6 +17,7 @@ import { CardTemplatePicker } from './CardTemplatePicker';
 import { Button } from './ui/Button';
 import { Switch } from './ui/Switch';
 import { Generate } from './Generate';
+import { IosSheet } from './ui/IosSheet';
 
 interface TemplateDownloadModalProps {
   open: boolean;
@@ -46,7 +47,7 @@ export function TemplateDownloadModal({
   const selectedTemplate = getCardTemplateById(templateId);
   const sampleLink = links[0] ?? null;
   const previewKey =
-    open && sampleLink && selectedTemplate
+    sampleLink && selectedTemplate
       ? `${selectedTemplate.id}:${sampleLink.code}:${sampleLink.serial ?? ''}:${includeStamp ? '1' : '0'}`
       : '';
   const previewUri = previewState && previewState.key === previewKey ? previewState.uri : '';
@@ -54,18 +55,15 @@ export function TemplateDownloadModal({
   useEffect(() => {
     if (!open) return;
     setError(null);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !downloading) onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, downloading, onClose]);
+  }, [open]);
 
   useEffect(() => {
-    if (!open || !sampleLink || !selectedTemplate || !previewKey) {
+    if (!sampleLink || !selectedTemplate || !previewKey) {
       setPreviewState(null);
       return;
     }
+    /* Keep the last preview mounted through the sheet's exit. */
+    if (!open) return;
     let active = true;
     const redirectUrl = buildRedirectUrl(baseUrl || window.location.origin, sampleLink.code);
     const stampText = includeStamp ? sampleLink.code : null;
@@ -89,9 +87,11 @@ export function TemplateDownloadModal({
     };
   }, [open, sampleLink, selectedTemplate, baseUrl, includeStamp, previewKey]);
 
-  if (!open || links.length === 0) return null;
+  if (links.length === 0) return null;
 
   const isSingle = links.length === 1;
+  const progressPct =
+    progress && progress.total > 0 ? Math.min(1, progress.done / progress.total) : 0;
 
   const handleDownload = async () => {
     if (!selectedTemplate || links.length === 0) return;
@@ -135,52 +135,73 @@ export function TemplateDownloadModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Choose card template to download selected QR codes"
+    <IosSheet
+      open={open}
+      onClose={onClose}
+      variant="sheet"
+      size="lg"
+      dismissible={!downloading}
+      title="Download QR cards"
+      footer={
+        <>
+          <Button
+            variant="secondary"
+            onClick={onClose}
+            disabled={downloading}
+            className="min-h-11 w-full sm:min-h-9 sm:w-auto"
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => void handleDownload()}
+            disabled={downloading}
+            aria-busy={downloading || undefined}
+            className="min-h-11 w-full sm:min-h-9 sm:w-auto"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            {downloading && progress
+              ? isSingle
+                ? 'Rendering PNG…'
+                : `Rendering ${progress.done}/${progress.total}…`
+              : isSingle
+                ? 'Download card PNG'
+                : `Download ${links.length} cards (ZIP)`}
+          </Button>
+        </>
+      }
     >
-      <div
-        className="fixed inset-0 bg-black/40"
-        onClick={() => !downloading && onClose()}
-        aria-hidden="true"
-      />
-      <div className="relative z-10 max-h-[92dvh] w-full space-y-5 overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:max-w-xl sm:rounded-card sm:p-6 sm:pb-6">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold tracking-[-0.01em] text-ink">
-              Download QR cards
-            </h2>
-            <p className="mt-1 text-[13px] leading-5 text-muted">
-              Choose a physical card template.{' '}
-              {isSingle
-                ? 'One print-ready PNG will be downloaded.'
-                : 'All selected cards download as one ZIP with print-ready PNGs, SVGs and a manifest.'}
+      <div className="space-y-5">
+        <p className="text-[13px] leading-5 text-muted">
+          Choose a physical card template.{' '}
+          {isSingle
+            ? 'One print-ready PNG will be downloaded.'
+            : 'All selected cards download as one ZIP with print-ready PNGs, SVGs and a manifest.'}
+        </p>
+
+        <div className="ui-group overflow-hidden">
+          <div className="border-b border-line px-4 py-3">
+            <p className="text-[13px] font-medium text-ink">Card template</p>
+            <p className="mt-0.5 text-[12px] leading-5 text-muted">
+              {selectedTemplate?.name ?? 'Choose a template'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => !downloading && onClose()}
-            aria-label="Close download modal"
-            className="btn btn-ghost btn-icon -mr-2 -mt-1 shrink-0"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <div className="p-3">
+            <CardTemplatePicker
+              value={templateId}
+              onChange={(id) => {
+                if (id !== 'none') {
+                  setTemplateId(id);
+                  setSavedTemplateId(id);
+                }
+              }}
+              includePlainOption={false}
+              compact
+            />
+          </div>
         </div>
 
-        <CardTemplatePicker
-          value={templateId}
-          onChange={(id) => {
-            if (id !== 'none') {
-              setTemplateId(id);
-              setSavedTemplateId(id);
-            }
-          }}
-          includePlainOption={false}
-        />
-
-        <div className="grid grid-cols-1 items-center gap-4 rounded-card border border-line bg-raised p-4 sm:grid-cols-12">
+        <div className="grid grid-cols-1 items-center gap-4 rounded-[16px] border border-line bg-raised p-4 sm:grid-cols-12">
           <div className="flex justify-center sm:col-span-5">
             {previewUri ? (
               <Generate
@@ -191,12 +212,15 @@ export function TemplateDownloadModal({
                 auto
                 pace={2}
                 ripple={30}
-                corner={8}
+                corner={16}
                 actionLabel="Preview again"
-                className="w-40 max-w-[180px] sm:w-full"
+                className="w-full max-w-[190px]"
               />
             ) : (
-              <div className="skeleton aspect-square w-40 max-w-[180px] sm:w-full" />
+              <div
+                className="skeleton aspect-square w-full max-w-[190px]"
+                aria-busy="true"
+              />
             )}
           </div>
 
@@ -205,14 +229,14 @@ export function TemplateDownloadModal({
               <p className="text-[13px] font-medium text-ink">
                 {selectedTemplate?.name ?? 'Card template'}
               </p>
-              <p className="mt-0.5 font-mono text-[11px] text-muted">
+              <p className="mt-0.5 font-mono text-[11px] leading-4 text-muted">
                 {isSingle
                   ? `1 PNG · QR ID ${sampleLink?.code ?? ''}`
                   : `${links.length} PNG cards + SVGs + manifest.csv`}
               </p>
             </div>
 
-            <p className="max-h-20 overflow-y-auto rounded-[4px] border border-line bg-surface px-2.5 py-2 font-mono text-[11px] leading-5 text-muted">
+            <p className="max-h-20 overflow-y-auto rounded-[8px] border border-line bg-surface px-2.5 py-2 font-mono text-[11px] leading-5 text-muted">
               {links
                 .slice(0, 8)
                 .map((item) => item.code)
@@ -226,41 +250,39 @@ export function TemplateDownloadModal({
           </div>
         </div>
 
-        {error && (
+        {downloading && !isSingle ? (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[12px] text-muted">
+              <span>Rendering print files</span>
+              <span className="tabular-nums">
+                {progress?.done ?? 0} / {progress?.total ?? links.length}
+              </span>
+            </div>
+            <div
+              className="h-1.5 overflow-hidden rounded-full bg-active"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={progress?.total ?? links.length}
+              aria-valuenow={progress?.done ?? 0}
+              aria-label="Card render progress"
+            >
+              <div
+                className="h-full origin-left rounded-full bg-accent transition-transform duration-[var(--motion-ui,200ms)] ease-linear"
+                style={{ transform: `scaleX(${progressPct})` }}
+              />
+            </div>
+          </div>
+        ) : null}
+
+        {error ? (
           <p
-            className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[13px] text-negative-ink"
+            className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2 text-[13px] leading-5 text-negative-ink"
             role="alert"
           >
             {error}
           </p>
-        )}
-
-        <div className="flex flex-col-reverse items-stretch justify-end gap-2.5 pt-1 sm:flex-row sm:items-center">
-          <Button
-            variant="secondary"
-            onClick={onClose}
-            disabled={downloading}
-            className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => void handleDownload()}
-            disabled={downloading}
-            className="min-h-[44px] w-full sm:min-h-9 sm:w-auto"
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            {downloading && progress
-              ? isSingle
-                ? 'Rendering PNG…'
-                : `Rendering ${progress.done}/${progress.total}…`
-              : isSingle
-                ? 'Download card PNG'
-                : `Download ${links.length} cards (ZIP)`}
-          </Button>
-        </div>
+        ) : null}
       </div>
-    </div>
+    </IosSheet>
   );
 }

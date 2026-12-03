@@ -1,0 +1,142 @@
+/* ══ Generate — iOS framed preview ═══════════════════════════
+   The component owns its canvas reveal. These rules are only the
+   frame around that reveal: a square, uncropped print on a quiet
+   system surface, with the action control in the iOS glass idiom.
+   No second entrance animation is added here. */
+
+[data-ui="ios26"] .gen.ios-gen {
+  --fill-on: var(--ink);
+  --fill-slab: var(--surface);
+  --pane-edge: var(--line);
+  --font-ui: var(--font-body);
+  gap: 10px;
+}
+
+[data-ui="ios26"] .gen.ios-gen .gen-card {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+[data-ui="ios26"] .gen.ios-gen[data-variant="qr"] .gen-card {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+[data-ui="ios26"] .gen.ios-gen[data-variant="qr"] .gen-print {
+  object-fit: contain;
+}
+
+/* The one control over the print: glass, 44px high, out of the
+   way until the pointer or keyboard reaches the frame. */
+[data-ui="ios26"] .gen.ios-gen .gen-go {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 18px;
+  border: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: -0.005em;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--surface) 80%, white),
+    0 8px 20px -16px var(--glass-shadow);
+  transition:
+    opacity var(--motion-fast, 160ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    scale var(--motion-fast, 160ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    background-color var(--motion-hover, 120ms) ease;
+}
+
+[data-ui="ios26"] .gen.ios-gen .gen-go:hover:not(:disabled) {
+  scale: 0.97;
+}
+
+[data-ui="ios26"] .gen.ios-gen .gen-go:active:not(:disabled) {
+  scale: 0.96;
+  transition-duration: var(--motion-press, 120ms);
+}
+
+[data-ui="ios26"] .gen.ios-gen .gen-go:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow:
+    inset 0 1px 0 var(--glass-border),
+    0 0 0 1px color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+[data-ui="ios26"] .gen.ios-gen[data-made="true"]:not([data-loading="true"]) .gen-go {
+  background: var(--surface);
+}
+
+[data-ui="ios26"] .gen.ios-gen[data-made="true"]:not([data-loading="true"]) .gen-card:hover .gen-go,
+[data-ui="ios26"] .gen.ios-gen[data-made="true"]:not([data-loading="true"]) .gen-go:focus-visible {
+  opacity: 1;
+}
+
+[data-ui="ios26"] .gen.ios-gen .gen-pct {
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* ── Opaque fallbacks ─────────────────────────────────────── */
+@media (prefers-reduced-transparency: reduce) {
+  [data-ui="ios26"] .gen.ios-gen .gen-go,
+  [data-ui="ios26"] .gen.ios-gen .gen-pct {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  [data-ui="ios26"] .gen.ios-gen .gen-card {
+    box-shadow: 0 0 0 1px var(--ink);
+  }
+
+  [data-ui="ios26"] .gen.ios-gen .gen-go {
+    border-color: var(--ink);
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  [data-ui="ios26"] .gen.ios-gen .gen-card {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+
+  [data-ui="ios26"] .gen.ios-gen .gen-go,
+  [data-ui="ios26"] .gen.ios-gen .gen-pct {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ── Reduced motion ─────────────────────────────────────────
+   The JS settles to the finished print; the hover chrome may still
+   change colour without moving. */
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="ios26"] .gen.ios-gen .gen-go {
+    transition-property: opacity, background-color;
+  }
+
+  [data-ui="ios26"] .gen.ios-gen .gen-go:hover:not(:disabled),
+  [data-ui="ios26"] .gen.ios-gen .gen-go:active:not(:disabled) {
+    scale: 1;
+  }
+
+  [data-ui="ios26"] .gen.ios-gen .gen-pct {
+    transition: none;
+  }
+}

@@ -1,11 +1,16 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { DailySeriesPoint } from '@tapify/core';
 import { formatShortDay } from '../lib/format';
+import { cn } from '../lib/cn';
+import './ScanChart.css';
 
 interface ScanChartProps {
   data: DailySeriesPoint[];
   title: string;
   subtitle?: string;
+  /** Drop the outer grouped surface, for use inside another grouped panel. */
+  bare?: boolean;
+  className?: string;
 }
 
 /**
@@ -31,9 +36,18 @@ function buildScale(maxScans: number): { axisMax: number; ticks: number[] } {
   return { axisMax, ticks };
 }
 
-export function ScanChart({ data, title, subtitle }: ScanChartProps) {
+const reducedMotion = (): boolean =>
+  typeof window !== 'undefined' &&
+  Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+const STAGGER_MS = 24;
+
+export function ScanChart({ data, title, subtitle, bare = false, className }: ScanChartProps) {
   const chartTitleId = useId();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [revealed, setRevealed] = useState(reducedMotion);
+  const [staggering, setStaggering] = useState(false);
+  const hasRevealed = useRef(reducedMotion());
   const totalInRange = data.reduce((sum, point) => sum + point.scans, 0);
   const maxScans = Math.max(0, ...data.map((point) => point.scans));
   const { axisMax, ticks } = useMemo(() => buildScale(maxScans), [maxScans]);
@@ -42,46 +56,73 @@ export function ScanChart({ data, title, subtitle }: ScanChartProps) {
   const middle = data[Math.floor(data.length / 2)];
   const last = data[data.length - 1];
 
+  /* Reveal once, when the first data arrives. A refit or a filter
+     changes the fills in place; it never replays the stagger. */
+  useEffect(() => {
+    if (data.length === 0) {
+      hasRevealed.current = reducedMotion();
+      setRevealed(reducedMotion());
+      return;
+    }
+    if (hasRevealed.current) return;
+    hasRevealed.current = true;
+    if (reducedMotion()) {
+      setRevealed(true);
+      return;
+    }
+    setStaggering(true);
+    const frame = window.requestAnimationFrame(() => setRevealed(true));
+    const timer = window.setTimeout(
+      () => setStaggering(false),
+      400 + Math.min(data.length, 14) * STAGGER_MS + 120
+    );
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [data.length]);
+
   return (
-    <section className="panel" aria-labelledby={chartTitleId}>
-      <div className="panel-header items-baseline">
-        <div className="min-w-0">
-          <h2 id={chartTitleId} className="panel-title">
+    <section
+      className={cn('ios-chart', bare ? 'ios-chart--bare' : 'ui-group', className)}
+      aria-labelledby={chartTitleId}
+      data-bare={bare ? 'true' : undefined}
+    >
+      <div className="ios-chart__head">
+        <div className="ios-chart__heading">
+          <h2 id={chartTitleId} className="ios-chart__title">
             {title}
           </h2>
-          {subtitle && <p className="panel-desc">{subtitle}</p>}
+          {subtitle ? <p className="ios-chart__subtitle">{subtitle}</p> : null}
         </div>
-        <p className="ml-auto text-[12px] text-muted" aria-live="polite">
+        <p className="ios-chart__summary" aria-live="polite">
           {activePoint ? (
             <>
               {formatShortDay(activePoint.day)} ·{' '}
-              <span className="font-medium text-ink tabular-nums">{activePoint.scans}</span>{' '}
+              <span data-numeric="">{activePoint.scans}</span>{' '}
               {activePoint.scans === 1 ? 'scan' : 'scans'}
             </>
           ) : (
             <>
-              <span className="font-medium text-ink tabular-nums">{totalInRange.toLocaleString()}</span>{' '}
-              scans across {data.length} days
+              <span data-numeric="">{totalInRange.toLocaleString()}</span> scans across{' '}
+              {data.length} {data.length === 1 ? 'day' : 'days'}
             </>
           )}
         </p>
       </div>
 
-      <div className="panel-body pt-4">
+      <div className="ios-chart__body">
         {data.length === 0 ? (
-          <div className="empty-state min-h-[10rem]">
-            <p className="text-sm text-muted">No scan activity recorded yet.</p>
+          <div className="ios-chart__empty">
+            <p>No scan activity recorded yet.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3">
-            <div
-              className="relative h-[11.5rem] text-right text-[11px] leading-none text-faint tabular-nums"
-              aria-hidden="true"
-            >
+          <div className="ios-chart__grid">
+            <div className="ios-chart__axis" aria-hidden="true">
               {ticks.map((tick, index) => (
                 <span
                   key={`${tick}-${index}`}
-                  className="absolute right-0 -translate-y-1/2"
+                  className="ios-chart__tick"
                   style={{ top: `${(index / (ticks.length - 1)) * 100}%` }}
                 >
                   {tick}
@@ -89,62 +130,88 @@ export function ScanChart({ data, title, subtitle }: ScanChartProps) {
               ))}
             </div>
 
-            <div>
-              <div className="relative h-[11.5rem]">
+            <div className="ios-chart__plot-column">
+              <div className="ios-chart__plot">
                 {ticks.map((tick, index) => (
                   <div
                     key={`grid-${tick}-${index}`}
                     aria-hidden="true"
                     className={
                       index === ticks.length - 1
-                        ? 'absolute inset-x-0 bottom-0 border-t border-line-strong'
-                        : 'absolute inset-x-0 border-t border-chart-grid'
+                        ? 'ios-chart__gridline ios-chart__gridline--base'
+                        : 'ios-chart__gridline'
                     }
                     style={{ top: `${(index / (ticks.length - 1)) * 100}%` }}
                   />
                 ))}
 
-                <div className="absolute inset-0 flex items-end gap-[3px] sm:gap-1.5">
+                <div
+                  className="ios-chart__bars"
+                  data-revealed={revealed ? 'true' : 'false'}
+                  data-staggering={staggering ? 'true' : 'false'}
+                >
                   {data.map((point, index) => {
-                    const height =
-                      point.scans > 0 ? Math.max(2, (point.scans / axisMax) * 100) : 0;
+                    const ratio = axisMax > 0 ? Math.min(1, point.scans / axisMax) : 0;
                     const isActive = hoveredIdx === index;
+                    const isZero = point.scans === 0;
+                    const edge =
+                      index === 0 ? 'start' : index === data.length - 1 ? 'end' : 'middle';
                     return (
                       <button
                         key={point.day}
                         type="button"
+                        className="ios-chart__bar"
+                        data-active={isActive ? 'true' : undefined}
+                        data-zero={isZero ? 'true' : undefined}
+                        data-edge={edge}
                         onMouseEnter={() => setHoveredIdx(index)}
                         onMouseLeave={() => setHoveredIdx(null)}
                         onFocus={() => setHoveredIdx(index)}
                         onBlur={() => setHoveredIdx(null)}
-                        onClick={() => setHoveredIdx((current) => (current === index ? null : index))}
-                        aria-label={`${formatShortDay(point.day)}: ${point.scans} scans`}
-                        className="group relative flex h-full flex-1 items-end justify-center"
+                        onClick={() =>
+                          setHoveredIdx((current) => (current === index ? null : index))
+                        }
+                        aria-label={`${formatShortDay(point.day)}: ${point.scans} ${
+                          point.scans === 1 ? 'scan' : 'scans'
+                        }`}
+                        style={
+                          {
+                            '--bar-ratio': ratio,
+                            '--bar-delay': `${Math.min(index, 13) * STAGGER_MS}ms`,
+                          } as CSSProperties
+                        }
                       >
-                        <span
-                          className={`w-full max-w-[30px] rounded-t-[2px] transition-colors duration-150 ${
-                            point.scans === 0
-                              ? 'bg-line'
-                              : isActive
-                                ? 'bg-accent'
-                                : 'bg-accent/75 group-hover:bg-accent'
-                          }`}
-                          style={{ height: `${height}%` }}
-                        />
-                        {isActive && (
-                          <span className="pointer-events-none absolute bottom-full mb-1 whitespace-nowrap rounded-[4px] bg-ink px-1.5 py-0.5 text-[10px] font-medium text-canvas">
-                            {point.scans}
+                        <span className="ios-chart__track" aria-hidden="true">
+                          <span
+                            className="ios-chart__fill"
+                            style={
+                              isZero
+                                ? { transform: 'scaleY(0)', transition: 'none' }
+                                : undefined
+                            }
+                          />
+                        </span>
+                        {isActive ? (
+                          <span className="ios-chart__tip" aria-hidden="true">
+                            <span className="ios-chart__tip-day">
+                              {formatShortDay(point.day)}
+                            </span>
+                            <span className="ios-chart__tip-value">
+                              {point.scans} {point.scans === 1 ? 'scan' : 'scans'}
+                            </span>
                           </span>
-                        )}
+                        ) : null}
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              <div className="mt-2 flex justify-between text-[11px] text-faint tabular-nums">
+              <div className="ios-chart__days" aria-hidden="true">
                 <span>{first ? formatShortDay(first.day) : ''}</span>
-                <span className="hidden sm:inline">{middle ? formatShortDay(middle.day) : ''}</span>
+                <span className="ios-chart__day-middle">
+                  {middle ? formatShortDay(middle.day) : ''}
+                </span>
                 <span>{last ? formatShortDay(last.day) : ''}</span>
               </div>
             </div>
