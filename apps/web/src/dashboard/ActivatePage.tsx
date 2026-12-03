@@ -1,18 +1,25 @@
-﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  Link2,
+  Loader2,
+  QrCode,
+  User,
+  type LucideIcon,
+} from 'lucide-react';
 import { validateDestinationUrl, validateProfileInput, type ProfileInput } from '@tapify/core';
 import { api, type PublicQrResponse } from '../lib/api';
 import { Link } from '../lib/router';
 import { PublicShell } from '../components/PublicShell';
 import { RedirectRoute } from '../components/RedirectRoute';
 import { ProfileEditor, emptyProfileInput } from '../components/ProfileEditor';
-import { Badge } from '../components/ui/Badge';
+import { Badge, type BadgeTone } from '../components/ui/Badge';
 import { Button, buttonClass } from '../components/ui/Button';
 import { LabelInput } from '../components/ui/LabelInput';
 import { useToast } from '../components/ui/ToastStack';
-
-const ACTION_CLASS = 'min-h-[44px] w-full sm:min-h-10';
-const TITLE_CLASS = 'mt-6 text-[1.75rem] leading-[1.1] text-ink';
+import './ActivatePage.css';
 
 interface ActivatePageProps {
   code: string;
@@ -22,12 +29,56 @@ interface ActivatePageProps {
 
 type SetupMode = 'redirect' | 'profile';
 
+const SETUP_ORDER: SetupMode[] = ['redirect', 'profile'];
+
+const SETUP_CHOICES: Array<{
+  id: SetupMode;
+  title: string;
+  description: string;
+  icon: LucideIcon;
+}> = [
+  {
+    id: 'redirect',
+    title: 'Redirect to a link',
+    description: 'One destination URL. Every scan opens it directly.',
+    icon: Link2,
+  },
+  {
+    id: 'profile',
+    title: 'Create a profile page',
+    description: 'A hosted page with your links, socials and contact details.',
+    icon: User,
+  },
+];
+
+const ACTION_CLASS = 'act-action';
+
+function ActivateHead({
+  kicker,
+  tone,
+  label,
+}: {
+  kicker: string;
+  tone: BadgeTone;
+  label: string;
+}) {
+  return (
+    <header className="act-head">
+      <span className="act-kicker">{kicker}</span>
+      <Badge tone={tone} dot>
+        {label}
+      </Badge>
+    </header>
+  );
+}
+
 export function ActivatePage({ code, authenticated }: ActivatePageProps) {
   const { toast } = useToast();
   const [info, setInfo] = useState<PublicQrResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [mode, setMode] = useState<SetupMode>('redirect');
+  const [modeInteracted, setModeInteracted] = useState(false);
   const [destinationUrl, setDestinationUrl] = useState('');
   const [label, setLabel] = useState('');
   const [profile, setProfile] = useState<ProfileInput>(() => emptyProfileInput());
@@ -42,6 +93,12 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
     profileUrl?: string;
   } | null>(null);
 
+  const successTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const choiceRefs = useRef<Record<SetupMode, HTMLButtonElement | null>>({
+    redirect: null,
+    profile: null,
+  });
+
   useEffect(() => {
     if (!activatedResult) return;
     toast({
@@ -50,6 +107,17 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
       tone: 'success',
     });
   }, [activatedResult, toast]);
+
+  // Bring the success state into view and move focus to its heading. The
+  // profile editor can leave the reader deep in a long form.
+  useEffect(() => {
+    if (!activatedResult) return;
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    const frame = window.requestAnimationFrame(() => {
+      successTitleRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activatedResult]);
 
   const loadStatus = useCallback(async () => {
     setLoading(true);
@@ -70,6 +138,8 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
     setLabel('');
     setProfile(emptyProfileInput());
     setError(null);
+    setMode('redirect');
+    setModeInteracted(false);
     void loadStatus();
   }, [loadStatus]);
 
@@ -79,6 +149,47 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
   }, [destinationUrl]);
 
   const destinationInvalid = Boolean(destinationUrl.trim() && urlCheck && !urlCheck.valid);
+
+  const chooseMode = useCallback(
+    (next: SetupMode, focus = false) => {
+      if (submitting) return;
+      if (next !== mode) setModeInteracted(true);
+      setMode(next);
+      setError(null);
+      if (focus) choiceRefs.current[next]?.focus();
+    },
+    [mode, submitting]
+  );
+
+  const handleChoiceKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const { key } = event;
+    if (
+      key !== 'ArrowRight' &&
+      key !== 'ArrowDown' &&
+      key !== 'ArrowLeft' &&
+      key !== 'ArrowUp' &&
+      key !== 'Home' &&
+      key !== 'End'
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    const currentIndex = SETUP_ORDER.indexOf(mode);
+    let nextIndex: number;
+
+    if (key === 'Home') {
+      nextIndex = 0;
+    } else if (key === 'End') {
+      nextIndex = SETUP_ORDER.length - 1;
+    } else {
+      const step = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1;
+      nextIndex = (currentIndex + step + SETUP_ORDER.length) % SETUP_ORDER.length;
+    }
+
+    const next = SETUP_ORDER[nextIndex];
+    if (next) chooseMode(next, true);
+  };
 
   const handleCopyProfileLink = async () => {
     if (!activatedResult?.profileUrl) return;
@@ -98,7 +209,13 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
     if (mode === 'redirect') {
       const check = validateDestinationUrl(destinationUrl);
       if (!check.valid) {
-        setError(check.error ?? 'Enter a valid https:// destination URL.');
+        // A typed URL already shows its own field error. Keep the banner for
+        // the empty case and for activation failures so the same sentence is
+        // not printed twice, and put focus on the field that needs a fix.
+        if (!destinationUrl.trim()) {
+          setError(check.error ?? 'Enter a valid https:// destination URL.');
+        }
+        document.getElementById('activate-destination')?.focus();
         return;
       }
     } else {
@@ -145,99 +262,124 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
     }
   };
 
-  return (
-    <PublicShell className="max-w-lg">
-      <div className="panel p-5 sm:p-7">
-        {loading ? (
-          <div role="status">
-            <h1 className="sr-only">Loading card</h1>
-            <span className="sr-only">Loading card statusâ€¦</span>
-            <div className="space-y-5">
-              <div className="skeleton h-5 w-36" />
-              <div className="skeleton h-9 w-full" />
-              <div className="space-y-2">
-                <div className="skeleton h-7 w-56" />
-                <div className="skeleton h-4 w-full" />
-                <div className="skeleton h-4 w-4/5" />
-              </div>
-              <div className="space-y-2">
-                <div className="skeleton h-3.5 w-20" />
-                <div className="skeleton h-11 w-full" />
-                <div className="skeleton h-3.5 w-64" />
-              </div>
-              <div className="skeleton h-11 w-full" />
-            </div>
+  const displayCode = (info?.code ?? code).toUpperCase();
+
+  if (loading) {
+    return (
+      <PublicShell className="act-shell">
+        <div className="act-card act-card--loading" role="status" aria-busy="true">
+          <h1 className="sr-only">Loading card</h1>
+          <span className="sr-only">Loading card status…</span>
+          <div className="act-loading-head" aria-hidden="true">
+            <span className="skeleton act-sk-kicker" />
+            <span className="skeleton act-sk-chip" />
           </div>
-        ) : activatedResult ? (
-          <div>
-            <Badge tone="positive" dot>
-              {activatedResult.destinationType === 'profile' ? 'Profile page live' : 'Activated'}
-            </Badge>
-            {activatedResult.destinationType === 'profile' ? (
-              <div className="mt-4 rounded-control border border-line bg-raised px-3 py-2.5">
-                <p className="text-[11px] font-medium text-muted">Profile page</p>
-                <div className="mt-1 flex items-center justify-between gap-2">
-                  <p className="min-w-0 flex-1 font-mono text-[13px] break-all text-ink">
-                    {activatedResult.profileUrl}
-                  </p>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void handleCopyProfileLink()}
-                    aria-label={
-                      copiedProfileLink ? 'Profile link copied' : 'Copy profile link'
-                    }
-                    className="shrink-0"
-                  >
-                    {copiedProfileLink ? (
-                      <Check className="h-3.5 w-3.5 text-positive" aria-hidden="true" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    {copiedProfileLink ? 'Copied' : 'Copy'}
-                  </Button>
-                </div>
-              </div>
-            ) : (
+          <div className="act-body" aria-hidden="true">
+            <span className="skeleton act-sk-route" />
+            <span className="skeleton act-sk-title" />
+            <span className="skeleton act-sk-title act-sk-title-short" />
+            <div className="act-sk-copy">
+              <span className="skeleton act-sk-line" />
+              <span className="skeleton act-sk-line act-sk-line-short" />
+            </div>
+            <span className="skeleton act-sk-label" />
+            <span className="skeleton act-sk-field" />
+          </div>
+          <div className="act-foot" aria-hidden="true">
+            <span className="skeleton act-sk-action" />
+          </div>
+        </div>
+      </PublicShell>
+    );
+  }
+
+  if (activatedResult) {
+    const isProfile = activatedResult.destinationType === 'profile';
+    const profileHref =
+      activatedResult.profileUrl ?? `/p/${encodeURIComponent(activatedResult.code)}`;
+
+    return (
+      <PublicShell className="act-shell">
+        <div className="act-card act-card--success">
+          <ActivateHead kicker="First scan" tone="positive" label="Active" />
+          <div className="act-body">
+            <div className="act-route-trace">
               <RedirectRoute
-                className="mt-4"
                 code={activatedResult.code}
-                destination={activatedResult.destinationUrl}
+                destination={
+                  isProfile ? `/p/${activatedResult.code}` : activatedResult.destinationUrl
+                }
                 status="active"
               />
-            )}
-            <h1 className={TITLE_CLASS}>
-              {activatedResult.destinationType === 'profile'
-                ? 'Profile page activated'
-                : 'Card activated'}
-            </h1>
-            <p className="mt-2 text-sm leading-6 text-muted">
-              Every scan of{' '}
-              <span className="mono-id text-ink">/q/{activatedResult.code}</span> now opens{' '}
-              {activatedResult.destinationType === 'profile'
-                ? 'your profile page.'
-                : 'this destination.'}
+            </div>
+
+            <div className="act-success-heading">
+              <span className="act-success-mark" aria-hidden="true">
+                <Check strokeWidth={2.4} />
+              </span>
+              <h1
+                ref={successTitleRef}
+                tabIndex={-1}
+                className="act-title act-title--success"
+              >
+                {isProfile ? 'Profile page activated' : 'Card activated'}
+              </h1>
+            </div>
+
+            <p className="act-lede">
+              Every scan of <span className="act-code-inline">/q/{activatedResult.code}</span> now
+              opens {isProfile ? 'your profile page.' : 'the destination above.'}
             </p>
-            {activatedResult.destinationType === 'redirect' && (
-              <div className="mt-3 rounded-control border border-line bg-raised px-3.5 py-3">
-                <p className="text-[11px] font-medium text-muted">Destination</p>
-                <p className="mt-1 font-mono text-[13px] leading-5 break-all text-ink">
-                  {activatedResult.destinationUrl}
-                </p>
+
+            {isProfile && (
+              <div className="act-profile-link">
+                <div className="act-profile-copy">
+                  <span className="act-profile-label">Profile page</span>
+                  <a
+                    href={profileHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="act-profile-url"
+                    title={profileHref}
+                  >
+                    {profileHref}
+                  </a>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleCopyProfileLink()}
+                  aria-label={copiedProfileLink ? 'Profile link copied' : 'Copy profile link'}
+                  className="act-profile-copy-button"
+                >
+                  {copiedProfileLink ? (
+                    <Check className="act-copy-icon" aria-hidden="true" />
+                  ) : (
+                    <Copy className="act-copy-icon" aria-hidden="true" />
+                  )}
+                  {copiedProfileLink ? 'Copied' : 'Copy'}
+                </Button>
               </div>
             )}
-            <div className="mt-6 flex flex-col gap-2.5">
+          </div>
+
+          <footer className="act-foot">
+            <div className="act-actions">
               <a
                 href={
-                  activatedResult.destinationType === 'profile'
+                  isProfile
                     ? `/p/${encodeURIComponent(activatedResult.code)}`
                     : `/q/${encodeURIComponent(activatedResult.code)}`
                 }
                 target="_blank"
                 rel="noopener noreferrer"
-                className={buttonClass({ variant: 'primary', size: 'lg', className: ACTION_CLASS })}
+                className={buttonClass({
+                  variant: 'primary',
+                  size: 'lg',
+                  className: ACTION_CLASS,
+                })}
               >
-                {activatedResult.destinationType === 'profile' ? 'Open profile page' : 'Test redirect'}
+                {isProfile ? 'Open profile page' : 'Test redirect'}
               </a>
               {authenticated && (
                 <Link
@@ -252,65 +394,96 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
                 </Link>
               )}
             </div>
-            <p className="mt-4 border-t border-line pt-3 text-[12px] leading-5 text-faint">
-              Later edits happen only in the dashboard.
-            </p>
-          </div>
-        ) : !info || info.status === 'not_found' ? (
-          <div>
-            <Badge tone="neutral" dot>
-              Code not found
-            </Badge>
-            <div className="mt-4 flex flex-wrap items-center gap-2 rounded-control border border-line bg-raised px-3 py-2">
-              <span className="text-[11px] font-medium text-muted">Scanned route</span>
-              <span className="mono-id text-[12px] text-ink">/q/{code.toUpperCase()}</span>
+            <p className="act-note">Later edits happen only in the dashboard.</p>
+          </footer>
+        </div>
+      </PublicShell>
+    );
+  }
+
+  if (!info || info.status === 'not_found') {
+    return (
+      <PublicShell className="act-shell">
+        <div className="act-card">
+          <ActivateHead kicker="Card status" tone="neutral" label="Not found" />
+          <div className="act-body">
+            <div className="act-code-row">
+              <QrCode className="act-code-icon" aria-hidden="true" />
+              <span className="act-code-label">Scanned code</span>
+              <span className="act-code-value">/q/{displayCode}</span>
             </div>
-            <h1 className={TITLE_CLASS}>Card not found</h1>
-            <p className="mt-2 text-sm leading-6 text-muted">
+            <h1 className="act-title">Card not found</h1>
+            <p className="act-lede">
               No card matches this code. Check the printed label or contact the card issuer.
             </p>
-            {authenticated && (
-              <div className="mt-6">
+          </div>
+          <footer className="act-foot">
+            <div className="act-actions">
+              {authenticated ? (
                 <Link
                   to="/admin"
                   className={buttonClass({
-                    variant: 'secondary',
+                    variant: 'primary',
                     size: 'lg',
                     className: ACTION_CLASS,
                   })}
                 >
                   Back to dashboard
                 </Link>
-              </div>
-            )}
-          </div>
-        ) : info.status === 'active' ? (
-          <div>
-            <Badge tone="positive" dot>
-              This card is already active
-            </Badge>
+              ) : (
+                <Link
+                  to="/"
+                  className={buttonClass({
+                    variant: 'primary',
+                    size: 'lg',
+                    className: ACTION_CLASS,
+                  })}
+                >
+                  Go to Tapify home
+                </Link>
+              )}
+            </div>
+          </footer>
+        </div>
+      </PublicShell>
+    );
+  }
+
+  if (info.status === 'active') {
+    const isProfile = info.destinationType === 'profile';
+
+    return (
+      <PublicShell className="act-shell">
+        <div className="act-card">
+          <ActivateHead kicker="Card status" tone="positive" label="Active" />
+          <div className="act-body">
             <RedirectRoute
-              className="mt-4"
               code={info.code}
-              destination={info.destinationType === 'profile' ? `/p/${info.code}` : 'Set'}
+              destination={isProfile ? `/p/${info.code}` : 'Active'}
               status="active"
             />
-            <h1 className={TITLE_CLASS}>No setup needed</h1>
-            <p className="mt-2 text-sm leading-6 text-muted">
-              {info.destinationType === 'profile'
+            <h1 className="act-title">No setup needed</h1>
+            <p className="act-lede">
+              {isProfile
                 ? 'Every scan already opens this profile page. To change it, use the dashboard.'
                 : 'Every scan already redirects. To change where this card sends people, use the dashboard.'}
             </p>
-            <div className="mt-6 flex flex-col gap-2.5">
+          </div>
+          <footer className="act-foot">
+            <div className="act-actions">
               <a
                 href={
-                  info.destinationType === 'profile'
+                  isProfile
                     ? `/p/${encodeURIComponent(info.code)}`
                     : `/q/${encodeURIComponent(info.code)}`
                 }
-                className={buttonClass({ variant: 'primary', size: 'lg', className: ACTION_CLASS })}
+                className={buttonClass({
+                  variant: 'primary',
+                  size: 'lg',
+                  className: ACTION_CLASS,
+                })}
               >
-                {info.destinationType === 'profile' ? 'Open profile page' : 'Continue to destination'}
+                {isProfile ? 'Open profile page' : 'Continue to destination'}
               </a>
               {authenticated && (
                 <Link
@@ -325,158 +498,181 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
                 </Link>
               )}
             </div>
-          </div>
-        ) : info.status === 'disabled' ? (
-          <div>
-            <Badge tone="neutral" dot>
-              Card disabled
-            </Badge>
+          </footer>
+        </div>
+      </PublicShell>
+    );
+  }
+
+  if (info.status === 'disabled') {
+    return (
+      <PublicShell className="act-shell">
+        <div className="act-card">
+          <ActivateHead kicker="Card status" tone="warning" label="Disabled" />
+          <div className="act-body">
             <RedirectRoute
-              className="mt-4"
               code={info.code}
               destination="Paused"
               status="disabled"
             />
-            <h1 className={TITLE_CLASS}>This card is disabled</h1>
-            <p className="mt-2 text-sm leading-6 text-muted">
-              The administrator disabled this card, so scans do not open its destination. Contact the
-              card issuer if this is unexpected.
+            <h1 className="act-title">This card is disabled</h1>
+            <p className="act-lede">
+              The administrator disabled this card, so scans do not open its destination. Contact
+              the card issuer if this is unexpected.
             </p>
-            {authenticated && (
-              <div className="mt-6">
+          </div>
+          <footer className="act-foot">
+            <div className="act-actions">
+              {authenticated ? (
                 <Link
                   to="/admin"
                   className={buttonClass({
-                    variant: 'secondary',
+                    variant: 'primary',
                     size: 'lg',
                     className: ACTION_CLASS,
                   })}
                 >
                   Back to dashboard
                 </Link>
-              </div>
-            )}
-          </div>
-        ) : (
-          // Unassigned card: first-scan setup is open; choose one destination type.
-          <form onSubmit={handleActivate} className="space-y-5" noValidate>
-            <div>
-              <Badge tone="warning" dot>
-                Card not configured
-              </Badge>
-              <RedirectRoute
-                className="mt-4"
-                code={info.code}
-                destination="Not set"
-                status="unassigned"
-              />
-              <h1 className={TITLE_CLASS}>Set up this card</h1>
-              <p className="mt-2 text-sm leading-6 text-muted">
-                This is the first scan. Choose where{' '}
-                <span className="mono-id text-ink">/q/{info.code}</span> should send people.
-              </p>
+              ) : (
+                <Link
+                  to="/"
+                  className={buttonClass({
+                    variant: 'primary',
+                    size: 'lg',
+                    className: ACTION_CLASS,
+                  })}
+                >
+                  Go to Tapify home
+                </Link>
+              )}
+            </div>
+          </footer>
+        </div>
+      </PublicShell>
+    );
+  }
+
+  // Unassigned card: first-scan setup is open; choose one destination type.
+  return (
+    <PublicShell className="act-shell">
+      <div className="act-card">
+        <ActivateHead kicker="First scan" tone="warning" label="Not configured" />
+        <form onSubmit={handleActivate} noValidate aria-busy={submitting}>
+          <div className="act-body">
+            <RedirectRoute
+              code={info.code}
+              destination="Not set"
+              status="unassigned"
+            />
+
+            <h1 className="act-title">Set up this card</h1>
+            <p className="act-lede">
+              This is the first scan. Choose where{' '}
+              <span className="act-code-inline">/q/{info.code}</span> should send people.
+            </p>
+
+            <div
+              className="act-choice-group"
+              role="radiogroup"
+              aria-label="Destination type"
+              onKeyDown={handleChoiceKeyDown}
+            >
+              {SETUP_CHOICES.map((choice) => {
+                const selected = mode === choice.id;
+                const Icon = choice.icon;
+                return (
+                  <button
+                    key={choice.id}
+                    ref={(node) => {
+                      choiceRefs.current[choice.id] = node;
+                    }}
+                    id={`activate-choice-${choice.id}`}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    tabIndex={selected ? 0 : -1}
+                    disabled={submitting}
+                    data-selected={selected ? 'true' : undefined}
+                    onClick={() => chooseMode(choice.id)}
+                    className="act-choice"
+                  >
+                    <span className="act-choice-icon" aria-hidden="true">
+                      <Icon />
+                    </span>
+                    <span className="act-choice-copy">
+                      <span className="act-choice-title">{choice.title}</span>
+                      <span className="act-choice-desc">{choice.description}</span>
+                    </span>
+                    <span className="act-choice-radio" aria-hidden="true">
+                      <Check />
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Destination type">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={mode === 'redirect'}
-                onClick={() => {
-                  setMode('redirect');
-                  setError(null);
-                }}
-                className={`rounded-card border p-4 text-left transition-colors ${
-                  mode === 'redirect'
-                    ? 'border-accent bg-accent-soft'
-                    : 'border-line bg-surface hover:border-line-strong'
-                }`}
-              >
-                <span className="block text-[13px] font-semibold text-ink">Redirect to a link</span>
-                <span className="mt-1 block text-[12px] leading-5 text-muted">
-                  One destination URL. Every scan opens it directly.
-                </span>
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={mode === 'profile'}
-                onClick={() => {
-                  setMode('profile');
-                  setError(null);
-                }}
-                className={`rounded-card border p-4 text-left transition-colors ${
-                  mode === 'profile'
-                    ? 'border-accent bg-accent-soft'
-                    : 'border-line bg-surface hover:border-line-strong'
-                }`}
-              >
-                <span className="block text-[13px] font-semibold text-ink">Create a profile page</span>
-                <span className="mt-1 block text-[12px] leading-5 text-muted">
-                  A hosted page with your links, socials, and contact details.
-                </span>
-              </button>
-            </div>
-
-            <div>
+            <div className="act-fields">
               <LabelInput
                 id="activate-label"
+                variant="ios"
                 label="Card name (optional)"
                 type="text"
                 value={label}
                 onChange={setLabel}
                 maxLength={120}
+                disabled={submitting}
+                hint="A name helps you find this card in the dashboard."
               />
-            </div>
 
-            {mode === 'redirect' ? (
-              <div>
-                <LabelInput
-                  id="activate-destination"
-                  label="Destination URL"
-                  type="url"
-                  required
-                  value={destinationUrl}
-                  onChange={setDestinationUrl}
-                  invalid={destinationInvalid}
-                  describedBy={
-                    destinationInvalid
-                      ? 'activate-destination-hint activate-destination-error'
-                      : 'activate-destination-hint'
-                  }
-                />
-                <p id="activate-destination-hint" className="hint">
-                  HTTPS only. You can change this later from the dashboard.
-                </p>
-                {destinationInvalid && (
-                  <p
-                    id="activate-destination-error"
-                    className="mt-1.5 text-[12px] leading-5 text-negative-ink"
-                    role="alert"
-                  >
-                    {urlCheck?.error ?? 'Enter a valid https:// destination URL.'}
-                  </p>
+              <div
+                key={mode}
+                className={`act-form-swap${modeInteracted ? ' act-form-swap--animate' : ''}`}
+              >
+                {mode === 'redirect' ? (
+                  <LabelInput
+                    id="activate-destination"
+                    variant="ios"
+                    label="Destination URL"
+                    type="url"
+                    inputMode="url"
+                    required
+                    value={destinationUrl}
+                    onChange={setDestinationUrl}
+                    invalid={destinationInvalid}
+                    disabled={submitting}
+                    placeholder="https://example.com"
+                    autoComplete="url"
+                    hint="HTTPS only. You can change this later from the dashboard."
+                    error={
+                      destinationInvalid
+                        ? (urlCheck?.error ?? 'Enter a valid https:// destination URL.')
+                        : undefined
+                    }
+                  />
+                ) : (
+                  <ProfileEditor
+                    key={info.code}
+                    value={profile}
+                    onChange={setProfile}
+                    disabled={submitting}
+                  />
                 )}
               </div>
-            ) : (
-              <ProfileEditor
-                key={info.code}
-                value={profile}
-                onChange={setProfile}
-                disabled={submitting}
-              />
-            )}
+            </div>
 
             {error && (
-              <p
-                role="alert"
-                className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2.5 text-[13px] leading-5 text-negative-ink"
-              >
-                <span className="font-medium">Card not activated.</span> {error}
+              <p key={error} role="alert" className="act-error">
+                <AlertCircle className="act-error-icon" aria-hidden="true" />
+                <span>
+                  <strong>Card not activated.</strong> {error}
+                </span>
               </p>
             )}
+          </div>
 
-            <div className="flex flex-col gap-2.5">
+          <footer className="act-foot">
+            <div className="act-actions">
               <Button
                 type="submit"
                 variant="primary"
@@ -484,8 +680,9 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
                 disabled={submitting}
                 className={ACTION_CLASS}
               >
+                {submitting && <Loader2 className="act-spinner" aria-hidden="true" />}
                 {submitting
-                  ? 'Activatingâ€¦'
+                  ? 'Activating…'
                   : mode === 'profile'
                     ? 'Activate profile page'
                     : 'Activate card'}
@@ -503,10 +700,9 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
                 </Link>
               )}
             </div>
-          </form>
-        )}
+          </footer>
+        </form>
       </div>
     </PublicShell>
   );
 }
-

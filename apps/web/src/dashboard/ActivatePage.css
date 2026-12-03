@@ -1,0 +1,754 @@
+/* Activation — iOS 26 first-scan setup.
+   Page-scoped styles for /activate/:code only. Colors and geometry read from
+   the shared iOS 26 scope, with product fallbacks for older shells. */
+
+.act-shell {
+  width: 100%;
+  max-width: 520px;
+}
+
+/* The public shell's default content cap (560px) is more specific than a
+   single page class; keep the activation group at 520 without touching the
+   shell. */
+[data-ui="ios26"] .ui-public-content.act-shell {
+  max-width: 520px;
+}
+
+.act-card {
+  --act-surface: var(--surface, #ffffff);
+  --act-raised: var(--raised, #f7f7fa);
+  --act-line: var(--line, #d1d1d6);
+  --act-line-strong: var(--line-strong, #c7c7cc);
+  --act-ink: var(--ink, #000000);
+  --act-muted: var(--muted, #545456);
+  --act-accent: var(--accent, #0f766e);
+  --act-accent-soft: var(--accent-soft, #d9f3ee);
+  --act-accent-ink: var(--accent-ink, #064e45);
+  --act-positive: var(--positive, #1f7a36);
+  --act-positive-soft: var(--positive-soft, #dff5e5);
+  --act-negative: var(--negative, #d70015);
+  --act-negative-soft: var(--negative-soft, #ffe5e7);
+  --act-negative-ink: var(--negative-ink, #5c0011);
+  --act-boundary: color-mix(in srgb, var(--act-line-strong) 50%, var(--act-muted));
+  /* The activation brief fixes choice selection at 140ms; no shared token. */
+  --act-choice-select: 140ms;
+
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  border: 1px solid var(--act-line);
+  border-radius: var(--radius-xl, 26px);
+  background: var(--act-surface);
+  box-shadow: inset 0 1px 0 var(--glass-border, rgb(255 255 255 / 0.55));
+  color: var(--act-ink);
+}
+
+:root[data-theme="dark"] .act-card {
+  box-shadow: inset 0 1px 0 var(--glass-border, rgb(255 255 255 / 0.08));
+}
+
+/* Header ------------------------------------------------------------------ */
+
+.act-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--act-line);
+}
+
+.act-kicker {
+  color: var(--act-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* Body -------------------------------------------------------------------- */
+
+.act-body {
+  padding: 22px 20px 20px;
+}
+
+.act-title {
+  margin: 0;
+  color: var(--act-ink);
+  font-family: var(--font-body);
+  font-size: 1.625rem;
+  font-weight: 700 !important;
+  letter-spacing: -0.022em !important;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.act-title:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--act-accent);
+  outline-offset: 4px;
+}
+
+.act-lede {
+  margin: 8px 0 0;
+  color: var(--act-muted);
+  font-size: 0.9375rem;
+  line-height: 22px;
+  text-wrap: pretty;
+}
+
+.act-body > .ios-route + .act-title,
+.act-body > .act-code-row + .act-title {
+  margin-top: 18px;
+}
+
+.act-code-inline {
+  color: var(--act-ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* The route strip is the first block after the header. */
+.act-body > .ios-route,
+.act-body > .act-route-trace > .ios-route {
+  margin-top: 0;
+}
+
+/* At 390 the shared strip has just enough room to clip "Not set". A tighter
+   inset and gap keep the whole route on one line without hiding a part. */
+@media (max-width: 430px) {
+  .act-body .ios-route {
+    column-gap: 4px;
+    padding-right: 9px;
+    padding-left: 9px;
+  }
+}
+
+/* Choice cards ------------------------------------------------------------ */
+
+.act-choice-group {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.act-choice {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 18px;
+  gap: 10px;
+  align-items: start;
+  width: 100%;
+  min-height: 88px;
+  padding: 12px;
+  border: 1.5px solid var(--act-boundary);
+  border-radius: var(--radius-md, 14px);
+  appearance: none;
+  background: var(--act-surface);
+  color: var(--act-ink);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--act-choice-select)
+      var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color var(--act-choice-select)
+      var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    color var(--act-choice-select) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .act-choice:hover:not(:disabled):not([data-selected]) {
+    border-color: color-mix(in srgb, var(--act-boundary) 70%, var(--act-ink));
+  }
+}
+
+.act-choice[data-selected] {
+  border-color: var(--act-accent);
+  background: var(--act-accent-soft);
+}
+
+.act-choice:focus-visible {
+  outline: 2px solid var(--focus, var(--act-accent));
+  outline-offset: 2px;
+}
+
+.act-choice:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.act-choice-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--act-raised);
+  color: var(--act-muted);
+  transition:
+    background-color var(--act-choice-select)
+      var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    color var(--act-choice-select) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.act-choice-icon svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.8;
+}
+
+.act-choice-copy {
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.act-choice-title {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 20px;
+}
+
+.act-choice-desc {
+  display: block;
+  margin-top: 3px;
+  color: var(--act-muted);
+  font-size: 0.8125rem;
+  line-height: 18px;
+  text-wrap: pretty;
+}
+
+.act-choice[data-selected] .act-choice-title,
+.act-choice[data-selected] .act-choice-desc,
+.act-choice[data-selected] .act-choice-icon {
+  color: var(--act-accent-ink);
+}
+
+.act-choice[data-selected] .act-choice-icon {
+  background: color-mix(in srgb, var(--act-surface) 42%, transparent);
+}
+
+.act-choice-radio {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  place-items: center;
+  border: 1.5px solid var(--act-boundary);
+  border-radius: 999px;
+  background: var(--act-surface);
+  color: transparent;
+  transition:
+    background-color var(--act-choice-select)
+      var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color var(--act-choice-select)
+      var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    color var(--act-choice-select) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.act-choice-radio svg {
+  width: 11px;
+  height: 11px;
+  opacity: 0;
+  stroke-width: 3;
+  transform: scale(0.6);
+  transition:
+    opacity var(--act-choice-select) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--act-choice-select) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.act-choice[data-selected] .act-choice-radio {
+  border-color: var(--act-accent);
+  background: var(--act-accent);
+  color: var(--act-surface);
+}
+
+.act-choice[data-selected] .act-choice-radio svg {
+  opacity: 1;
+  transform: none;
+}
+
+/* Fields ------------------------------------------------------------------ */
+
+.act-fields {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.act-form-swap {
+  min-width: 0;
+}
+
+.act-form-swap--animate {
+  animation: act-form-in var(--motion-fast, 160ms)
+    var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+/* Inline error ------------------------------------------------------------ */
+
+.act-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--act-negative) 30%, transparent);
+  border-radius: var(--radius-control, 12px);
+  background: var(--act-negative-soft);
+  color: var(--act-negative-ink);
+  font-size: 0.8125rem;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  animation: act-error-in var(--motion-press, 120ms)
+    var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.act-error strong {
+  font-weight: 600;
+}
+
+.act-error-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 1px;
+}
+
+/* Footer and actions ------------------------------------------------------ */
+
+.act-foot {
+  padding: 16px 20px 18px;
+  border-top: 1px solid var(--act-line);
+  background: var(--act-raised);
+}
+
+.act-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.act-actions .act-action {
+  width: 100%;
+  min-height: 48px;
+  border-radius: var(--radius-control, 12px);
+}
+
+.act-note {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--act-line);
+  color: var(--act-muted);
+  font-size: 0.75rem;
+  line-height: 16px;
+  text-wrap: pretty;
+}
+
+.act-spinner {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  animation: act-spin 800ms linear infinite;
+}
+
+/* Success ----------------------------------------------------------------- */
+
+.act-route-trace {
+  position: relative;
+}
+
+.act-route-trace::after {
+  position: absolute;
+  right: 14px;
+  bottom: 5px;
+  left: 14px;
+  height: 1px;
+  border-radius: 999px;
+  background: var(--act-accent);
+  content: "";
+  pointer-events: none;
+  transform: scaleX(0);
+  transform-origin: left center;
+  animation: act-route-trace 360ms
+    var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
+}
+
+.act-success-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.act-success-mark {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--act-positive-soft);
+  color: var(--act-positive);
+}
+
+.act-success-mark svg {
+  width: 24px;
+  height: 24px;
+}
+
+.act-success-mark svg path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: act-check-draw 240ms
+    var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) 80ms forwards;
+}
+
+.act-title--success {
+  animation: act-title-in 160ms
+    var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.act-profile-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--act-line);
+  border-radius: var(--radius-control, 12px);
+  background: var(--act-raised);
+}
+
+.act-profile-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.act-profile-label {
+  color: var(--act-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.act-profile-url {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--act-accent);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 18px;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.act-profile-url:hover {
+  text-decoration: underline;
+}
+
+.act-profile-url:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--focus, var(--act-accent));
+  outline-offset: 2px;
+}
+
+.act-profile-copy-button {
+  min-width: 82px;
+  flex: none;
+}
+
+.act-copy-icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* Not found --------------------------------------------------------------- */
+
+.act-code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md, 14px);
+  background: var(--act-raised);
+}
+
+.act-code-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--act-accent);
+}
+
+.act-code-label {
+  color: var(--act-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.act-code-value {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--act-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Loading ----------------------------------------------------------------- */
+
+.act-card--loading .skeleton {
+  background: color-mix(in oklab, var(--act-line) 58%, var(--act-surface));
+}
+
+.act-loading-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--act-line);
+}
+
+.act-sk-kicker {
+  width: 72px;
+  height: 12px;
+  border-radius: 5px;
+}
+
+.act-sk-chip {
+  width: 96px;
+  height: 22px;
+  border-radius: 999px;
+}
+
+.act-sk-route {
+  display: block;
+  height: 48px;
+  border-radius: var(--radius-control, 12px);
+}
+
+.act-sk-title {
+  display: block;
+  width: 74%;
+  height: 28px;
+  margin-top: 20px;
+  border-radius: 7px;
+}
+
+.act-sk-title-short {
+  width: 44%;
+  margin-top: 8px;
+}
+
+.act-sk-copy {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.act-sk-line {
+  display: block;
+  width: 100%;
+  height: 12px;
+  border-radius: 5px;
+}
+
+.act-sk-line-short {
+  width: 82%;
+}
+
+.act-sk-label {
+  display: block;
+  width: 92px;
+  height: 12px;
+  margin-top: 24px;
+  border-radius: 5px;
+}
+
+.act-sk-field {
+  display: block;
+  height: 48px;
+  margin-top: 8px;
+  border-radius: var(--radius-control, 12px);
+}
+
+.act-sk-action {
+  display: block;
+  height: 48px;
+  border-radius: var(--radius-control, 12px);
+}
+
+/* Motion ------------------------------------------------------------------ */
+
+@keyframes act-form-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-distance-2, 8px));
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes act-error-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes act-route-trace {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes act-check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes act-title-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes act-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Larger group ------------------------------------------------------------ */
+
+@media (min-width: 640px) {
+  .act-head {
+    min-height: 60px;
+    padding: 15px 28px;
+  }
+
+  .act-body {
+    padding: 26px 28px 24px;
+  }
+
+  .act-title {
+    font-size: 1.75rem;
+    line-height: 1.12;
+  }
+
+  .act-choice-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .act-foot {
+    padding: 16px 28px 20px;
+  }
+
+  .act-actions .act-action {
+    min-height: 44px;
+  }
+
+  .act-loading-head {
+    min-height: 60px;
+    padding: 15px 28px;
+  }
+
+  .act-sk-field,
+  .act-sk-action {
+    height: 44px;
+  }
+}
+
+/* Fallbacks --------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .act-form-swap--animate,
+  .act-error,
+  .act-title--success {
+    animation: none;
+  }
+
+  .act-route-trace::after {
+    display: none;
+  }
+
+  .act-success-mark svg path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+
+  .act-choice,
+  .act-choice-icon,
+  .act-choice-radio,
+  .act-choice-radio svg {
+    transition-duration: 0.01ms;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .act-card {
+    box-shadow: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .act-card,
+  .act-choice,
+  .act-profile-link,
+  .act-code-row,
+  .act-error {
+    border: 1px solid CanvasText;
+  }
+
+  .act-choice[data-selected] {
+    border-color: Highlight;
+  }
+
+  .act-choice-radio {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .act-choice[data-selected] .act-choice-radio {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .act-success-mark {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .act-route-trace::after {
+    background: Highlight;
+  }
+}

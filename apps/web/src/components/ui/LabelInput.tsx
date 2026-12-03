@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type InputHTMLAttributes,
   type ReactNode,
 } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
@@ -68,6 +69,8 @@ export interface LabelInputProps {
   describedBy?: string;
   invalid?: boolean;
   maxLength?: number;
+  /** Mobile keyboard hint; `url` is used by destination fields. */
+  inputMode?: InputHTMLAttributes<HTMLInputElement>['inputMode'];
   /** Helper text under the `ios` field. Hidden while `error` is set. */
   hint?: ReactNode;
   /** Error text under the `ios` field. Sets the boundary and `aria-invalid`. */
@@ -96,6 +99,7 @@ export function LabelInput({
   describedBy,
   invalid,
   maxLength,
+  inputMode,
   hint,
   error,
   placeholder,
@@ -227,6 +231,7 @@ export function LabelInput({
             onBlur={() => setFocus(false)}
             autoComplete={autoComplete}
             maxLength={maxLength}
+            inputMode={inputMode}
             required={required}
             disabled={disabled}
             autoFocus={autoFocus}
@@ -326,6 +331,7 @@ export function LabelInput({
           onBlur={() => setFocus(false)}
           autoComplete={autoComplete}
           maxLength={maxLength}
+          inputMode={inputMode}
           required={required}
           disabled={disabled}
           autoFocus={autoFocus}
