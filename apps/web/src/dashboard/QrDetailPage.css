@@ -1,0 +1,842 @@
+/* ══ Card detail ═════════════════════════════════════════════
+   The iOS 26 workspace for one printed card: destination editor,
+   status, scan totals, one chart, change history, print preview
+   and the separate delete section.
+
+   Motion follows ios26-motion.md §9.7 only:
+   - destination type crossfade 160ms + 8px, no height animation
+   - inline save confirmation and status-pill crossfade, 160ms
+   - one ScanChart reveal (owned by the shared chart)
+   - a newly appended history row fades 160ms; no stagger
+   - no page-load choreography, no second preview animation.
+   Reduced motion resolves to the final state. */
+
+.qrd-root {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* The phone save bar floats above the tab bar. */
+@media (max-width: 639px) {
+  .qrd-root {
+    padding-bottom: 84px;
+  }
+}
+
+.qrd-top {
+  min-width: 0;
+}
+
+.qrd-page-header {
+  min-width: 0;
+}
+
+/* At tablet widths the three header actions would orphan beside the
+   title inside the two-column frame, so the title block keeps the row. */
+@media (min-width: 640px) and (max-width: 1279px) {
+  [data-ui='ios26'] .ui-page-header.qrd-page-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.qrd-route {
+  margin-top: 14px;
+}
+
+/* ── Two-column frame ─────────────────────────────────────── */
+
+.qrd-layout {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+.qrd-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.qrd-aside {
+  min-width: 0;
+}
+
+.qrd-preview {
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .qrd-layout {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+
+  .qrd-aside {
+    align-self: stretch;
+  }
+
+  /* The shared preview is taller than a laptop viewport. It sticks
+     beside the editor and scrolls inside its own surface, so every
+     download control stays reachable without chasing the page end. */
+  .qrd-preview {
+    position: sticky;
+    top: 84px;
+    height: min(700px, calc(100dvh - 100px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+
+@media (min-width: 1280px) {
+  .qrd-layout {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+}
+
+/* ── Grouped surfaces ─────────────────────────────────────── */
+
+.qrd-group-head {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding: 16px;
+}
+
+.qrd-group-heading {
+  min-width: 0;
+}
+
+.qrd-group-title {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 22px;
+}
+
+.qrd-group-sub {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.qrd-group-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px;
+}
+
+@media (min-width: 768px) {
+  .qrd-group-head {
+    padding: 16px 20px;
+  }
+
+  .qrd-group-body {
+    padding: 20px;
+  }
+}
+
+.qrd-dest-seg {
+  width: 100%;
+  max-width: 360px;
+}
+
+/* ── Destination mode body ────────────────────────────────── */
+
+.qrd-mode-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qrd-mode-body--animated {
+  animation: qrd-rise-in var(--motion-fast) var(--motion-ease-out) both;
+}
+
+.qrd-profile-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.qrd-profile-body {
+  gap: 16px;
+}
+
+@keyframes qrd-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-distance-2));
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── Save bar ─────────────────────────────────────────────── */
+
+.qrd-savebar {
+  padding: 12px 16px;
+}
+
+/* On tablet and desktop the save row is the editor's footer, not
+   another grouped card: one primary action on the canvas. */
+@media (min-width: 640px) {
+  [data-ui='ios26'] .ui-group.qrd-savebar {
+    margin-top: 12px;
+    border-color: transparent;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+  }
+}
+
+.qrd-form-error {
+  margin: 0 0 10px;
+  border: 1px solid color-mix(in srgb, var(--negative) 30%, transparent);
+  border-radius: var(--radius-control);
+  background: var(--negative-soft);
+  padding: 8px 10px;
+  color: var(--negative-ink);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.qrd-savebar-inner {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.qrd-save-button {
+  flex: none;
+}
+
+.qrd-save-notice {
+  display: inline-flex;
+  min-height: 20px;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--positive);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.qrd-save-notice[data-visible='true'] {
+  animation: qrd-fade-in var(--motion-fast) var(--motion-ease-out) both;
+}
+
+.qrd-spinner {
+  width: 16px;
+  height: 16px;
+  animation: qrd-spin 800ms linear infinite;
+}
+
+@keyframes qrd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* On phones the save action floats above the tab bar for the whole
+   page, so a destination edit is never a scroll away from its action.
+   Tablets and desktops keep the save row in the form. */
+@media (max-width: 639px) {
+  .qrd-savebar {
+    position: fixed;
+    bottom: calc(var(--ui-tabbar-height) + env(safe-area-inset-bottom) + 16px);
+    left: 50%;
+    z-index: 38;
+    width: min(440px, calc(100% - 24px));
+    border-radius: var(--radius-card);
+    padding: 10px 12px;
+    box-shadow:
+      inset 0 1px 0 var(--glass-border),
+      0 0 0 1px color-mix(in srgb, var(--ink) 5%, transparent),
+      0 18px 40px -24px var(--glass-shadow);
+    transform: translateX(-50%);
+  }
+
+  /* The grouped surface sets an opaque background at higher
+     specificity; the floating save action is the one piece of
+     content chrome that may use glass. */
+  [data-ui='ios26'] .qrd-savebar {
+    border-color: color-mix(in srgb, var(--glass-border) 85%, transparent);
+    background: var(--glass-strong);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+  }
+
+  .qrd-savebar-inner {
+    flex-wrap: nowrap;
+  }
+
+  .qrd-save-button {
+    flex: 1;
+  }
+}
+
+/* ── Status ───────────────────────────────────────────────── */
+
+.qrd-status {
+  padding: 16px;
+}
+
+.qrd-status-row {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.qrd-status-text {
+  min-width: 0;
+}
+
+.qrd-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.qrd-status-title {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.qrd-status-pill {
+  display: inline-flex;
+}
+
+.qrd-status-pill--animated {
+  animation: qrd-fade-in var(--motion-fast) var(--motion-ease-out) both;
+}
+
+.qrd-status-copy {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.qrd-status-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 8px 0 0;
+  color: var(--positive);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.qrd-status-notice svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.qrd-status-error {
+  margin: 8px 0 0;
+  border: 1px solid color-mix(in srgb, var(--negative) 30%, transparent);
+  border-radius: var(--radius-control);
+  background: var(--negative-soft);
+  padding: 8px 10px;
+  color: var(--negative-ink);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.qrd-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.qrd-confirm {
+  margin-top: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  padding: 12px;
+  animation: qrd-fade-in var(--motion-fast) var(--motion-ease-out) both;
+}
+
+.qrd-confirm-question {
+  margin: 0;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.qrd-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+@media (min-width: 1280px) {
+  .qrd-status {
+    padding: 18px 20px;
+  }
+
+  .qrd-status-row {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  .qrd-status-actions {
+    flex: none;
+    justify-content: flex-end;
+  }
+}
+
+/* ── KPI group ────────────────────────────────────────────── */
+
+.qrd-kpi {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: hidden;
+}
+
+.qrd-kpi-cell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 14px 16px 16px;
+}
+
+.qrd-kpi-cell:nth-child(even) {
+  border-left: 1px solid var(--line);
+}
+
+.qrd-kpi-cell:nth-child(n + 3) {
+  border-top: 1px solid var(--line);
+}
+
+.qrd-kpi-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.qrd-kpi-value {
+  min-height: 34px;
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 34px;
+}
+
+.qrd-kpi-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* Four across only when the column is wide enough for a five-digit
+   figure. The two-column desktop keeps a 2×2 group at 1024–1279. */
+@media (min-width: 768px) and (max-width: 1023px), (min-width: 1280px) {
+  .qrd-kpi {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .qrd-kpi-cell {
+    padding: 16px 20px 18px;
+  }
+
+  .qrd-kpi-cell:nth-child(n + 2) {
+    border-left: 1px solid var(--line);
+  }
+
+  .qrd-kpi-cell:nth-child(n + 3) {
+    border-top: 0;
+  }
+}
+
+/* ── Change history ───────────────────────────────────────── */
+
+.qrd-history-head {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.qrd-history-count {
+  flex: none;
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.qrd-history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qrd-history-row {
+  min-height: 52px;
+  padding: 8px 16px;
+}
+
+.qrd-history-row + .qrd-history-row {
+  border-top: 1px solid var(--line);
+}
+
+.qrd-history-row[data-fresh='true'] {
+  animation: qrd-fade-in var(--motion-fast) var(--motion-ease-out) both;
+}
+
+.qrd-history-route {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  margin: 0;
+}
+
+.qrd-history-url {
+  min-width: 0;
+  font-family: var(--font-code);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.qrd-history-url--old {
+  color: var(--faint);
+}
+
+.qrd-history-url--new {
+  color: var(--ink);
+}
+
+.qrd-history-arrow {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  align-self: center;
+  color: var(--faint);
+}
+
+.qrd-history-meta {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.qrd-history-empty {
+  margin: 0;
+  padding: 24px 16px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+@media (min-width: 768px) {
+  .qrd-history-head,
+  .qrd-history-row,
+  .qrd-history-empty {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+}
+
+/* ── Danger zone ──────────────────────────────────────────── */
+
+.qrd-danger {
+  min-width: 0;
+  overflow: hidden;
+  border-color: color-mix(in srgb, var(--negative) 30%, var(--line));
+}
+
+.qrd-danger-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--negative) 18%, var(--line));
+  background: color-mix(in srgb, var(--negative-soft) 44%, var(--surface));
+  padding: 16px;
+}
+
+.qrd-danger-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--negative-soft);
+  color: var(--negative);
+}
+
+.qrd-danger-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.qrd-danger-copy {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.qrd-danger-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .qrd-danger-head,
+  .qrd-danger-body {
+    padding: 18px 20px;
+  }
+}
+
+/* ── Error / not found ────────────────────────────────────── */
+
+.qrd-root--message {
+  align-items: center;
+  justify-content: center;
+  padding: 40px 0;
+}
+
+.qrd-message {
+  display: flex;
+  width: 100%;
+  max-width: 520px;
+  flex-direction: column;
+  align-items: center;
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.qrd-message-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--neutral-soft);
+  color: var(--muted);
+}
+
+.qrd-message-title {
+  margin: 16px 0 0;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 34px;
+  text-wrap: balance;
+}
+
+.qrd-message-copy {
+  max-width: 46ch;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 22px;
+  text-wrap: pretty;
+}
+
+.qrd-message .btn {
+  margin-top: 20px;
+}
+
+@media (max-width: 639px) {
+  .qrd-message-title {
+    font-size: 26px;
+    line-height: 30px;
+  }
+}
+
+/* ── Loading skeleton ─────────────────────────────────────── */
+
+.qrd-skeleton-head {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qrd-skeleton-title {
+  width: 280px;
+  max-width: 70%;
+  height: 34px;
+}
+
+.qrd-skeleton-meta {
+  width: 420px;
+  max-width: 90%;
+  height: 16px;
+}
+
+.qrd-skeleton-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.qrd-skeleton-action {
+  width: 148px;
+  height: 44px;
+  border-radius: var(--radius-control);
+}
+
+.qrd-skeleton-action--short {
+  width: 128px;
+}
+
+.qrd-skeleton-route {
+  height: 48px;
+  border-radius: var(--radius-control);
+}
+
+.qrd-skeleton-panel {
+  overflow: hidden;
+  padding: 16px;
+}
+
+.qrd-skeleton-panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qrd-skeleton-line--title {
+  width: 160px;
+  height: 22px;
+}
+
+.qrd-skeleton-line--sub {
+  width: 300px;
+  max-width: 90%;
+  height: 16px;
+}
+
+.qrd-skeleton-seg {
+  width: 100%;
+  max-width: 360px;
+  height: 36px;
+  border-radius: var(--radius-control);
+}
+
+.qrd-skeleton-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 20px;
+}
+
+.qrd-skeleton-field {
+  height: 70px;
+  border-radius: var(--radius-control);
+}
+
+.qrd-skeleton-panel--short {
+  height: 72px;
+}
+
+.qrd-skeleton-panel--kpi {
+  height: 148px;
+}
+
+.qrd-skeleton-panel--chart {
+  height: 320px;
+}
+
+.qrd-skeleton-panel--preview {
+  height: 760px;
+}
+
+@media (min-width: 640px) {
+  .qrd-skeleton-action {
+    height: 36px;
+  }
+
+  .qrd-skeleton-panel--kpi {
+    height: 120px;
+  }
+}
+
+/* ── Motion helpers ───────────────────────────────────────── */
+
+@keyframes qrd-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qrd-mode-body--animated {
+    animation-duration: 120ms;
+  }
+
+  .qrd-status-pill--animated,
+  .qrd-confirm,
+  .qrd-save-notice[data-visible='true'],
+  .qrd-history-row[data-fresh='true'] {
+    animation-duration: 120ms;
+  }
+
+  /* The spinner communicates loading; it is the one loop we keep. */
+  .qrd-spinner {
+    animation-duration: 900ms !important;
+    animation-iteration-count: infinite !important;
+  }
+}
