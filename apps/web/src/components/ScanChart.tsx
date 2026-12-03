@@ -65,18 +65,27 @@ export function ScanChart({ data, title, subtitle, bare = false, className }: Sc
       return;
     }
     if (hasRevealed.current) return;
-    hasRevealed.current = true;
     if (reducedMotion()) {
+      hasRevealed.current = true;
       setRevealed(true);
       return;
     }
     setStaggering(true);
-    const frame = window.requestAnimationFrame(() => setRevealed(true));
+    let cancelled = false;
+    const frame = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      // Commit the reveal only when the frame actually runs. StrictMode's
+      // mount cleanup cancels this frame; marking the ref before the callback
+      // would leave the bars at their initial scale forever.
+      hasRevealed.current = true;
+      setRevealed(true);
+    });
     const timer = window.setTimeout(
       () => setStaggering(false),
       400 + Math.min(data.length, 14) * STAGGER_MS + 120
     );
     return () => {
+      cancelled = true;
       window.cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
