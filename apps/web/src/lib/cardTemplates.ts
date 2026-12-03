@@ -35,6 +35,10 @@ export interface CardTemplateSpec {
    * template's normalized stamp anchor.
    */
   stampPlacement?: 'bottom-right' | 'qr-frame-bottom';
+  /** Font size as a fraction of target width for the stamp. */
+  stampFontScale?: number;
+  /** Reserved stamp strip as a fraction of the mask height. */
+  stampSpaceRatio?: number;
 }
 
 export const DEFAULT_CARD_TEMPLATE_ID: CardTemplateId = 'google-review';
@@ -106,7 +110,11 @@ export const CARD_TEMPLATES: readonly CardTemplateSpec[] = [
       height: 252,
       radius: 24,
     },
-    qrPadding: 18,
+    qrPadding: 12,
+    // Keep the ID inside the gradient QR frame, beneath the modules.
+    stampPlacement: 'qr-frame-bottom',
+    stampFontScale: 0.0135,
+    stampSpaceRatio: 0.1,
     stampAnchor: {
       xRatio: 0.751,
       yRatio: 0.955,
@@ -175,11 +183,16 @@ export function computeTemplateQrPlacement(
   };
 
   const pad = template.qrPadding * avgScale;
-  const fontSize = Math.max(12, Math.round(targetWidth * 0.0175));
+  const fontSize = Math.max(
+    12,
+    Math.round(targetWidth * (template.stampFontScale ?? 0.0175))
+  );
   const stampInsideFrame = template.stampPlacement === 'qr-frame-bottom';
   // Reserve one line plus breathing room inside the frame for the stamp.
   // Proportional to the mask so the QR keeps scaling linearly at any output size.
-  const stampSpace = stampInsideFrame ? maskRect.height * 0.117 : 0;
+  const stampSpace = stampInsideFrame
+    ? maskRect.height * (template.stampSpaceRatio ?? 0.117)
+    : 0;
   const availableW = Math.max(16, maskRect.width - pad * 2);
   const availableH = Math.max(16, maskRect.height - pad * 2 - stampSpace);
   const qrSize = Math.min(availableW, availableH);
