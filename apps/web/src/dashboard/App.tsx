@@ -49,10 +49,19 @@ function TapifyRoutes() {
   useEffect(() => {
     if (!authReady || !authenticated) return;
     if (role === 'client') {
-      if (pathname === '/login' || pathname === '/' || pathname.startsWith('/admin')) {
+      if (
+        pathname === '/login' ||
+        pathname === '/portal/login' ||
+        pathname === '/' ||
+        pathname.startsWith('/admin')
+      ) {
         navigate('/portal', { replace: true });
       }
-    } else if (pathname === '/login' || pathname === '/portal') {
+    } else if (
+      pathname === '/login' ||
+      pathname === '/portal/login' ||
+      pathname === '/portal'
+    ) {
       navigate('/admin', { replace: true });
     }
   }, [authReady, authenticated, role, pathname, navigate]);
@@ -74,7 +83,7 @@ function TapifyRoutes() {
       const params = new URLSearchParams(search);
       const next = params.get('next');
       const safeNext =
-        next && next.startsWith('/') && !next.startsWith('//') && next !== '/portal'
+        next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/portal')
           ? next
           : '/admin';
       navigate(safeNext, { replace: true });
@@ -83,6 +92,7 @@ function TapifyRoutes() {
   );
 
   const handleLogout = useCallback(async () => {
+    const wasClient = role === 'client';
     try {
       await api.logout();
     } catch {
@@ -93,8 +103,8 @@ function TapifyRoutes() {
     setRole(null);
     setAdminEmail(null);
     setClientName(null);
-    navigate('/login', { replace: true });
-  }, [navigate]);
+    navigate(wasClient ? '/portal/login' : '/login', { replace: true });
+  }, [navigate, role]);
 
   // Public scan fallback route (/q/:code) when disabled or unknown
   const publicScanMatch = pathname.match(/^\/q\/([^/]+)\/?$/);
@@ -129,19 +139,23 @@ function TapifyRoutes() {
     );
   }
 
-  // Login / first-run admin setup
-  if (pathname === '/login') {
+  // Admin sign-in / first-run setup and the separate client portal sign-in
+  const isClientLogin = pathname === '/portal/login';
+  if (pathname === '/login' || isClientLogin) {
     if (authenticated) {
       return null;
     }
     const params = new URLSearchParams(search);
     const next = params.get('next');
-    const notice = next?.startsWith('/activate/')
-      ? `Sign in to complete first-scan activation for ${next.replace('/activate/', '')}.`
-      : null;
+    const notice =
+      !isClientLogin && next?.startsWith('/activate/')
+        ? `Sign in to complete first-scan activation for ${next.replace('/activate/', '')}.`
+        : null;
     return (
       <LoginPage
+        key={isClientLogin ? 'client' : 'admin'}
         configured={configured}
+        mode={isClientLogin ? 'client' : 'admin'}
         onAuthenticated={handleAuthenticated}
         notice={notice}
       />
@@ -150,19 +164,18 @@ function TapifyRoutes() {
 
   // All other routes require authentication
   if (!authenticated) {
+    const clientLogin = pathname === '/portal' || pathname.startsWith('/portal/');
     const nextQuery =
-      pathname !== '/' && pathname !== '/admin' && pathname !== '/portal'
+      !clientLogin && pathname.startsWith('/admin') && pathname !== '/admin'
         ? `?next=${encodeURIComponent(pathname + search)}`
         : '';
     return (
       <LoginPage
+        key={clientLogin ? 'client' : 'admin'}
         configured={configured}
+        mode={clientLogin ? 'client' : 'admin'}
         onAuthenticated={handleAuthenticated}
-        notice={
-          nextQuery
-            ? 'Sign in to continue to your Tapify dashboard.'
-            : null
-        }
+        notice={nextQuery ? 'Sign in to your admin workspace to continue.' : null}
       />
     );
   }
@@ -184,7 +197,7 @@ function TapifyRoutes() {
       icon={Plus}
       tone="accent"
       expandWidth={132}
-      size={46}
+      size={38}
       to="/admin/qr/new"
       ariaLabel="New QR code"
     />

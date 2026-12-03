@@ -595,7 +595,11 @@ test('Client portal enforces strict tenant isolation, blocks QR creation, suppor
     const adminLoginRes = await fetch(`${base}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'boss@tapify.test', password: 'MainAdmin2026!' }),
+      body: JSON.stringify({
+        email: 'boss@tapify.test',
+        password: 'MainAdmin2026!',
+        expectedRole: 'admin',
+      }),
     });
     assert.equal(adminLoginRes.status, 200);
     const adminAuth = (await adminLoginRes.json()) as { token: string; role: string };
@@ -644,11 +648,15 @@ test('Client portal enforces strict tenant isolation, blocks QR creation, suppor
       assignedQrs: Array<{ id: number }>;
     };
 
-    // 3. Client A logs in on the unified /api/auth/login endpoint
+    // 3. Client A logs in on the unified /api/auth/login endpoint, explicitly as a client
     const clientLoginRes = await fetch(`${base}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'sharma@dental.test', password: 'ClientPassA2026!' }),
+      body: JSON.stringify({
+        email: 'sharma@dental.test',
+        password: 'ClientPassA2026!',
+        expectedRole: 'client',
+      }),
     });
     assert.equal(clientLoginRes.status, 200);
     const clientAuth = (await clientLoginRes.json()) as {
@@ -660,6 +668,35 @@ test('Client portal enforces strict tenant isolation, blocks QR creation, suppor
     assert.equal(clientAuth.role, 'client');
     assert.equal(clientAuth.clientId, createdA.client.id);
     assert.equal(clientAuth.clientName, 'Sharma Dental');
+
+    // Typing an account into the wrong sign-in screen is rejected without a token.
+    const adminOnClientLogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'boss@tapify.test',
+        password: 'MainAdmin2026!',
+        expectedRole: 'client',
+      }),
+    });
+    assert.equal(adminOnClientLogin.status, 403);
+    assert.deepEqual(await adminOnClientLogin.json(), {
+      error: 'This is the workspace admin account. Use the admin sign-in.',
+    });
+
+    const clientOnAdminLogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'sharma@dental.test',
+        password: 'ClientPassA2026!',
+        expectedRole: 'admin',
+      }),
+    });
+    assert.equal(clientOnAdminLogin.status, 403);
+    assert.deepEqual(await clientOnAdminLogin.json(), {
+      error: 'This is a client portal account. Use the client portal sign-in.',
+    });
 
     // 4. Client A cannot access ANY admin endpoint or generate QR codes (403 Forbidden)
     const forbiddenCreate = await fetch(`${base}/api/admin/qr`, {

@@ -318,6 +318,10 @@ export function createWorkerHandler(
           return jsonResponse({ error: 'Admin account has not been set up yet.' }, 409);
         }
         const body = await readJsonBody(request);
+        const expectedRole =
+          body.expectedRole === 'admin' || body.expectedRole === 'client'
+            ? body.expectedRole
+            : null;
         const result = await authenticateUnifiedLogin(
           repo,
           auth,
@@ -333,6 +337,19 @@ export function createWorkerHandler(
             );
           }
           return jsonResponse({ error: 'Invalid email or password.' }, 401);
+        }
+        if (expectedRole && result.role !== expectedRole) {
+          auth.revokeToken(result.token);
+          auth.clearRateLimit(clientIp);
+          return jsonResponse(
+            {
+              error:
+                expectedRole === 'admin'
+                  ? 'This is a client portal account. Use the client portal sign-in.'
+                  : 'This is the workspace admin account. Use the admin sign-in.',
+            },
+            403
+          );
         }
         auth.clearRateLimit(clientIp);
         if (result.role === 'client') {

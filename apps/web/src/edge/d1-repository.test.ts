@@ -341,7 +341,11 @@ test('Cloudflare Worker supports client login, strict portal isolation, and admi
     new Request('https://go.tapify.app/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'boss@tapify.test', password: 'WorkerBoss2026!' }),
+      body: JSON.stringify({
+        email: 'boss@tapify.test',
+        password: 'WorkerBoss2026!',
+        expectedRole: 'admin',
+      }),
     }),
     env,
     ctx
@@ -373,7 +377,11 @@ test('Cloudflare Worker supports client login, strict portal isolation, and admi
     new Request('https://go.tapify.app/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'apex@cafe.test', password: 'ApexPassword2026!' }),
+      body: JSON.stringify({
+        email: 'apex@cafe.test',
+        password: 'ApexPassword2026!',
+        expectedRole: 'client',
+      }),
     }),
     env,
     ctx
@@ -381,6 +389,22 @@ test('Cloudflare Worker supports client login, strict portal isolation, and admi
   assert.equal(clientLogin.status, 200);
   const clientAuth = (await clientLogin.json()) as { token: string; role: string };
   assert.equal(clientAuth.role, 'client');
+
+  // The worker also enforces the selected sign-in screen.
+  const wrongScreen = await worker.fetch(
+    new Request('https://go.tapify.app/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'apex@cafe.test',
+        password: 'ApexPassword2026!',
+        expectedRole: 'admin',
+      }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(wrongScreen.status, 403);
 
   // Client blocked from admin QR generation
   const blocked = await worker.fetch(

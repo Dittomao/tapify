@@ -258,6 +258,10 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
 
     const email = typeof req.body?.email === 'string' ? req.body.email : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const expectedRole =
+      req.body?.expectedRole === 'admin' || req.body?.expectedRole === 'client'
+        ? req.body.expectedRole
+        : null;
     const result = await authenticateUnifiedLogin(store, auth, email, password);
 
     if (!result.ok) {
@@ -269,6 +273,18 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
         return;
       }
       res.status(401).json({ error: 'Invalid email or password.' });
+      return;
+    }
+
+    if (expectedRole && result.role !== expectedRole) {
+      auth.revokeToken(result.token);
+      auth.clearRateLimit(clientIp);
+      res.status(403).json({
+        error:
+          expectedRole === 'admin'
+            ? 'This is a client portal account. Use the client portal sign-in.'
+            : 'This is the workspace admin account. Use the admin sign-in.',
+      });
       return;
     }
 

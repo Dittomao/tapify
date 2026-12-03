@@ -153,10 +153,10 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
 
-  login: (email: string, password: string) =>
+  login: (email: string, password: string, expectedRole?: UserRole) =>
     requestJson<AuthSessionResponse>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, ...(expectedRole ? { expectedRole } : {}) }),
     }),
 
   logout: () =>

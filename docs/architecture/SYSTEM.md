@@ -61,7 +61,8 @@ Keeping the dashboard and API on the same origin avoids cross-domain cookie prob
 
 ## Dashboard path
 
-- `/login` — admin login.
+- `/login` — admin login (first-run setup claims the admin account).
+- `/portal/login` — client portal login (accounts are created by the admin).
 - `/admin` — overview and QR list.
 - `/admin/qr/new` — create one QR.
 - `/admin/qr/bulk` — create many.
@@ -70,9 +71,11 @@ Keeping the dashboard and API on the same origin avoids cross-domain cookie prob
 
 ## Auth
 
-- One admin account.
-- Password hash stored as a Worker secret, not in D1.
-- Login sets a signed, `HttpOnly`, `Secure`, `SameSite=Lax` session cookie.
+- One admin account, plus client accounts created from the admin dashboard.
+- Admin credentials come from a Worker secret or the first-run claim; client password hashes are stored in D1 using PBKDF2-SHA256.
+- Sign-in issues a signed Bearer token carrying the role (and `clientId` for clients). The dashboard keeps it in memory, not in web storage.
+- Admin and client routes check the role on every API call; a client token cannot reach `/api/admin/*`.
+- The admin and client sign-in screens are separate (`/login` and `/portal/login`), and the login endpoint rejects an account used on the wrong screen.
 - Rate-limit login attempts.
 - The public scan route never exposes edit controls after activation.
 

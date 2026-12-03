@@ -374,7 +374,7 @@ export function ClientsPage() {
 
   const handleCopyCredentials = async () => {
     if (!createdCredentials) return;
-    const loginUrl = `${window.location.origin}/login`;
+    const loginUrl = `${window.location.origin}/portal/login`;
     const text = [
       `Tapify Client Portal Login â€” ${createdCredentials.name}`,
       `Portal URL: ${loginUrl}`,
@@ -1192,7 +1192,7 @@ export function ClientsPage() {
                   <div className="flex items-start justify-between gap-4 border-b border-line py-2.5">
                     <dt className="shrink-0 text-muted">Portal URL</dt>
                     <dd className="min-w-0 break-all text-right font-mono text-ink">
-                      {window.location.origin}/login
+                      {window.location.origin}/portal/login
                     </dd>
                   </div>
                   <div className="flex items-start justify-between gap-4 border-b border-line py-2.5">
