@@ -1,13 +1,25 @@
-﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type FormEvent,
+} from 'react';
 import {
+  AlertCircle,
   Archive,
   Check,
   CheckCircle2,
   Copy,
   Download,
+  FileText,
   GripVertical,
+  LoaderCircle,
   Printer,
-  Sparkles,
+  QrCode,
+  RefreshCw,
   X,
 } from 'lucide-react';
 import {
@@ -16,6 +28,7 @@ import {
   type ClientAccountSummary,
   type QrLink,
 } from '@tapify/core';
+import { generateQrSvg } from '@tapify/qr';
 import { api } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { Link } from '../lib/router';
@@ -31,21 +44,33 @@ import {
   renderCardTemplateDataUrl,
 } from '../lib/cardRenderer';
 import { CardTemplatePicker } from '../components/CardTemplatePicker';
-import { RollingCounter } from '../components/RollingCounter';
-import { LabelInput } from '../components/ui/LabelInput';
-import { Checkbox } from '../components/ui/Checkbox';
-import { Switch } from '../components/ui/Switch';
-import { useToast } from '../components/ui/ToastStack';
 import {
   ClientDropDock,
   serializeQrDrag,
   type QrDragPayload,
 } from '../components/ClientDropDock';
+import { Generate } from '../components/Generate';
+import { RollingCounter } from '../components/RollingCounter';
 import { StatusText } from '../components/StatusText';
 import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
-import { Button, buttonClass } from '../components/ui/Button';
-import { ExpandButton } from '../components/ui/ExpandButton';
+import { Button } from '../components/ui/Button';
+import { Checkbox } from '../components/ui/Checkbox';
+import { LabelInput } from '../components/ui/LabelInput';
 import { PageHeader } from '../components/ui/PageHeader';
+import { SegmentedControl } from '../components/ui/SegmentedControl';
+import { Switch } from '../components/ui/Switch';
+import { useToast } from '../components/ui/ToastStack';
+import './BulkQrPage.css';
+
+const SAMPLE_CODE = '7K2M9Q';
+
+function svgToDataUri(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function Spinner() {
+  return <LoaderCircle className="bulk-spin" size={16} aria-hidden="true" />;
+}
 
 export function BulkQrPage() {
   const { toast } = useToast();
@@ -55,10 +80,12 @@ export function BulkQrPage() {
   const [ecLevel, setEcLevel] = useState<'Q' | 'H'>('Q');
   const [includeStamp, setIncludeStamp] = useState(true);
   const [includePng, setIncludePng] = useState(true);
+  const [templateTouched, setTemplateTouched] = useState(false);
 
-  const [clients, setClients] = useState<ClientAccountSummary[]>([]);
-  const [sampleCardUri, setSampleCardUri] = useState('');
+  const [preview, setPreview] = useState<{ uri: string; key: string } | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [batchProgress, setBatchProgress] = useState(0);
   const [downloadingCardsZip, setDownloadingCardsZip] = useState(false);
   const [cardZipProgress, setCardZipProgress] = useState<{ done: number; total: number } | null>(
     null
@@ -67,7 +94,7 @@ export function BulkQrPage() {
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [downloadingCsv, setDownloadingCsv] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const [createdItems, setCreatedItems] = useState<QrLink[]>([]);
   const [createdBatch, setCreatedBatch] = useState<{ id: string | null; name: string | null } | null>(
@@ -76,15 +103,19 @@ export function BulkQrPage() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [publicBaseUrl, setPublicBaseUrl] = useState(window.location.origin);
 
-  // Drag-and-drop client credential assignment state
+  const [clients, setClients] = useState<ClientAccountSummary[]>([]);
   const [activeDrag, setActiveDrag] = useState<QrDragPayload | null>(null);
   const [assigningClientId, setAssigningClientId] = useState<number | null>(null);
   const [recentlyAssignedClientId, setRecentlyAssignedClientId] = useState<number | null>(null);
 
-  const isTestOrigin = isTemporaryTestOrigin(publicBaseUrl);
+  const progressTimer = useRef<number | null>(null);
+  const selectAllWrap = useRef<HTMLSpanElement | null>(null);
+
   const selectedTemplate = getCardTemplateById(templateId);
+  const isTestOrigin = isTemporaryTestOrigin(publicBaseUrl);
 
   const parsedCount = Number(count);
   const countIsValid =
@@ -92,56 +123,18 @@ export function BulkQrPage() {
   const summaryCount = countIsValid ? parsedCount : null;
   const summaryBatchName = batchName.trim() || 'Automatic';
   const downloadSummary = selectedTemplate
-    ? 'One ZIP: PNG cards, SVGs, manifest.csv'
+    ? 'Print-card ZIP · QR ZIP · manifest.csv'
     : includePng
-      ? 'One ZIP: SVGs, PNGs, manifest.csv'
-      : 'One ZIP: SVGs, manifest.csv';
+      ? 'QR ZIP (SVGs + PNGs) · manifest.csv'
+      : 'QR ZIP (SVGs) · manifest.csv';
   const createdAt = createdItems[0]?.created_at ?? null;
-
-  const loadClients = useCallback(async () => {
-    try {
-      const res = await api.listClients();
-      setClients(res.clients);
-    } catch {
-      // Non-blocking: client list can remain empty if offline
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadClients();
-  }, [loadClients]);
-
-  const handleTemplateChange = (next: CardTemplateId) => {
-    setTemplateId(next);
-    setSavedTemplateId(next);
-  };
-
-  useEffect(() => {
-    if (!selectedTemplate) {
-      setSampleCardUri('');
-      return;
-    }
-    let active = true;
-    const sampleRedirect = buildRedirectUrl(publicBaseUrl, '7K2M9Q');
-
-    renderCardTemplateDataUrl({
-      redirectUrl: sampleRedirect,
-      template: selectedTemplate,
-      errorCorrectionLevel: ecLevel,
-      stampText: includeStamp ? '7K2M9Q' : null,
-      targetWidth: 460,
-    })
-      .then((url) => {
-        if (active) setSampleCardUri(url);
-      })
-      .catch(() => {
-        if (active) setSampleCardUri('');
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [selectedTemplate, publicBaseUrl, ecLevel, includeStamp]);
+  const batchLabel = createdBatch?.name ?? createdItems[0]?.batch_name ?? 'Generated batch';
+  const batchCode = createdBatch?.id ?? createdItems[0]?.batch_id ?? null;
+  const resultsTitle =
+    batchCode && batchLabel === `Batch ${batchCode}` ? 'Generated batch' : batchLabel;
+  const createLabel = summaryCount
+    ? `Generate ${summaryCount} ${summaryCount === 1 ? 'card' : 'cards'}`
+    : 'Generate cards';
 
   const selectedLinks = useMemo(
     () => createdItems.filter((item) => selectedIds.has(item.id)),
@@ -151,24 +144,11 @@ export function BulkQrPage() {
   const allSelected =
     createdItems.length > 0 && createdItems.every((item) => selectedIds.has(item.id));
 
-  const batchLabel = createdBatch?.name ?? createdItems[0]?.batch_name ?? 'Generated batch';
-  const batchCode = createdBatch?.id ?? createdItems[0]?.batch_id ?? null;
-
-  const batchOwnerSummary = useMemo(() => {
-    if (createdItems.length === 0) return 'Admin inventory';
-    const ownerNames = new Set(createdItems.map((i) => i.owner_client_name ?? null));
-    if (ownerNames.size === 1) {
-      const only = createdItems[0]?.owner_client_name;
-      return only || 'Admin inventory';
-    }
-    return 'Mixed owners';
-  }, [createdItems]);
-
   const quickAssignPayload: QrDragPayload | null = useMemo(() => {
     if (createdItems.length === 0) return null;
     if (selectedLinks.length > 0) {
       return {
-        qrIds: selectedLinks.map((i) => i.id),
+        qrIds: selectedLinks.map((item) => item.id),
         label:
           selectedLinks.length === createdItems.length
             ? batchLabel
@@ -176,15 +156,103 @@ export function BulkQrPage() {
       };
     }
     return {
-      qrIds: createdItems.map((i) => i.id),
+      qrIds: createdItems.map((item) => item.id),
       label: batchLabel,
     };
   }, [createdItems, selectedLinks, batchLabel]);
 
-  const handleGenerate = async (e: React.FormEvent) => {
+  const stopProgressTimer = () => {
+    if (progressTimer.current !== null) {
+      window.clearInterval(progressTimer.current);
+      progressTimer.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (progressTimer.current !== null) {
+        window.clearInterval(progressTimer.current);
+      }
+    };
+  }, []);
+
+  const loadClients = useCallback(async () => {
+    try {
+      const res = await api.listClients();
+      setClients(res.clients);
+    } catch {
+      // Non-blocking: the dock can stay empty while the client list is offline.
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadClients();
+  }, [loadClients]);
+
+  useEffect(() => {
+    const input = selectAllWrap.current?.querySelector<HTMLInputElement>('input');
+    if (input) input.indeterminate = selectedLinks.length > 0 && !allSelected;
+  }, [selectedLinks.length, allSelected]);
+
+  useEffect(() => {
+    let active = true;
+    const sampleRedirect = buildRedirectUrl(publicBaseUrl, SAMPLE_CODE);
+    const key = `${templateId}|${ecLevel}|${includeStamp ? 'stamp' : 'plain'}|${publicBaseUrl}`;
+
+    const render = selectedTemplate
+      ? renderCardTemplateDataUrl({
+          redirectUrl: sampleRedirect,
+          template: selectedTemplate,
+          errorCorrectionLevel: ecLevel,
+          stampText: includeStamp ? SAMPLE_CODE : null,
+          targetWidth: 460,
+        })
+      : generateQrSvg(sampleRedirect, {
+          errorCorrectionLevel: ecLevel,
+          margin: 4,
+          captionCode: includeStamp ? SAMPLE_CODE : undefined,
+        }).then(svgToDataUri);
+
+    render
+      .then((uri) => {
+        if (!active) return;
+        setPreview({ uri, key });
+        setPreviewFailed(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setPreview(null);
+        setPreviewFailed(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedTemplate, templateId, publicBaseUrl, ecLevel, includeStamp]);
+
+  const startBatchProgress = () => {
+    stopProgressTimer();
+    setBatchProgress(0.06);
+    progressTimer.current = window.setInterval(() => {
+      setBatchProgress((current) =>
+        current >= 0.92 ? current : Math.min(0.92, current + Math.max(0.025, (0.92 - current) * 0.18))
+      );
+    }, 200);
+  };
+
+  const handleTemplateChange = (next: CardTemplateId) => {
+    setTemplateTouched(true);
+    setTemplateId(next);
+    setSavedTemplateId(next);
+  };
+
+  const handleGenerate = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setDownloadError(null);
     setNotice(null);
+    setActiveDrag(null);
+    setDownloadModalOpen(false);
 
     const parsed = Number(count);
     if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100) {
@@ -193,11 +261,13 @@ export function BulkQrPage() {
     }
 
     setCreating(true);
+    startBatchProgress();
     try {
       const res = await api.createBulkQrs({
         count: parsed,
         batchName: batchName.trim() || undefined,
       });
+      setBatchProgress(1);
       setCreatedItems(res.items);
       setCreatedBatch(
         res.batch ?? {
@@ -205,8 +275,8 @@ export function BulkQrPage() {
           name: res.items[0]?.batch_name ?? null,
         }
       );
-      setSelectedIds(new Set());
       setCopiedId(null);
+      setSelectedIds(new Set());
       setRecentlyAssignedClientId(null);
       setPublicBaseUrl(res.publicBaseUrl || window.location.origin);
       toast({
@@ -217,8 +287,10 @@ export function BulkQrPage() {
         tone: 'success',
       });
     } catch (err) {
+      setBatchProgress(0);
       setError(err instanceof Error ? err.message : 'Batch generation failed. Try again.');
     } finally {
+      stopProgressTimer();
       setCreating(false);
     }
   };
@@ -226,16 +298,18 @@ export function BulkQrPage() {
   const handleAssignToClient = async (client: ClientAccountSummary, payload: QrDragPayload) => {
     if (payload.qrIds.length === 0) return;
     setAssigningClientId(client.id);
-    setError(null);
+    setDownloadError(null);
     setNotice(null);
     try {
       const res = await api.assignClientQrs(client.id, {
         mode: 'ids',
         qrIds: payload.qrIds,
       });
-      const updatedMap = new Map(res.assignedQrs.map((q) => [q.id, q]));
-      setCreatedItems((prev) => prev.map((item) => updatedMap.get(item.id) ?? item));
-      setClients((prev) => prev.map((c) => (c.id === res.client.id ? res.client : c)));
+      const updatedMap = new Map(res.assignedQrs.map((qr) => [qr.id, qr]));
+      setCreatedItems((previous) => previous.map((item) => updatedMap.get(item.id) ?? item));
+      setClients((previous) =>
+        previous.map((entry) => (entry.id === res.client.id ? res.client : entry))
+      );
       setSelectedIds(new Set());
       setRecentlyAssignedClientId(client.id);
       setNotice(
@@ -251,10 +325,10 @@ export function BulkQrPage() {
         tone: 'success',
       });
       window.setTimeout(() => {
-        setRecentlyAssignedClientId((cur) => (cur === client.id ? null : cur));
+        setRecentlyAssignedClientId((current) => (current === client.id ? null : current));
       }, 2600);
     } catch (err) {
-      setError(
+      setDownloadError(
         err instanceof Error ? err.message : 'Could not assign cards to this client. Try again.'
       );
     } finally {
@@ -267,7 +341,7 @@ export function BulkQrPage() {
     if (createdItems.length === 0 || !selectedTemplate) return;
     setDownloadingCardsZip(true);
     setCardZipProgress({ done: 0, total: createdItems.length });
-    setError(null);
+    setDownloadError(null);
     try {
       await downloadBulkCardTemplateZip({
         links: createdItems,
@@ -278,8 +352,17 @@ export function BulkQrPage() {
         includeRawSvg: true,
         onProgress: (done, total) => setCardZipProgress({ done, total }),
       });
+      toast({
+        title: 'Print cards ready',
+        description: `${createdItems.length} card ${
+          createdItems.length === 1 ? 'file' : 'files'
+        } and the manifest.`,
+        tone: 'success',
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Card ZIP download failed. Try again.');
+      setDownloadError(
+        err instanceof Error ? err.message : 'Card ZIP download failed. Try again.'
+      );
     } finally {
       setDownloadingCardsZip(false);
       setCardZipProgress(null);
@@ -289,7 +372,7 @@ export function BulkQrPage() {
   const handleDownloadSingleCard = async (item: QrLink) => {
     if (!selectedTemplate) return;
     setDownloadingSingleId(item.id);
-    setError(null);
+    setDownloadError(null);
     try {
       await downloadSingleCardTemplate({
         code: item.code,
@@ -300,7 +383,7 @@ export function BulkQrPage() {
         includeStamp,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Card download failed. Try again.');
+      setDownloadError(err instanceof Error ? err.message : 'Card download failed. Try again.');
     } finally {
       setDownloadingSingleId(null);
     }
@@ -309,7 +392,7 @@ export function BulkQrPage() {
   const handleDownloadZip = async () => {
     if (createdItems.length === 0) return;
     setDownloadingZip(true);
-    setError(null);
+    setDownloadError(null);
     try {
       await api.downloadBulkZip({
         ids: createdItems.map((i) => i.id),
@@ -317,8 +400,15 @@ export function BulkQrPage() {
         includeCaption: includeStamp,
         includePng,
       });
+      toast({
+        title: 'ZIP downloaded',
+        description: `${createdItems.length} ${
+          createdItems.length === 1 ? 'QR code' : 'QR codes'
+        } and the manifest.`,
+        tone: 'success',
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ZIP download failed. Try again.');
+      setDownloadError(err instanceof Error ? err.message : 'ZIP download failed. Try again.');
     } finally {
       setDownloadingZip(false);
     }
@@ -327,11 +417,11 @@ export function BulkQrPage() {
   const handleDownloadCsv = async () => {
     if (createdItems.length === 0) return;
     setDownloadingCsv(true);
-    setError(null);
+    setDownloadError(null);
     try {
       await api.downloadCsv(createdItems.map((i) => i.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Manifest export failed. Try again.');
+      setDownloadError(err instanceof Error ? err.message : 'Manifest export failed. Try again.');
     } finally {
       setDownloadingCsv(false);
     }
@@ -348,8 +438,8 @@ export function BulkQrPage() {
   };
 
   const toggleRowSelection = (id: number) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
@@ -358,660 +448,699 @@ export function BulkQrPage() {
 
   const toggleAllRows = () => {
     if (allSelected) setSelectedIds(new Set());
-    else setSelectedIds(new Set(createdItems.map((i) => i.id)));
+    else setSelectedIds(new Set(createdItems.map((item) => item.id)));
   };
 
-  const startBatchDrag = (e: React.DragEvent) => {
+  const startBatchDrag = (event: DragEvent<HTMLElement>) => {
+    if (createdItems.length === 0) return;
     const payload: QrDragPayload = {
-      qrIds: createdItems.map((i) => i.id),
+      qrIds: createdItems.map((item) => item.id),
       label: batchLabel,
     };
-    serializeQrDrag(e, payload);
+    serializeQrDrag(event, payload);
     setActiveDrag(payload);
   };
 
-  const startRowDrag = (e: React.DragEvent, item: QrLink) => {
+  const startRowDrag = (event: DragEvent<HTMLElement>, item: QrLink) => {
     const ids = selectedIds.has(item.id) ? Array.from(selectedIds) : [item.id];
     const payload: QrDragPayload = {
       qrIds: ids,
       label: ids.length === 1 ? item.code : `${ids.length} selected QR codes`,
     };
-    serializeQrDrag(e, payload);
+    serializeQrDrag(event, payload);
     setActiveDrag(payload);
   };
 
+  const handleStartAnotherBatch = (event?: FormEvent) => {
+    event?.preventDefault();
+    setCreatedItems([]);
+    setCreatedBatch(null);
+    setSelectedIds(new Set());
+    setDownloadModalOpen(false);
+    setNotice(null);
+    setDownloadError(null);
+    setError(null);
+    setCopiedId(null);
+    setActiveDrag(null);
+    setAssigningClientId(null);
+    setRecentlyAssignedClientId(null);
+    setDownloadingSingleId(null);
+    setDownloadingCardsZip(false);
+    setCardZipProgress(null);
+    setDownloadingZip(false);
+    setDownloadingCsv(false);
+    setBatchProgress(0);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const previewKey = useMemo(() => preview?.key ?? '', [preview]);
+
   return (
-    <div className="space-y-6">
+    <div className="bulk-page">
       <PageHeader
         title="Bulk generate"
-        description="Create a print run of inactive cards, then download the PNG cards, SVGs and manifest in one ZIP."
+        description="Create a print run of inactive cards, then download the print-ready cards and manifest in one ZIP."
       />
 
       {isTestOrigin && (
-        <div
-          role="note"
-          className="rounded-card border border-warning/30 bg-warning-soft px-4 py-3 text-[12px] leading-5 text-warning-ink"
-        >
-          <p className="font-medium">Testing address in use</p>
-          <p className="mt-1">
+        <div className="bulk-warning" role="note">
+          <div className="bulk-warning-head">
+            <AlertCircle size={16} strokeWidth={2} aria-hidden="true" />
+            <p className="bulk-warning-title">Testing address in use</p>
+          </div>
+          <p className="bulk-warning-body">
             These cards encode{' '}
-            <code className="break-all rounded-[4px] border border-warning/30 bg-surface px-1.5 py-0.5 font-mono text-[11px] text-warning-ink">
-              {publicBaseUrl}/q/QR_ID
-            </code>
-            . Connect the permanent domain before ordering printed cards.
+            <code className="bulk-warning-code">{publicBaseUrl}/q/QR_ID</code>. Connect the
+            permanent domain before ordering printed cards.
           </p>
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+      <div className="bulk-layout">
         <form
+          id="bulk-generate-form"
           onSubmit={handleGenerate}
           aria-labelledby="bulk-setup-title"
           aria-busy={creating}
-          className="panel lg:col-span-7 xl:col-span-8"
+          className="ui-group bulk-setup"
           noValidate
         >
-          <div className="panel-header">
-            <div>
-              <h2 id="bulk-setup-title" className="panel-title">
-                Batch setup
-              </h2>
-              <p className="panel-desc">One batch ID is shared by every card in this run.</p>
+          <div className="bulk-group-head">
+            <h2 id="bulk-setup-title" className="bulk-group-title">
+              Batch setup
+            </h2>
+            <p className="bulk-group-description">
+              One batch ID is shared by every card in this run. Each card gets its own
+              six-character code.
+            </p>
+          </div>
+
+          <div className="bulk-block bulk-fields">
+            <div className="bulk-field">
+              <LabelInput
+                id="bulk-batch-name"
+                variant="ios"
+                label="Batch name"
+                type="text"
+                value={batchName}
+                onChange={setBatchName}
+                maxLength={80}
+                hint="Optional. A name you will recognize in the card list."
+              />
+            </div>
+
+            <div className="bulk-field bulk-quantity">
+              <div className="bulk-label-row">
+                <span className="bulk-label">Quantity</span>
+                <span className="bulk-limit">1–100</span>
+              </div>
+              <RollingCounter
+                value={countIsValid ? parsedCount : 10}
+                onChange={(next) => setCount(String(next))}
+                start={10}
+                min={1}
+                max={100}
+                label="Quantity"
+                corner={10}
+              />
+              <p className="bulk-hint">Each card gets one unique code.</p>
             </div>
           </div>
 
-          <div className="panel-body space-y-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-              <div className="sm:col-span-8">
-                <LabelInput
-                  id="bulk-batch-name"
-                  label="Batch name"
-                  type="text"
-                  value={batchName}
-                  onChange={setBatchName}
-                  maxLength={80}
-                />
-                <p className="hint">
-                  Optional. Every card shares one automatic batch ID, so the run can be tracked,
-                  filtered and assigned together.
-                </p>
-              </div>
-
-              <div className="sm:col-span-4">
-                <p className="label">Quantity (1–100)</p>
-                <RollingCounter
-                  value={countIsValid ? parsedCount : 10}
-                  onChange={(next) => setCount(String(next))}
-                  start={10}
-                  min={1}
-                  max={100}
-                  label="Quantity"
-                  corner={10}
-                />
-                <p className="hint">Each card gets one unique 6-character code.</p>
-              </div>
+          <section className="bulk-block" aria-labelledby="bulk-template-title">
+            <div className="bulk-block-head">
+              <h3 id="bulk-template-title" className="bulk-block-title">
+                Card template
+              </h3>
+              <p className="bulk-block-note">
+                {selectedTemplate
+                  ? `Each card uses ${selectedTemplate.name}.`
+                  : 'Plain QR codes without card artwork.'}
+              </p>
             </div>
+            <div
+              className="bulk-template-picker"
+              data-touched={templateTouched || undefined}
+            >
+              <CardTemplatePicker value={templateId} onChange={handleTemplateChange} />
+            </div>
+          </section>
 
-            {/* Physical card template selector */}
-            <div className="border-t border-line pt-5">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <p className="text-[13px] font-medium leading-5 text-ink">Card template</p>
-                <p className="text-[12px] text-muted">
+          <section className="bulk-block bulk-inline" aria-labelledby="bulk-ecc-title">
+            <div className="bulk-inline-copy">
+              <h3 id="bulk-ecc-title" className="bulk-block-title">
+                Error correction
+              </h3>
+              <p className="bulk-block-note">
+                Higher correction keeps the code readable through more print wear.
+              </p>
+            </div>
+            <div className="bulk-seg">
+              <SegmentedControl
+                options={[
+                  { label: 'Q · 25%', value: 'Q' },
+                  { label: 'H · 30%', value: 'H' },
+                ]}
+                value={ecLevel}
+                onChange={setEcLevel}
+                ariaLabel="QR error correction"
+                fullWidth
+              />
+            </div>
+          </section>
+
+          <section className="bulk-block bulk-switches" aria-label="Print options">
+            <div className="bulk-switch-row">
+              <div className="bulk-switch-copy">
+                <p className="bulk-switch-title">
+                  {selectedTemplate ? 'Stamp QR ID on card' : 'Caption SVGs with QR ID'}
+                </p>
+                <p className="bulk-switch-description">
                   {selectedTemplate
-                    ? `Each card uses ${selectedTemplate.name}.`
-                    : 'Export raw SVG and PNG codes without card artwork.'}
+                    ? 'Prints the six-character code on the card artwork.'
+                    : 'Adds the code beneath the QR in the exported SVG and PNG.'}
                 </p>
               </div>
-              <div className="mt-3">
-                <CardTemplatePicker value={templateId} onChange={handleTemplateChange} />
-              </div>
+              <Switch
+                checked={includeStamp}
+                onChange={setIncludeStamp}
+                ariaLabel={
+                  selectedTemplate ? 'Stamp QR ID on card' : 'Caption SVGs with QR ID'
+                }
+              />
             </div>
 
-            <div className="border-t border-line pt-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="max-w-[42ch]">
-                  <p className="text-[13px] font-medium leading-5 text-ink">Error correction</p>
-                  <p className="mt-0.5 text-[12px] leading-5 text-muted">
-                    Higher correction keeps the code readable through more print wear.
+            {!selectedTemplate && (
+              <div className="bulk-switch-row">
+                <div className="bulk-switch-copy">
+                  <p className="bulk-switch-title">Include 1024px PNGs in ZIP</p>
+                  <p className="bulk-switch-description">
+                    Adds a high-resolution PNG beside each SVG and the manifest.
                   </p>
                 </div>
-                <div
-                  className="segmented w-full sm:w-auto"
-                  role="group"
-                  aria-label="QR error correction"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setEcLevel('Q')}
-                    aria-pressed={ecLevel === 'Q'}
-                    className={`min-h-11 flex-1 px-3 sm:min-h-7 sm:flex-none ${
-                      ecLevel === 'Q' ? 'bg-surface text-ink shadow-none' : ''
-                    }`}
-                  >
-                    ECC Q (25%)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEcLevel('H')}
-                    aria-pressed={ecLevel === 'H'}
-                    className={`min-h-11 flex-1 px-3 sm:min-h-7 sm:flex-none ${
-                      ecLevel === 'H' ? 'bg-surface text-ink shadow-none' : ''
-                    }`}
-                  >
-                    ECC H (30%)
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-4 space-y-1 border-t border-line pt-3">
                 <Switch
-                  checked={includeStamp}
-                  onChange={setIncludeStamp}
-                  className="min-h-9"
-                >
-                  {selectedTemplate ? 'Stamp QR ID on card' : 'Caption SVGs with QR ID'}
-                </Switch>
-
-                {!selectedTemplate && (
-                  <Switch checked={includePng} onChange={setIncludePng} className="min-h-9">
-                    Include 1024px PNGs in ZIP
-                  </Switch>
-                )}
+                  checked={includePng}
+                  onChange={setIncludePng}
+                  ariaLabel="Include 1024px PNGs in ZIP"
+                />
               </div>
-            </div>
-
-            {error && (
-              <p
-                role="alert"
-                className="rounded-control border border-negative/30 bg-negative-soft px-3 py-2.5 text-[12px] leading-5 text-negative-ink"
-              >
-                {error}
-              </p>
             )}
+          </section>
 
-            <div className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-[12px] leading-5 text-muted">
-                {summaryCount
+          {error && (
+            <div className="bulk-error" role="alert">
+              <AlertCircle size={16} strokeWidth={2} aria-hidden="true" />
+              <p>{error}</p>
+            </div>
+          )}
+
+          <div className="bulk-form-actions">
+            <p className="bulk-form-note">
+              {createdItems.length > 0
+                ? 'This batch is ready. Generate another batch to start a new run.'
+                : summaryCount
                   ? `${summaryCount} ${
                       summaryCount === 1 ? 'card' : 'cards'
                     } will be created inactive.`
-                  : 'Enter a quantity from 1 to 100.'}
-              </p>
-              <ExpandButton
-                type="submit"
-                label={
-                  creating
-                    ? 'Generating…'
-                    : summaryCount
-                      ? `Generate ${summaryCount} ${summaryCount === 1 ? 'card' : 'cards'}`
-                      : 'Generate cards'
+                  : 'Choose a quantity from 1 to 100.'}
+            </p>
+            {createdItems.length > 0 ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                className="bulk-generate-btn"
+                onClick={() => handleStartAnotherBatch()}
+                disabled={
+                  downloadingCardsZip ||
+                  downloadingZip ||
+                  downloadingCsv ||
+                  downloadingSingleId !== null
                 }
-                icon={Sparkles}
-                tone="accent"
-                expandWidth={220}
+              >
+                <RefreshCw size={17} aria-hidden="true" />
+                Generate another batch
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                className="bulk-generate-btn"
                 disabled={creating}
-                className="self-end sm:self-auto"
-              />
-            </div>
+                aria-busy={creating}
+              >
+                {creating ? <Spinner /> : <QrCode size={17} aria-hidden="true" />}
+                {creating ? 'Generating…' : createLabel}
+              </Button>
+            )}
           </div>
-        </form>
 
-        {/* Live run summary */}
-        <aside className="lg:col-span-5 lg:sticky lg:top-16 xl:col-span-4">
-          <section aria-labelledby="bulk-summary-title" className="panel">
-            <div className="panel-header">
-              <div>
-                <h2 id="bulk-summary-title" className="panel-title">
-                  Run summary
-                </h2>
-                <p className="panel-desc">Updates as you set the batch.</p>
+          {creating && (
+            <div className="bulk-progress-block">
+              <div className="bulk-progress-label">
+                <span>Generating cards</span>
+                <span>{summaryCount ? `${summaryCount} in this run` : 'Working…'}</span>
+              </div>
+              <div
+                className="bulk-progress-track"
+                role="progressbar"
+                aria-label="Batch generation progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(batchProgress * 100)}
+                aria-valuetext={
+                  summaryCount
+                    ? `Generating ${summaryCount} ${summaryCount === 1 ? 'card' : 'cards'}`
+                    : 'Generating cards'
+                }
+              >
+                <span
+                  className="bulk-progress-fill"
+                  style={{ transform: `scaleX(${batchProgress})` }}
+                />
               </div>
             </div>
+          )}
+        </form>
 
-            <div className="panel-body space-y-4">
-              {selectedTemplate && (
-                <div className="flex justify-center rounded-control border border-line bg-raised p-3">
-                  {sampleCardUri ? (
-                    <img
-                      src={sampleCardUri}
-                      alt={`Sample ${selectedTemplate.name}`}
-                      referrerPolicy="no-referrer"
-                      className="h-auto max-h-[220px] w-auto max-w-full rounded-[3px]"
+        <aside className="bulk-summary" aria-labelledby="bulk-summary-title">
+          <section className="ui-group bulk-summary-card">
+            <div className="bulk-group-head">
+              <h2 id="bulk-summary-title" className="bulk-group-title">
+                Run summary
+              </h2>
+              <p className="bulk-group-description">Updates as you set the batch.</p>
+            </div>
+
+            <div className="bulk-summary-body">
+              <div
+                className="bulk-preview"
+                aria-busy={!preview && !previewFailed}
+              >
+                {preview ? (
+                  <div key={previewKey} className="bulk-preview-frame">
+                    <Generate
+                      src={preview.uri}
+                      alt={`Sample ${selectedTemplate?.name ?? 'QR code'} for code ${SAMPLE_CODE}`}
+                      variant="qr"
+                      initialMade
+                      corner={14}
+                      actionLabel="Preview again"
+                      className="bulk-preview-gen"
                     />
-                  ) : (
-                    <div className="skeleton aspect-square w-full max-w-[200px]" />
-                  )}
-                </div>
-              )}
+                  </div>
+                ) : previewFailed ? (
+                  <p className="bulk-preview-empty">Preview unavailable.</p>
+                ) : (
+                  <div className="bulk-preview-skeleton skeleton" aria-hidden="true" />
+                )}
+                <p className="bulk-preview-caption">Sample code {SAMPLE_CODE}</p>
+              </div>
 
-              <dl className="text-[12px]">
-                <div className="flex items-baseline justify-between gap-4 border-t border-line py-2 first:border-t-0 first:pt-0">
-                  <dt className="text-muted">Cards</dt>
-                  <dd className="font-mono text-[13px] font-medium tabular-nums text-ink">
-                    {summaryCount ?? 'â€”'}
-                  </dd>
+              <dl className="bulk-summary-list">
+                <div className="bulk-summary-row">
+                  <dt>Cards</dt>
+                  <dd className="bulk-summary-count">{summaryCount ?? '—'}</dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-4 border-t border-line py-2">
-                  <dt className="shrink-0 text-muted">Batch</dt>
-                  <dd
-                    className="min-w-0 truncate text-right font-medium text-ink"
-                    title={summaryBatchName}
-                  >
+                <div className="bulk-summary-row">
+                  <dt>Batch</dt>
+                  <dd className="bulk-summary-value" title={summaryBatchName}>
                     {summaryBatchName}
                   </dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-4 border-t border-line py-2">
-                  <dt className="shrink-0 text-muted">Template</dt>
-                  <dd className="text-right font-medium text-ink">
+                <div className="bulk-summary-row">
+                  <dt>Template</dt>
+                  <dd className="bulk-summary-value">
                     {selectedTemplate?.shortName ?? 'Plain QR'}
                   </dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-4 border-t border-line py-2">
-                  <dt className="shrink-0 text-muted">Error correction</dt>
-                  <dd className="font-mono tabular-nums text-ink">
-                    {ecLevel === 'Q' ? 'Q Â· 25%' : 'H Â· 30%'}
+                <div className="bulk-summary-row">
+                  <dt>Error correction</dt>
+                  <dd className="bulk-summary-mono">
+                    {ecLevel === 'Q' ? 'Q · 25%' : 'H · 30%'}
                   </dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-4 border-t border-line py-2">
-                  <dt className="shrink-0 text-muted">Downloads</dt>
-                  <dd className="max-w-[24ch] text-right leading-5 text-ink">{downloadSummary}</dd>
+                <div className="bulk-summary-row bulk-summary-row-block">
+                  <dt>Downloads</dt>
+                  <dd>{downloadSummary}</dd>
                 </div>
               </dl>
 
-              <p className="border-t border-line pt-3 text-[12px] leading-5 text-muted">
-                <span className="font-medium text-ink">Cards are manufactured inactive.</span> Each
-                code stays unassigned until it is activated or assigned to a client.
+              <p className="bulk-inactive-note">
+                <span>Cards are manufactured inactive.</span> Each code stays unassigned until it
+                is activated or assigned to a client.
               </p>
             </div>
           </section>
         </aside>
       </div>
 
-      {notice && (
-        <div
-          role="status"
-          className="flex items-start justify-between gap-3 rounded-card border border-positive/30 bg-positive-soft px-3.5 py-3 text-[12px] leading-5 text-positive-ink sm:items-center"
-        >
-          <span className="flex min-w-0 items-start gap-2 sm:items-center">
-            <CheckCircle2
-              className="mt-0.5 h-4 w-4 shrink-0 sm:mt-0"
-              aria-hidden="true"
-            />
-            <span>{notice}</span>
+      <div className="bulk-sticky ui-glass">
+        {creating && (
+          <span className="bulk-sticky-progress" aria-hidden="true">
+            <span style={{ transform: `scaleX(${batchProgress})` }} />
           </span>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            aria-label="Dismiss notice"
-            className={buttonClass({
-              variant: 'ghost',
-              className:
-                'h-11 w-11 min-h-11 shrink-0 px-0 text-positive-ink hover:text-positive-ink sm:h-9 sm:w-9 sm:min-h-9',
-            })}
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+        )}
+        <div className="bulk-sticky-copy">
+          <span className="bulk-sticky-count">
+            {createdItems.length > 0
+              ? `${createdItems.length} ${createdItems.length === 1 ? 'card' : 'cards'}`
+              : summaryCount
+                ? `${summaryCount} ${summaryCount === 1 ? 'card' : 'cards'}`
+                : 'Set a quantity'}
+          </span>
+          <span className="bulk-sticky-note">
+            {createdItems.length > 0 ? 'Batch created' : 'Created inactive'}
+          </span>
         </div>
-      )}
+        {createdItems.length > 0 ? (
+          <form
+            className="bulk-sticky-form"
+            aria-label="Start another batch"
+            onSubmit={handleStartAnotherBatch}
+          >
+            <Button
+              type="submit"
+              variant="secondary"
+              size="lg"
+              className="bulk-generate-btn"
+              disabled={
+                downloadingCardsZip ||
+                downloadingZip ||
+                downloadingCsv ||
+                downloadingSingleId !== null
+              }
+            >
+              <RefreshCw size={17} aria-hidden="true" />
+              Generate another batch
+            </Button>
+          </form>
+        ) : (
+          <Button
+            type="submit"
+            form="bulk-generate-form"
+            variant="primary"
+            size="lg"
+            className="bulk-generate-btn"
+            disabled={creating}
+            aria-busy={creating}
+          >
+            {creating ? <Spinner /> : <QrCode size={17} aria-hidden="true" />}
+            {creating ? 'Generating…' : createLabel}
+          </Button>
+        )}
+      </div>
 
       {createdItems.length > 0 && (
-        <section
-          aria-label="Generated batch results"
-          className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start"
-        >
-          <div className="panel overflow-hidden xl:col-span-8">
-            <header
-              draggable
-              data-testid="draggable-batch-card"
-              onDragStart={startBatchDrag}
-              onDragEnd={() => setActiveDrag(null)}
-              className="cursor-grab border-b border-line px-4 py-4 active:cursor-grabbing sm:px-5"
-            >
-              <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                    <h2 className="break-words text-[1.0625rem] font-semibold leading-6 tracking-[-0.01em] text-ink">
-                      {batchLabel}
-                    </h2>
-                    {batchCode && <span className="mono-id text-accent">{batchCode}</span>}
-                  </div>
-                  <p className="mt-1 flex items-center gap-1.5 text-[12px] text-muted">
-                    <GripVertical className="h-3.5 w-3.5 shrink-0 text-faint" aria-hidden="true" />
-                    Drag to assign, or use Assign to client.
-                  </p>
+        <div className="bulk-results-frame">
+          <section className="ui-group bulk-results" aria-labelledby="bulk-results-title">
+            <header className="bulk-results-head">
+              <div
+                className="bulk-results-heading"
+                draggable
+                data-testid="draggable-batch-card"
+                onDragStart={startBatchDrag}
+                onDragEnd={() => setActiveDrag(null)}
+                title="Drag the batch to a client"
+              >
+                <div className="bulk-results-title-row">
+                  <span className="bulk-results-grip" aria-hidden="true">
+                    <GripVertical size={15} />
+                  </span>
+                  <h2 id="bulk-results-title" className="bulk-results-title">
+                    {resultsTitle}
+                  </h2>
+                  {batchCode && <span className="bulk-results-code">{batchCode}</span>}
                 </div>
+                <p className="bulk-results-meta">
+                  <span>
+                    {createdItems.length} {createdItems.length === 1 ? 'card' : 'cards'}
+                  </span>
+                  {createdAt && <span>Created {formatDateTime(createdAt)}</span>}
+                  <span className="bulk-results-inactive">Inactive until activated</span>
+                </p>
+              </div>
 
-                <div
-                  className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center"
-                  draggable={false}
-                  onDragStart={(e) => e.stopPropagation()}
-                >
-                  {selectedTemplate && (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={handleDownloadCardsZip}
-                      disabled={downloadingCardsZip}
-                      title="Print-ready PNG cards, SVGs and manifest"
-                      aria-label={
-                        downloadingCardsZip && cardZipProgress
-                          ? `Rendering ${cardZipProgress.done} of ${cardZipProgress.total} card PNGs`
-                          : 'Download template ZIP with print-ready card PNGs, SVGs and manifest'
-                      }
-                      className="min-h-11 w-full sm:min-h-9 sm:w-auto"
-                    >
-                      <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                      {downloadingCardsZip && cardZipProgress
-                        ? `Rendering ${cardZipProgress.done}/${cardZipProgress.total}â€¦`
-                        : 'Download template'}
-                    </Button>
-                  )}
+              <div className="bulk-results-actions">
+                {selectedTemplate && (
                   <Button
-                    variant={selectedTemplate ? 'secondary' : 'primary'}
-                    size="sm"
-                    onClick={handleDownloadZip}
-                    disabled={downloadingZip}
-                    title={includePng ? 'QR SVGs, PNGs and manifest' : 'QR SVGs and manifest'}
+                    variant="primary"
+                    onClick={() => void handleDownloadCardsZip()}
+                    disabled={downloadingCardsZip}
+                    aria-busy={downloadingCardsZip}
+                    className="bulk-print-btn"
+                    title="Print-ready PNG cards, SVGs and manifest"
                     aria-label={
-                      downloadingZip
-                        ? 'Downloading ZIP'
-                        : `Download ZIP of QR SVGs${includePng ? ', PNGs' : ''} and manifest`
+                      downloadingCardsZip && cardZipProgress
+                        ? `Preparing print cards: ${cardZipProgress.done} of ${cardZipProgress.total}`
+                        : 'Download print cards'
                     }
-                    className="min-h-11 w-full sm:min-h-9 sm:w-auto"
                   >
-                    <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                    {downloadingZip ? 'Downloadingâ€¦' : 'Download ZIP'}
+                    {downloadingCardsZip ? <Spinner /> : <Printer size={16} aria-hidden="true" />}
+                    {downloadingCardsZip && cardZipProgress
+                      ? `Preparing ${cardZipProgress.done}/${cardZipProgress.total}…`
+                      : 'Download print cards'}
                   </Button>
+                )}
+                <Button
+                  variant={selectedTemplate ? 'secondary' : 'primary'}
+                  onClick={() => void handleDownloadZip()}
+                  disabled={downloadingZip}
+                  aria-busy={downloadingZip}
+                  title={includePng ? 'QR SVGs, PNGs and manifest' : 'QR SVGs and manifest'}
+                  aria-label={
+                    downloadingZip
+                      ? 'Downloading ZIP'
+                      : `Download ZIP of QR SVGs${includePng ? ', PNGs' : ''} and manifest`
+                  }
+                >
+                  {downloadingZip ? <Spinner /> : <Archive size={16} aria-hidden="true" />}
+                  {downloadingZip ? 'Downloading…' : 'Download ZIP'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => void handleDownloadCsv()}
+                  disabled={downloadingCsv}
+                  aria-busy={downloadingCsv}
+                  title="Download manifest.csv"
+                  aria-label={downloadingCsv ? 'Exporting manifest' : 'Export manifest as CSV'}
+                >
+                  {downloadingCsv ? <Spinner /> : <FileText size={16} aria-hidden="true" />}
+                  {downloadingCsv ? 'Exporting…' : 'Export manifest'}
+                </Button>
+              </div>
+            </header>
+
+          {downloadingCardsZip && cardZipProgress && (
+            <div className="bulk-progress-block bulk-results-progress">
+              <div className="bulk-progress-label">
+                <span>Preparing print cards</span>
+                <span>
+                  {cardZipProgress.done} of {cardZipProgress.total}
+                </span>
+              </div>
+              <div
+                className="bulk-progress-track"
+                role="progressbar"
+                aria-label="Print card ZIP progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={
+                  cardZipProgress.total > 0
+                    ? Math.round((cardZipProgress.done / cardZipProgress.total) * 100)
+                    : 0
+                }
+                aria-valuetext={`${cardZipProgress.done} of ${cardZipProgress.total} cards rendered`}
+              >
+                <span
+                  className="bulk-progress-fill"
+                  style={{
+                    transform: `scaleX(${
+                      cardZipProgress.total > 0
+                        ? cardZipProgress.done / cardZipProgress.total
+                        : 0
+                    })`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {downloadError && (
+            <div className="bulk-error bulk-results-error" role="alert">
+              <AlertCircle size={16} strokeWidth={2} aria-hidden="true" />
+              <p>{downloadError}</p>
+            </div>
+          )}
+
+          {notice && (
+            <div className="bulk-notice">
+              <CheckCircle2 size={16} strokeWidth={2} aria-hidden="true" />
+              <p role="status">{notice}</p>
+              <button
+                type="button"
+                className="bulk-notice-dismiss"
+                aria-label="Dismiss notice"
+                onClick={() => setNotice(null)}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          <div
+            className="bulk-selectbar"
+            role="group"
+            aria-label="Batch selection"
+            data-active={selectedLinks.length > 0 || undefined}
+          >
+            <span ref={selectAllWrap} className="bulk-selectbar-check-wrap">
+              <Checkbox
+                checked={allSelected}
+                onChange={toggleAllRows}
+                ariaLabel="Select all generated cards"
+                className="bulk-selectbar-check"
+              />
+            </span>
+            <span className="bulk-selectbar-label" aria-live="polite">
+              {selectedLinks.length > 0
+                ? `${selectedLinks.length} selected`
+                : 'Select all'}
+            </span>
+            {selectedLinks.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  className="bulk-selectbar-clear"
+                  onClick={() => setSelectedIds(new Set())}
+                >
+                  Clear
+                </button>
+                <div className="bulk-selectbar-actions">
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={handleDownloadCsv}
-                    disabled={downloadingCsv}
-                    title="Download manifest.csv"
-                    aria-label={downloadingCsv ? 'Exporting manifest' : 'Export manifest as CSV'}
-                    className="min-h-11 w-full sm:min-h-9 sm:w-auto"
+                    onClick={() => setDownloadModalOpen(true)}
                   >
-                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    {downloadingCsv ? 'Exportingâ€¦' : 'Export manifest'}
+                    <Download size={16} aria-hidden="true" />
+                    Download selected cards
                   </Button>
                 </div>
-              </div>
-
-              <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1.5 border-t border-line pt-3 text-[12px]">
-                <div className="flex items-baseline gap-2">
-                  <dt className="text-muted">Cards</dt>
-                  <dd className="font-mono font-medium tabular-nums text-ink">
-                    {createdItems.length}
-                  </dd>
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <dt className="text-muted">Created</dt>
-                  <dd className="text-ink">{createdAt ? formatDateTime(createdAt) : 'â€”'}</dd>
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <dt className="text-muted">Owner</dt>
-                  <dd className="text-ink">{batchOwnerSummary}</dd>
-                </div>
-              </dl>
-            </header>
-
-            <span className="sr-only" role="status" aria-live="polite">
-              {copiedId ? 'Redirect URL copied to clipboard.' : ''}
-            </span>
-
-            {selectedLinks.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-accent-soft px-4 py-2.5 text-[12px] text-accent-ink sm:px-5">
-                <div className="flex items-center gap-3">
-                  <span className="font-medium tabular-nums">
-                    {selectedLinks.length} selected
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedIds(new Set())}
-                    className="min-h-11 text-[12px] underline underline-offset-2 sm:min-h-0"
-                  >
-                    Clear
-                  </button>
-                </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setDownloadModalOpen(true)}
-                  className="min-h-11 w-full sm:min-h-8 sm:w-auto"
-                >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  Download selected cards
-                </Button>
-              </div>
+              </>
             )}
+          </div>
 
-            {/* Mobile: two-line rows */}
-            <ul className="divide-y divide-line md:hidden">
-              {createdItems.map((item) => {
-                const isChecked = selectedIds.has(item.id);
-                const isCopied = copiedId === item.id;
-                const redirectUrl = buildRedirectUrl(publicBaseUrl, item.code);
-                return (
-                  <li key={item.id} className={isChecked ? 'bg-accent-soft' : undefined}>
-                    <div className="px-4 py-2.5">
-                      <div className="flex items-center gap-2.5">
-                        <Checkbox
-                          checked={isChecked}
-                          onChange={() => toggleRowSelection(item.id)}
-                          ariaLabel={`Select ${item.code}`}
-                          className="-my-2.5 -ml-3 h-11 w-11 shrink-0 justify-center"
-                        />
-                        <span className="mono-id text-[12px] font-semibold text-ink">
-                          {item.code}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate text-[11px] text-muted">
-                          {item.owner_client_name ?? 'Admin inventory'}
-                        </span>
-                        <StatusText status={item.status} />
-                      </div>
-                      <div className="mt-1 flex items-center gap-1">
-                        <code
-                          className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted"
-                          title={redirectUrl}
-                        >
-                          {redirectUrl}
-                        </code>
-                        <div className="flex shrink-0 items-center">
-                          <button
-                            type="button"
-                            onClick={() => void handleCopy(item)}
-                            aria-label={
-                              isCopied
-                                ? `Copied redirect URL for ${item.code}`
-                                : `Copy redirect URL for ${item.code}`
-                            }
-                            className={buttonClass({
-                              variant: 'ghost',
-                              className:
-                                'h-11 w-11 min-h-11 px-0 text-muted hover:text-ink',
-                            })}
-                          >
-                            {isCopied ? (
-                              <Check className="h-4 w-4 text-positive" aria-hidden="true" />
-                            ) : (
-                              <Copy className="h-4 w-4" aria-hidden="true" />
-                            )}
-                          </button>
-                          {selectedTemplate && (
-                            <button
-                              type="button"
-                              onClick={() => void handleDownloadSingleCard(item)}
-                              disabled={downloadingSingleId === item.id}
-                              aria-label={
-                                downloadingSingleId === item.id
-                                  ? `Rendering card PNG for ${item.code}`
-                                  : `Download card PNG for ${item.code}`
-                              }
-                              className={buttonClass({
-                                variant: 'ghost',
-                                className:
-                                  'h-11 w-11 min-h-11 px-0 text-muted hover:text-ink',
-                              })}
-                            >
-                              <Download className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          )}
-                          <Link
-                            to={`/admin/qr/${item.id}`}
-                            className="inline-flex min-h-11 items-center px-2 text-[12px] font-medium text-ink hover:underline"
-                          >
-                            Inspect
-                          </Link>
-                        </div>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+          <span className="sr-only" role="status" aria-live="polite">
+            {copiedId ? 'Redirect URL copied to clipboard.' : ''}
+          </span>
 
-            {/* Desktop: ledger table */}
-            <div className="table-wrap hidden md:block">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col" className="w-16 pl-4 pr-2">
-                      <Checkbox
-                        checked={allSelected}
-                        onChange={toggleAllRows}
-                        ariaLabel="Select all generated QR codes"
-                      />
-                    </th>
-                    <th scope="col">Code</th>
-                    <th scope="col">Assigned to</th>
-                    <th scope="col">Redirect URL</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" className="pr-4 text-right">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {createdItems.map((item) => {
-                    const isChecked = selectedIds.has(item.id);
-                    const isCopied = copiedId === item.id;
-                    const redirectUrl = buildRedirectUrl(publicBaseUrl, item.code);
-                    return (
-                      <tr
-                        key={item.id}
-                        draggable
-                        onDragStart={(e) => startRowDrag(e, item)}
-                        onDragEnd={() => setActiveDrag(null)}
-                        className={`cursor-grab active:cursor-grabbing ${
-                          isChecked ? 'bg-accent-soft hover:bg-accent-soft' : ''
-                        }`}
+          <ul className="bulk-result-list">
+            {createdItems.map((item) => {
+              const isCopied = copiedId === item.id;
+              const isChecked = selectedIds.has(item.id);
+              const owner = item.owner_client_name ?? 'Admin inventory';
+              const redirectUrl = buildRedirectUrl(publicBaseUrl, item.code);
+              return (
+                <li
+                  key={item.id}
+                  draggable
+                  onDragStart={(event) => startRowDrag(event, item)}
+                  onDragEnd={() => setActiveDrag(null)}
+                  data-selected={isChecked || undefined}
+                  className={`bulk-result-row${isChecked ? ' is-selected' : ''}`}
+                >
+                  <span
+                    className="bulk-row-grip"
+                    aria-hidden="true"
+                    title="Drag this card to a client"
+                  >
+                    <GripVertical size={14} />
+                  </span>
+
+                  <div className="bulk-row-check">
+                    <Checkbox
+                      checked={isChecked}
+                      onChange={() => toggleRowSelection(item.id)}
+                      ariaLabel={`Select ${item.code}`}
+                    />
+                  </div>
+
+                  <div className="bulk-result-identity">
+                    <span className="bulk-result-code">{item.code}</span>
+                    <StatusText status={item.status} />
+                  </div>
+
+                  <div className="bulk-result-meta">
+                    <span className="bulk-result-owner" title={owner}>
+                      {owner}
+                    </span>
+                    <code title={redirectUrl}>{redirectUrl}</code>
+                  </div>
+
+                  <div className="bulk-result-actions">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy(item)}
+                      aria-label={
+                        isCopied
+                          ? `Copied redirect URL for ${item.code}`
+                          : `Copy redirect URL for ${item.code}`
+                      }
+                      title="Copy redirect URL"
+                      className="bulk-row-action"
+                    >
+                      {isCopied ? (
+                        <Check size={17} className="bulk-copy-check" aria-hidden="true" />
+                      ) : (
+                        <Copy size={17} aria-hidden="true" />
+                      )}
+                    </button>
+
+                    {selectedTemplate && (
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadSingleCard(item)}
+                        disabled={downloadingSingleId === item.id}
+                        aria-label={
+                          downloadingSingleId === item.id
+                            ? `Rendering card for ${item.code}`
+                            : `Download card for ${item.code}`
+                        }
+                        title={`Download ${selectedTemplate.shortName} card`}
+                        className="bulk-row-action"
                       >
-                        <td className="pl-4 pr-2">
-                          <div className="inline-flex items-center gap-1.5">
-                            <GripVertical
-                              className="h-3.5 w-3.5 shrink-0 text-faint"
-                              aria-hidden="true"
-                            />
-                            <Checkbox
-                              checked={isChecked}
-                              onChange={() => toggleRowSelection(item.id)}
-                              ariaLabel={`Select ${item.code}`}
-                            />
-                          </div>
-                        </td>
-                        <td>
-                          <span className="mono-id text-[12px] font-semibold text-ink">
-                            {item.code}
-                          </span>
-                        </td>
-                        <td className="text-[12px]">
-                          {item.owner_client_name ? (
-                            <span className="font-medium text-ink">
-                              {item.owner_client_name}
-                            </span>
-                          ) : (
-                            <span className="text-muted">Admin inventory</span>
-                          )}
-                        </td>
-                        <td>
-                          <code
-                            className="mono-id block max-w-[240px] truncate text-[11px] text-muted"
-                            title={redirectUrl}
-                          >
-                            {redirectUrl}
-                          </code>
-                        </td>
-                        <td>
-                          <StatusText status={item.status} />
-                        </td>
-                        <td className="pr-4 text-right">
-                          <div className="inline-flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => void handleCopy(item)}
-                              aria-label={
-                                isCopied
-                                  ? `Copied redirect URL for ${item.code}`
-                                  : `Copy redirect URL for ${item.code}`
-                              }
-                              title="Copy redirect URL"
-                              className={buttonClass({
-                                variant: 'ghost',
-                                className:
-                                  'h-11 w-11 min-h-11 px-0 text-muted hover:text-ink sm:h-8 sm:w-8 sm:min-h-8',
-                              })}
-                            >
-                              {isCopied ? (
-                                <Check className="h-4 w-4 text-positive" aria-hidden="true" />
-                              ) : (
-                                <Copy className="h-4 w-4" aria-hidden="true" />
-                              )}
-                            </button>
-                            {selectedTemplate && (
-                              <button
-                                type="button"
-                                onClick={() => void handleDownloadSingleCard(item)}
-                                disabled={downloadingSingleId === item.id}
-                                title={`Download card PNG for ${item.code}`}
-                                className={buttonClass({
-                                  variant: 'ghost',
-                                  size: 'sm',
-                                  className: 'text-muted hover:text-ink',
-                                })}
-                              >
-                                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                                {downloadingSingleId === item.id ? 'Renderingâ€¦' : 'Card PNG'}
-                              </button>
-                            )}
-                            <Link
-                              to={`/admin/qr/${item.id}`}
-                              className="inline-flex min-h-8 items-center px-2 text-[12px] font-medium text-ink hover:underline"
-                            >
-                              Inspect
-                            </Link>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                        {downloadingSingleId === item.id ? (
+                          <Spinner />
+                        ) : (
+                          <Download size={17} aria-hidden="true" />
+                        )}
+                      </button>
+                    )}
 
-          <div className="xl:col-span-4 xl:sticky xl:top-16">
-            <ClientDropDock
-              clients={clients}
-              activeDrag={activeDrag}
-              quickAssignPayload={quickAssignPayload}
-              assigningClientId={assigningClientId}
-              recentlyAssignedClientId={recentlyAssignedClientId}
-              onAssignToClient={handleAssignToClient}
-              title="Assign to client"
-              subtitle="Drag the batch header or any card row onto a client. With nothing selected, the whole batch is assigned."
-            />
-          </div>
+                    <Link to={`/admin/qr/${item.id}`} className="bulk-inspect">
+                      Inspect
+                    </Link>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </section>
+
+        <aside className="bulk-dock" aria-label="Assign generated cards">
+          <ClientDropDock
+            clients={clients}
+            activeDrag={activeDrag}
+            quickAssignPayload={quickAssignPayload}
+            assigningClientId={assigningClientId}
+            recentlyAssignedClientId={recentlyAssignedClientId}
+            onAssignToClient={handleAssignToClient}
+            title="Assign to client"
+            subtitle="Drag the batch header or a card row onto a client, or use Assign."
+          />
+        </aside>
+      </div>
       )}
 
       <TemplateDownloadModal
@@ -1027,4 +1156,3 @@ export function BulkQrPage() {
     </div>
   );
 }
-
