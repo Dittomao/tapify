@@ -68,6 +68,8 @@
 }
 
 [data-ui="ios26"] .rct-num {
+  width: calc((5 * 0.62em) + 0.24em + 24px);
+  min-width: calc((5 * 0.62em) + 0.24em + 24px);
   height: var(--rct-cell);
   border-right: 1px solid var(--line);
   border-left: 1px solid var(--line);
@@ -79,6 +81,7 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
   line-height: var(--rct-cell);
+  justify-content: center;
 }
 
 @media (min-width: 640px) {
@@ -93,9 +96,7 @@
 
 [data-ui="ios26"] .rct-col,
 [data-ui="ios26"] .rct-sep {
-  transition:
-    width 260ms var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
-    opacity var(--motion-fast, 160ms) ease;
+  transition: opacity var(--motion-fast, 160ms) ease;
 }
 
 [data-ui="ios26"] .rct-col[data-on] {

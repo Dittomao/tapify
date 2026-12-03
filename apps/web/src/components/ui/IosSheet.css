@@ -38,7 +38,7 @@
 }
 
 [data-ui="ios26"].ios-sheet-root[data-phase="entered"] .ios-sheet-scrim {
-  opacity: 1;
+  opacity: var(--sheet-scrim-opacity, 1);
 }
 
 [data-ui="ios26"].ios-sheet-root[data-phase="exit"] .ios-sheet-scrim {
@@ -75,6 +75,24 @@
 
 [data-ui="ios26"].ios-sheet-root[data-phase="entered"] .ios-sheet-panel {
   transform: translateY(var(--sheet-drag-y, 0px));
+}
+
+/* Direct manipulation: no transition while the finger moves the panel. */
+[data-ui="ios26"].ios-sheet-root[data-dragging="true"] .ios-sheet-panel {
+  transition: none;
+}
+
+[data-ui="ios26"].ios-sheet-root[data-dragging="true"] .ios-sheet-scrim {
+  transition: none;
+}
+
+/* Release without dismissal: settle on the critically damped sheet spring. */
+[data-ui="ios26"].ios-sheet-root[data-settling="true"] .ios-sheet-panel {
+  transition:
+    transform var(--motion-sheet-in, 360ms)
+      var(--motion-ease-spring, cubic-bezier(0.32, 0.72, 0, 1)),
+    opacity var(--motion-ui, 200ms)
+      var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 [data-ui="ios26"].ios-sheet-root[data-phase="exit"] .ios-sheet-panel {
@@ -131,6 +149,8 @@
   gap: 12px;
   padding: 10px 10px 10px 20px;
   border-bottom: 1px solid var(--line);
+  touch-action: none;
+  user-select: none;
 }
 
 [data-ui="ios26"].ios-sheet-root .ios-sheet-head-text {
@@ -311,6 +331,14 @@
     transform: translateY(var(--sheet-drag-y, 0px));
     transition: opacity 120ms ease;
     will-change: auto;
+  }
+
+  [data-ui="ios26"].ios-sheet-root[data-dragging="true"] .ios-sheet-panel {
+    transition: none;
+  }
+
+  [data-ui="ios26"].ios-sheet-root[data-settling="true"] .ios-sheet-panel {
+    transition: opacity 120ms ease;
   }
 
   [data-ui="ios26"].ios-sheet-root[data-variant="side"] .ios-sheet-panel {

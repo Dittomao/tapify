@@ -419,7 +419,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
       {portalRoot &&
         createPortal(
-          <div data-ui="ios26" className="tst-root">
+          <div
+            data-ui={shownToasts.length > 0 ? 'ios26' : undefined}
+            className="tst-root"
+          >
             <div
               className="tap-toast-live"
               role="status"

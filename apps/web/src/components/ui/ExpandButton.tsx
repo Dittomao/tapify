@@ -61,6 +61,7 @@ export function ExpandButton({
   const style = {
     '--ub-w': `${expandWidth}px`,
     '--ub-size': `${size}px`,
+    '--ub-scale': `${size / expandWidth}`,
   } as CSSProperties;
   const classes = `ub-btn${className ? ` ${className}` : ''}`;
 

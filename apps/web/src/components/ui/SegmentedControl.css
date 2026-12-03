@@ -50,16 +50,12 @@
     0 0 0 0.5px rgba(0, 0, 0, 0.05);
   opacity: 0;
   transform: translateX(var(--ios-seg-x, 0px));
+  transform-origin: left center;
   pointer-events: none;
 }
 
 [data-ui="ios26"] .ios-seg[data-ready] .ios-seg-thumb {
   opacity: 1;
-}
-
-[data-ui="ios26"] .ios-seg[data-animate] .ios-seg-thumb {
-  transition: transform var(--motion-panel, 240ms)
-    var(--motion-ease-in-out, cubic-bezier(0.65, 0, 0.35, 1));
 }
 
 :root[data-theme='dark'] [data-ui="ios26"] .ios-seg-thumb {
@@ -106,7 +102,6 @@
 
 [data-ui="ios26"] .ios-seg-option[data-selected] {
   color: var(--ink);
-  font-weight: 600;
 }
 
 [data-ui="ios26"] .ios-seg-option:active:not(:disabled) {

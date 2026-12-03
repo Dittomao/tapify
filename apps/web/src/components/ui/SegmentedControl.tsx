@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { cn } from '../../lib/cn';
+import { useReducedMotion } from '../../lib/useReducedMotion';
 import './SegmentedControl.css';
 
 export interface SegmentedControlOption<T extends string = string> {
@@ -47,9 +48,12 @@ export function SegmentedControl<T extends string>({
   className,
 }: SegmentedControlProps<T>) {
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const thumbRef = useRef<HTMLSpanElement | null>(null);
+  const previousThumbRef = useRef({ x: 0, width: 0 });
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [thumb, setThumb] = useState({ x: 0, width: 0 });
   const [animate, setAnimate] = useState(false);
+  const reducedMotion = useReducedMotion();
 
   const selectedIndex = options.findIndex((option) => option.value === value);
   const enabledIndexes = options
@@ -106,6 +110,37 @@ export function SegmentedControl<T extends string>({
     const frame = requestAnimationFrame(() => setAnimate(true));
     return () => cancelAnimationFrame(frame);
   }, [animate]);
+
+  // Width changes are visualised with a FLIP transform: the new box is already
+  // in the layout, but the first keyframe reproduces the old x/width with
+  // scaleX. Nothing reflows and the label does not change weight.
+  useLayoutEffect(() => {
+    const element = thumbRef.current;
+    const previous = previousThumbRef.current;
+    previousThumbRef.current = thumb;
+    if (!element || !animate || reducedMotion) return;
+    if (previous.width <= 0 || thumb.width <= 0) return;
+    if (
+      Math.abs(previous.x - thumb.x) < 0.5 &&
+      Math.abs(previous.width - thumb.width) < 0.5
+    ) {
+      return;
+    }
+
+    const dx = previous.x - thumb.x;
+    const scale = previous.width / thumb.width;
+    const animation = element.animate(
+      [
+        { transform: `translateX(${thumb.x + dx}px) scaleX(${scale})` },
+        { transform: `translateX(${thumb.x}px) scaleX(1)` },
+      ],
+      {
+        duration: 240,
+        easing: 'cubic-bezier(0.65, 0, 0.35, 1)',
+      }
+    );
+    return () => animation.cancel();
+  }, [thumb, animate, reducedMotion]);
 
   const selectAt = (index: number) => {
     const option = options[index];
@@ -184,7 +219,7 @@ export function SegmentedControl<T extends string>({
         } as CSSProperties
       }
     >
-      <span className="ios-seg-thumb" aria-hidden="true" />
+      <span ref={thumbRef} className="ios-seg-thumb" aria-hidden="true" />
 
       {options.map((option, index) => {
         const selected = option.value === value;

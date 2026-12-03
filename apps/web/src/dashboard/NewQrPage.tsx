@@ -430,7 +430,7 @@ export function NewQrPage() {
         </aside>
       </div>
 
-      <div className="new-qr-mobile-bar ui-glass">
+      <div className="new-qr-mobile-bar">
         {error ? (
           <div className="new-qr-mobile-error" role="alert">
             <AlertCircle

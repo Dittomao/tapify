@@ -222,6 +222,21 @@ html[data-vt] [data-ui="ios26"] .ui-scroll-edge {
   [data-ui="ios26"] .switch-knob {
     transition: none;
   }
+
+  /* Skeletons are static; progress spinners are essential information. */
+  [data-ui="ios26"] .skeleton {
+    animation: none;
+  }
+
+  [data-ui="ios26"] .qrd-spinner,
+  [data-ui="ios26"] .bulk-spin,
+  [data-ui="ios26"] .ov-spin,
+  [data-ui="ios26"] .new-qr-spinner,
+  [data-ui="ios26"] .cp-spin,
+  [data-ui="ios26"] .act-spinner {
+    animation-duration: 900ms;
+    animation-iteration-count: infinite;
+  }
 }
 
 /* ── Reduced transparency ────────────────────────────────────
@@ -232,7 +247,9 @@ html[data-vt] [data-ui="ios26"] .ui-scroll-edge {
   [data-ui="ios26"] .ui-toolbar,
   [data-ui="ios26"] .ui-mobile-tabs,
   [data-ui="ios26"] .ui-mobile-sheet,
-  [data-ui="ios26"] .ui-public-bar {
+  [data-ui="ios26"] .ui-public-bar,
+  [data-ui="ios26"] .new-qr-mobile-bar,
+  [data-ui="ios26"] .bulk-sticky {
     background: var(--surface);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -266,7 +283,9 @@ html[data-vt] [data-ui="ios26"] .ui-scroll-edge {
   [data-ui="ios26"] .ui-toolbar,
   [data-ui="ios26"] .ui-mobile-tabs,
   [data-ui="ios26"] .ui-mobile-sheet,
-  [data-ui="ios26"] .ui-public-bar {
+  [data-ui="ios26"] .ui-public-bar,
+  [data-ui="ios26"] .new-qr-mobile-bar,
+  [data-ui="ios26"] .bulk-sticky {
     background: Canvas;
     color: CanvasText;
     border: 1px solid CanvasText;

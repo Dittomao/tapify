@@ -58,11 +58,14 @@
   position: absolute;
   inset-block: 0;
   right: 0;
-  width: var(--ub-size, 50px);
-  border-radius: var(--radius-pill);
+  width: var(--ub-w, 160px);
+  border-radius: calc(var(--ub-w, 160px) / 2) / calc(var(--ub-size, 50px) / 2);
   background: var(--ub-bg);
+  transform: scaleX(var(--ub-scale, 1));
+  transform-origin: right center;
   transition:
-    width var(--motion-ui, 200ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--motion-ui, 200ms)
+      var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
     background-color var(--motion-hover, 120ms) ease;
 }
 
@@ -75,7 +78,7 @@
 
 [data-ui="ios26"] .ub-btn:hover::before,
 [data-ui="ios26"] .ub-btn:focus-visible::before {
-  width: var(--ub-w, 160px);
+  transform: scaleX(1);
   background: var(--ub-hover);
 }
 

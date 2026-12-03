@@ -413,7 +413,11 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
 
   const announceRoute = useCallback((pathname: string) => {
     const meta = getRouteMeta(pathname);
-    if (meta.routeClass !== 'admin') {
+    if (
+      meta.routeClass !== 'admin' &&
+      meta.routeClass !== 'portal' &&
+      meta.routeClass !== 'public-app'
+    ) {
       setAnnouncement('');
       return;
     }

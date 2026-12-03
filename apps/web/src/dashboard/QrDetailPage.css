@@ -278,14 +278,11 @@
     transform: translateX(-50%);
   }
 
-  /* The grouped surface sets an opaque background at higher
-     specificity; the floating save action is the one piece of
-     content chrome that may use glass. */
+  /* The floating save action is an opaque surface: the shell toolbar and
+     tab bar are the only persistent glass, and a sheet may be the third. */
   [data-ui='ios26'] .qrd-savebar {
-    border-color: color-mix(in srgb, var(--glass-border) 85%, transparent);
-    background: var(--glass-strong);
-    -webkit-backdrop-filter: blur(28px) saturate(180%);
-    backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid var(--line);
+    background: var(--surface);
   }
 
   .qrd-savebar-inner {
@@ -294,6 +291,25 @@
 
   .qrd-save-button {
     flex: 1;
+  }
+}
+
+@media (max-width: 639px) and (prefers-reduced-transparency: reduce) {
+  [data-ui='ios26'] .qrd-savebar {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (max-width: 639px) and (forced-colors: active) {
+  [data-ui='ios26'] .qrd-savebar {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

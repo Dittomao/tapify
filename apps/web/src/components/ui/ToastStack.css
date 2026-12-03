@@ -201,9 +201,10 @@
   outline-offset: 1px;
 }
 
-/* Screen-reader-only live regions (kept from the previous system). */
-[data-ui="ios26"] .tap-toast-live,
-[data-ui="ios26"] .tap-toast-sr-only {
+/* Screen-reader-only live regions (kept from the previous system).
+   Hidden even when the root has no [data-ui] and no toast is visible. */
+.tst-root .tap-toast-live,
+.tst-root .tap-toast-sr-only {
   position: absolute;
   width: 1px;
   height: 1px;

@@ -796,7 +796,7 @@ export function BulkQrPage() {
         </aside>
       </div>
 
-      <div className="bulk-sticky ui-glass">
+      <div className="bulk-sticky">
         {creating && (
           <span className="bulk-sticky-progress" aria-hidden="true">
             <span style={{ transform: `scaleX(${batchProgress})` }} />

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from '../lib/router';
+import { Link, useRouteAnnouncement } from '../lib/router';
 import { cn } from '../lib/cn';
 import { BrandMark } from './BrandMark';
 import { ThemeToggle } from './ThemeToggle';
@@ -12,6 +12,7 @@ function DefaultPublicShell({
   className?: string;
 }) {
   const [scrolled, setScrolled] = useState(false);
+  const routeAnnouncement = useRouteAnnouncement();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -22,6 +23,15 @@ function DefaultPublicShell({
 
   return (
     <div data-ui="ios26" className="ui-public">
+      <div
+        id="route-announcer"
+        role="status"
+        aria-live="polite"
+        className="ui-sr-only"
+      >
+        {routeAnnouncement}
+      </div>
+
       <header
         className="ui-public-bar ui-glass ui-scroll-edge"
         data-scrolled={scrolled ? 'true' : 'false'}

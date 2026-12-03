@@ -558,7 +558,12 @@
     align-items: stretch;
     gap: 8px;
     padding: 8px;
+    border: 1px solid var(--line);
     border-radius: 20px;
+    background: var(--surface);
+    box-shadow:
+      inset 0 1px 0 var(--glass-border),
+      0 18px 40px -24px var(--glass-shadow);
   }
 
   [data-ui="ios26"] .new-qr-mobile-error {

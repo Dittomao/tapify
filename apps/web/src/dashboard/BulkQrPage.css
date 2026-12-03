@@ -1195,7 +1195,12 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 10px 10px 14px;
+  border: 1px solid var(--line);
   border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow:
+    inset 0 1px 0 var(--glass-border),
+    0 18px 40px -24px var(--glass-shadow);
 }
 
 @media (min-width: 1024px) {
@@ -1323,7 +1328,9 @@
   }
 
   [data-ui="ios26"] .bulk-spin {
-    animation: none;
+    /* Generation progress is information; the spinner stays. */
+    animation-duration: 900ms;
+    animation-iteration-count: infinite;
   }
 }
 

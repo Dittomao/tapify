@@ -1036,9 +1036,13 @@
       animation: none;
     }
 
-    *,
-    ::before,
-    ::after {
+    /* Auth-only safety net. The app skin owns its reduced-motion rules in
+       ios26-motion.css; this blanket must not freeze its spinners or fades.
+       The toast portal can carry [data-ui] on the auth page, so the check is
+       the app/public shell, not the bare attribute. */
+    html:not(:has([data-ui="ios26"].ui-app, [data-ui="ios26"].ui-public)) *,
+    html:not(:has([data-ui="ios26"].ui-app, [data-ui="ios26"].ui-public)) ::before,
+    html:not(:has([data-ui="ios26"].ui-app, [data-ui="ios26"].ui-public)) ::after {
       transition-duration: 0.01ms !important;
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
@@ -1216,9 +1220,7 @@
   height: 22px;
   padding: 0 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--fill-slab, #ffffff) 80%, transparent);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: var(--fill-slab, #ffffff);
   font-size: 11px;
   font-weight: 500;
   line-height: 1;
@@ -1304,10 +1306,8 @@
   outline: none;
   box-shadow: 0 0 0 2px var(--fill-slab, #ffffff), 0 0 0 4px var(--signal, #2231dd);}
 
-/* the number hugs its digits and the buttons hug the number:
-   a column arriving or leaving animates its own width, so the
-   pill grows and shrinks with the count rather than keeping
-   room for five digits it is not showing */
+/* the number cell holds the five-digit maximum so a column
+   arriving or leaving only fades and never resizes the rail */
 .rct-num {
   display: flex;
   justify-content: center;
@@ -1332,7 +1332,7 @@
   opacity: 0;
   overflow: hidden;
   height: var(--rct-cell);
-  transition: width 320ms cubic-bezier(0.3, 1.2, 0.4, 1), opacity 220ms ease;}
+  transition: opacity 220ms ease;}
 
 .rct-col[data-on] { width: 0.64em; opacity: 1; }
 
@@ -1348,7 +1348,7 @@
   width: 0;
   opacity: 0;
   overflow: hidden;
-  transition: width 320ms cubic-bezier(0.3, 1.2, 0.4, 1), opacity 220ms ease;}
+  transition: opacity 220ms ease;}
 
 .rct-sep[data-on] { width: 0.26em; opacity: 1; }
 

@@ -160,6 +160,25 @@ function longestTransitionMs(panel: HTMLElement): number {
   return Math.max(0, ...total);
 }
 
+const MOBILE_SHEET_QUERY = '(max-width: 767px)';
+
+function isMobileSheetViewport(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia(MOBILE_SHEET_QUERY).matches
+  );
+}
+
+function isInteractiveDragTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(
+    target.closest(
+      'button, a, input, select, textarea, [contenteditable="true"], [data-no-drag]'
+    )
+  );
+}
+
 export function IosSheet({
   open,
   onClose,
@@ -182,11 +201,25 @@ export function IosSheet({
   const [present, setPresent] = useState(open);
   const [phase, setPhase] = useState<'enter' | 'entered' | 'exit'>(open ? 'enter' : 'exit');
   const panelRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(false);
   const restoredRef = useRef(false);
   const stackIdRef = useRef<symbol>(Symbol('ios-sheet'));
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    lastY: number;
+    lastT: number;
+    height: number;
+    active: boolean;
+    samples: Array<{ y: number; t: number }>;
+  } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [settling, setSettling] = useState(false);
+  const settleTimerRef = useRef(0);
   const onCloseRef = useRef(onClose);
   const dismissibleRef = useRef(dismissible);
   onCloseRef.current = onClose;
@@ -358,10 +391,195 @@ export function IosSheet({
     if (dismissibleRef.current) onClose();
   }, [onClose]);
 
+  /* Drag-to-dismiss: mobile bottom sheet only. The panel follows the finger
+     after a 6px vertical threshold; the scrim dims with it. Release either
+     settles back on the sheet spring or asks the parent to close. */
+  useEffect(() => {
+    if (!open || !present) return;
+    dragRef.current = null;
+    setDragging(false);
+    setSettling(false);
+    if (settleTimerRef.current !== 0) {
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = 0;
+    }
+    rootRef.current?.style.removeProperty('--sheet-drag-y');
+    rootRef.current?.style.removeProperty('--sheet-scrim-opacity');
+  }, [open, present]);
+
+  useEffect(
+    () => () => {
+      if (settleTimerRef.current !== 0) {
+        window.clearTimeout(settleTimerRef.current);
+        settleTimerRef.current = 0;
+      }
+    },
+    []
+  );
+
+  const handlePanelPointerDown = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (!open || phase !== 'entered' || !dismissibleRef.current) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (!isMobileSheetViewport()) return;
+
+      const target = event.target as HTMLElement;
+      const handle = target.closest('[data-sheet-grabber], [data-sheet-header]');
+      if (!handle) return;
+      if (isInteractiveDragTarget(target)) return;
+
+      const panel = panelRef.current;
+      const scroll = panel?.querySelector<HTMLElement>('[data-sheet-scroll]');
+      if (!panel || (scroll && scroll.scrollTop > 0)) return;
+
+      const now = performance.now();
+      dragRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        lastY: event.clientY,
+        lastT: now,
+        height: panel.getBoundingClientRect().height,
+        active: false,
+        samples: [{ y: event.clientY, t: now }],
+      };
+    },
+    [open, phase]
+  );
+
+  const handlePanelPointerMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+
+      const now = performance.now();
+      const dy = event.clientY - drag.startY;
+      const dx = event.clientX - drag.startX;
+
+      if (!drag.active) {
+        if (Math.abs(dy) < 6) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.5) {
+          dragRef.current = null;
+          return;
+        }
+        if (dy <= 0) {
+          dragRef.current = null;
+          return;
+        }
+        drag.active = true;
+        setSettling(false);
+        if (settleTimerRef.current !== 0) {
+          window.clearTimeout(settleTimerRef.current);
+          settleTimerRef.current = 0;
+        }
+        rootRef.current?.removeAttribute('data-settling');
+        rootRef.current?.setAttribute('data-dragging', 'true');
+        setDragging(true);
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // A scripted pointer or a browser without capture.
+        }
+      }
+
+      event.preventDefault();
+      const offset = Math.max(0, dy);
+      const progress = drag.height > 0 ? Math.min(1, offset / drag.height) : 0;
+      rootRef.current?.style.setProperty('--sheet-drag-y', `${offset}px`);
+      rootRef.current?.style.setProperty(
+        '--sheet-scrim-opacity',
+        `${Math.max(0, 1 - progress)}`
+      );
+
+      drag.lastY = event.clientY;
+      drag.lastT = now;
+      drag.samples.push({ y: event.clientY, t: now });
+      while (drag.samples.length > 2 && now - drag.samples[0]!.t > 100) {
+        drag.samples.shift();
+      }
+    },
+    []
+  );
+
+  const finishDrag = useCallback((cancelled: boolean) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    if (!drag.active) return;
+
+    const panel = panelRef.current;
+    try {
+      panel?.releasePointerCapture(drag.pointerId);
+    } catch {
+      // Never captured.
+    }
+    setDragging(false);
+    rootRef.current?.removeAttribute('data-dragging');
+
+    const now = performance.now();
+    const y = Math.max(0, drag.lastY - drag.startY);
+    const threshold = Math.min(drag.height * 0.35, 160);
+    const first = drag.samples[0];
+    const last = drag.samples[drag.samples.length - 1];
+    let velocity = 0;
+    if (
+      first &&
+      last &&
+      now - drag.lastT <= 100 &&
+      last.t - first.t >= 1
+    ) {
+      velocity = (last.y - first.y) / (last.t - first.t);
+    }
+
+    const dismiss =
+      !cancelled &&
+      dismissibleRef.current &&
+      (y >= threshold || velocity > 0.55);
+
+    if (dismiss) {
+      // Keep the current offset so the exit starts where the finger left it.
+      onCloseRef.current();
+      return;
+    }
+
+    setSettling(true);
+    rootRef.current?.setAttribute('data-settling', 'true');
+    rootRef.current?.style.setProperty('--sheet-scrim-opacity', '1');
+    rootRef.current?.style.setProperty('--sheet-drag-y', '0px');
+    if (settleTimerRef.current !== 0) window.clearTimeout(settleTimerRef.current);
+    settleTimerRef.current = window.setTimeout(() => {
+      settleTimerRef.current = 0;
+      setSettling(false);
+    }, 420);
+  }, []);
+
+  const handlePanelPointerUp = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (dragRef.current?.pointerId === event.pointerId) {
+        finishDrag(false);
+      }
+    },
+    [finishDrag]
+  );
+
+  const handlePanelPointerCancel = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (dragRef.current?.pointerId === event.pointerId) {
+        finishDrag(true);
+      }
+    },
+    [finishDrag]
+  );
+
+  const handleLostPointerCapture = useCallback(() => {
+    if (dragRef.current) finishDrag(true);
+  }, [finishDrag]);
+
   if (!present || typeof document === 'undefined') return null;
 
   return createPortal(
     <div
+      ref={rootRef}
       className="ios-sheet-root"
       data-ui="ios26"
       data-ios26-sheet=""
@@ -369,6 +587,8 @@ export function IosSheet({
       data-size={size}
       data-phase={phase}
       data-open={open ? 'true' : 'false'}
+      data-dragging={dragging ? 'true' : undefined}
+      data-settling={settling ? 'true' : undefined}
     >
       <div className="ios-sheet-scrim" aria-hidden="true" onClick={handleScrim} />
 
@@ -387,6 +607,11 @@ export function IosSheet({
         tabIndex={-1}
         data-sheet-surface=""
         onTransitionEnd={handlePanelTransitionEnd}
+        onPointerDown={handlePanelPointerDown}
+        onPointerMove={handlePanelPointerMove}
+        onPointerUp={handlePanelPointerUp}
+        onPointerCancel={handlePanelPointerCancel}
+        onLostPointerCapture={handleLostPointerCapture}
       >
         <div className="ios-sheet-grabber" aria-hidden="true" data-sheet-grabber="">
           <span />
