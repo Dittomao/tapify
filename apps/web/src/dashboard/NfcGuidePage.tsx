@@ -2,12 +2,10 @@ import { useEffect } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
-  Check,
   Link2,
   Lock,
   Nfc,
   Printer,
-  ShieldCheck,
   Smartphone,
 } from 'lucide-react';
 import { PublicShell } from '../components/PublicShell';
@@ -96,14 +94,6 @@ const TROUBLESHOOTING = [
     answer:
       'Open the Read tab, check the URI record, and rewrite the tag. Test the exact URL in a browser before writing again.',
   },
-] as const;
-
-const MANUFACTURER = [
-  'Use NTAG213, NFC Forum Type 2, 13.56 MHz.',
-  'Write one NDEF URI record containing the final destination URL.',
-  'Do not add text records, Tapify links or extra metadata.',
-  'Test one card on both iPhone and Android before the full run.',
-  'Lock tags only after written approval; locking is permanent.',
 ] as const;
 
 export function NfcGuidePage() {
@@ -323,21 +313,6 @@ export function NfcGuidePage() {
                   <ArrowUpRight size={15} aria-hidden="true" />
                 </a>
               </div>
-            </section>
-
-            <section className="ui-group nfc-guide-card">
-              <div className="nfc-guide-card-head">
-                <ShieldCheck size={18} strokeWidth={1.8} aria-hidden="true" />
-                <h2>For card manufacturers</h2>
-              </div>
-              <ul className="nfc-guide-manufacturer">
-                {MANUFACTURER.map((item) => (
-                  <li key={item}>
-                    <Check size={14} strokeWidth={2.2} aria-hidden="true" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
             </section>
 
             <section className="ui-group nfc-guide-card nfc-guide-lock">

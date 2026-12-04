@@ -354,30 +354,6 @@
   color: var(--muted);
 }
 
-[data-ui="ios26"] .nfc-guide-manufacturer {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-[data-ui="ios26"] .nfc-guide-manufacturer li {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-[data-ui="ios26"] .nfc-guide-manufacturer svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--positive);
-}
-
 [data-ui="ios26"] .nfc-guide-lock {
   border-color: var(--line);
 }
