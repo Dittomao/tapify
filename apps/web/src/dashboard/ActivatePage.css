@@ -752,3 +752,79 @@
     background: Highlight;
   }
 }
+
+/* NFC setup help — documentation link only, no tag integration. */
+.act-nfc-help {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 20px;
+  border-top: 1px solid var(--act-line);
+  background: var(--act-surface);
+}
+
+.act-nfc-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--neutral-soft);
+  color: var(--muted);
+}
+
+.act-nfc-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.act-nfc-title {
+  margin: 0;
+  color: var(--act-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.act-nfc-text {
+  margin: 1px 0 0;
+  color: var(--act-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.act-nfc-help .nfc-guide-link {
+  flex: none;
+  color: var(--act-accent);
+}
+
+@media (min-width: 640px) {
+  .act-nfc-help {
+    padding-inline: 28px;
+  }
+}
+
+@media (max-width: 430px) {
+  .act-nfc-help {
+    flex-wrap: wrap;
+    padding: 13px 16px;
+  }
+
+  .act-nfc-help .nfc-guide-link {
+    width: 100%;
+    justify-content: center;
+    border-radius: 10px;
+    background: var(--act-raised);
+  }
+}
+
+@media (forced-colors: active) {
+  .act-nfc-help {
+    border-top-color: CanvasText;
+  }
+
+  .act-nfc-icon {
+    border: 1px solid CanvasText;
+  }
+}

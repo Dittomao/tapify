@@ -51,6 +51,7 @@ import {
   type QrDragPayload,
 } from '../components/ClientDropDock';
 import { Generate } from '../components/Generate';
+import { NfcGuideLink } from '../components/NfcGuideLink';
 import { RollingCounter } from '../components/RollingCounter';
 import { StatusText } from '../components/StatusText';
 import { TemplateDownloadModal } from '../components/TemplateDownloadModal';
@@ -793,6 +794,11 @@ export function BulkQrPage() {
                 <span>Cards are manufactured inactive.</span> Each code stays unassigned until it
                 is activated or assigned to a client.
               </p>
+
+              <div className="bulk-nfc">
+                <p className="bulk-nfc-text">NFC tags are programmed after the print run.</p>
+                <NfcGuideLink newTab>NFC setup guide</NfcGuideLink>
+              </div>
             </div>
           </section>
         </aside>

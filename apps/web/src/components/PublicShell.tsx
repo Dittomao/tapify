@@ -2,14 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { Link, useRouteAnnouncement } from '../lib/router';
 import { cn } from '../lib/cn';
 import { BrandMark } from './BrandMark';
+import { NfcGuideLink } from './NfcGuideLink';
 import { ThemeToggle } from './ThemeToggle';
 
 function DefaultPublicShell({
   children,
   className,
+  showGuideLink,
 }: {
   children: React.ReactNode;
   className?: string;
+  showGuideLink: boolean;
 }) {
   const [scrolled, setScrolled] = useState(false);
   const routeAnnouncement = useRouteAnnouncement();
@@ -48,7 +51,15 @@ function DefaultPublicShell({
       </main>
 
       <footer className="ui-public-footer">
-        302 · no-store — the printed code never changes.
+        <span>302 · no-store — the printed code never changes.</span>
+        {showGuideLink ? (
+          <>
+            <span className="nfc-guide-footer-sep" aria-hidden="true">
+              ·
+            </span>
+            <NfcGuideLink newTab>NFC setup guide</NfcGuideLink>
+          </>
+        ) : null}
       </footer>
     </div>
   );
@@ -58,18 +69,21 @@ export function PublicShell({
   children,
   className,
   variant = 'default',
+  showGuideLink = true,
 }: {
   children: React.ReactNode;
   className?: string;
   /** `auth` drops the public header/footer so a page can own its full-bleed frame. */
   variant?: 'default' | 'auth';
+  /** Set false on the guide itself so the footer does not link to its own page. */
+  showGuideLink?: boolean;
 }) {
   if (variant === 'auth') {
     return <div className={cn('min-h-[100dvh] bg-canvas text-ink', className)}>{children}</div>;
   }
 
   return (
-    <DefaultPublicShell className={className}>
+    <DefaultPublicShell className={className} showGuideLink={showGuideLink}>
       {children}
     </DefaultPublicShell>
   );

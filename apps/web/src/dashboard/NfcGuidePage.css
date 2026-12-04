@@ -1,0 +1,556 @@
+[data-ui="ios26"] .nfc-guide {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 24px;
+}
+
+[data-ui="ios26"] .nfc-guide-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+[data-ui="ios26"] .nfc-guide-dot {
+  color: var(--faint);
+}
+
+[data-ui="ios26"] .nfc-guide-print {
+  min-height: 44px;
+}
+
+[data-ui="ios26"] .nfc-guide-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+  gap: 24px;
+}
+
+[data-ui="ios26"] .nfc-guide-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 20px;
+}
+
+[data-ui="ios26"] .nfc-guide-block {
+  overflow: hidden;
+}
+
+[data-ui="ios26"] .nfc-guide-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 20px 22px 0;
+}
+
+[data-ui="ios26"] .nfc-guide-block-head h2 {
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 24px;
+}
+
+[data-ui="ios26"] .nfc-guide-block-head p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+[data-ui="ios26"] .nfc-guide-needs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  background: var(--line);
+}
+
+[data-ui="ios26"] .nfc-guide-need {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 18px 20px 20px;
+  background: var(--surface);
+}
+
+[data-ui="ios26"] .nfc-guide-need-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--neutral-soft);
+  color: var(--muted);
+}
+
+[data-ui="ios26"] .nfc-guide-need h3,
+[data-ui="ios26"] .nfc-guide-device h3,
+[data-ui="ios26"] .nfc-guide-trouble-item h3 {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+[data-ui="ios26"] .nfc-guide-need p,
+[data-ui="ios26"] .nfc-guide-device p,
+[data-ui="ios26"] .nfc-guide-trouble-item p {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+[data-ui="ios26"] .nfc-guide-steps {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-ui="ios26"] .nfc-guide-step {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--line);
+}
+
+[data-ui="ios26"] .nfc-guide-step-number {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+[data-ui="ios26"] .nfc-guide-step h3 {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+[data-ui="ios26"] .nfc-guide-step p {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+[data-ui="ios26"] .nfc-guide-inline-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 13px 22px;
+  border-top: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+[data-ui="ios26"] .nfc-guide-inline-link a {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+[data-ui="ios26"] .nfc-guide-inline-link a:hover {
+  text-decoration: underline;
+}
+
+[data-ui="ios26"] .nfc-guide-devices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px 22px 22px;
+}
+
+[data-ui="ios26"] .nfc-guide-device {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  padding: 14px;
+}
+
+[data-ui="ios26"] .nfc-guide-device-label {
+  display: inline-flex;
+  margin-bottom: 8px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+[data-ui="ios26"] .nfc-guide-disclosure > summary {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 22px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+  list-style: none;
+}
+
+[data-ui="ios26"] .nfc-guide-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+[data-ui="ios26"] .nfc-guide-disclosure-mark {
+  color: var(--muted);
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1;
+  transition: transform var(--motion-fast, 160ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+[data-ui="ios26"] .nfc-guide-disclosure[open] .nfc-guide-disclosure-mark {
+  transform: rotate(45deg);
+}
+
+[data-ui="ios26"] .nfc-guide-disclosure > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+[data-ui="ios26"] .nfc-guide-trouble {
+  padding: 0 22px 8px;
+  border-top: 1px solid var(--line);
+}
+
+[data-ui="ios26"] .nfc-guide-trouble-item {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+[data-ui="ios26"] .nfc-guide-trouble-item:first-child {
+  border-top: 0;
+}
+
+[data-ui="ios26"] .nfc-guide-rail {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 14px;
+}
+
+[data-ui="ios26"] .nfc-guide-card {
+  padding: 18px;
+}
+
+[data-ui="ios26"] .nfc-guide-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+[data-ui="ios26"] .nfc-guide-card-head h2 {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+[data-ui="ios26"] .nfc-guide-card p {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+[data-ui="ios26"] .nfc-guide-warning {
+  border-color: color-mix(in srgb, var(--warning) 24%, var(--line));
+  background: var(--warning-soft);
+}
+
+[data-ui="ios26"] .nfc-guide-warning .nfc-guide-card-head,
+[data-ui="ios26"] .nfc-guide-warning .nfc-guide-card-head h2 {
+  color: var(--warning-ink);
+}
+
+[data-ui="ios26"] .nfc-guide-warning p {
+  color: var(--warning-ink);
+}
+
+[data-ui="ios26"] .nfc-guide-stores {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+[data-ui="ios26"] .nfc-guide-store {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  transition:
+    background-color var(--motion-hover, 120ms) ease,
+    border-color var(--motion-hover, 120ms) ease;
+}
+
+[data-ui="ios26"] .nfc-guide-store:hover {
+  border-color: var(--line-strong);
+  background: var(--raised);
+}
+
+[data-ui="ios26"] .nfc-guide-store:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[data-ui="ios26"] .nfc-guide-store strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+[data-ui="ios26"] .nfc-guide-store span span {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+[data-ui="ios26"] .nfc-guide-store > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+[data-ui="ios26"] .nfc-guide-manufacturer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-ui="ios26"] .nfc-guide-manufacturer li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+[data-ui="ios26"] .nfc-guide-manufacturer svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--positive);
+}
+
+[data-ui="ios26"] .nfc-guide-lock {
+  border-color: var(--line);
+}
+
+[data-ui="ios26"] .nfc-guide-lock .nfc-guide-card-head svg {
+  color: var(--warning);
+}
+
+[data-ui="ios26"] .nfc-guide-credit {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 17px;
+  text-align: center;
+}
+
+[data-ui="ios26"] .nfc-guide-credit p {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+@media (max-width: 1023px) {
+  [data-ui="ios26"] .nfc-guide-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-ui="ios26"] .nfc-guide-rail {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+@media (max-width: 720px) {
+  [data-ui="ios26"] .nfc-guide-needs,
+  [data-ui="ios26"] .nfc-guide-devices,
+  [data-ui="ios26"] .nfc-guide-rail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-ui="ios26"] .nfc-guide-need {
+    padding: 15px 16px;
+  }
+
+  [data-ui="ios26"] .nfc-guide-block-head {
+    padding: 18px 16px 0;
+  }
+
+  [data-ui="ios26"] .nfc-guide-step {
+    padding: 14px 16px;
+  }
+
+  [data-ui="ios26"] .nfc-guide-inline-link {
+    padding: 12px 16px;
+  }
+
+  [data-ui="ios26"] .nfc-guide-devices {
+    padding: 14px 16px 18px;
+  }
+
+  [data-ui="ios26"] .nfc-guide-disclosure > summary {
+    padding: 0 16px;
+  }
+
+  [data-ui="ios26"] .nfc-guide-trouble {
+    padding: 0 16px 8px;
+  }
+
+  [data-ui="ios26"] .nfc-guide-card {
+    padding: 16px;
+  }
+
+  [data-ui="ios26"] .nfc-guide-meta {
+    font-size: 11px;
+  }
+}
+
+@media print {
+  [data-ui="ios26"] .ui-public-bar,
+  [data-ui="ios26"] .ui-public-footer,
+  [data-ui="ios26"] .nfc-guide-print,
+  [data-ui="ios26"] .nfc-guide-credit {
+    display: none !important;
+  }
+
+  [data-ui="ios26"] body {
+    background: #fff !important;
+  }
+
+  [data-ui="ios26"] .ui-public-main {
+    display: block;
+    padding: 0;
+  }
+
+  [data-ui="ios26"] .ui-public-content {
+    max-width: none !important;
+  }
+
+  [data-ui="ios26"] .nfc-guide {
+    color: #000;
+    gap: 14px;
+  }
+
+  [data-ui="ios26"] .nfc-guide-grid {
+    display: block;
+  }
+
+  [data-ui="ios26"] .nfc-guide-main,
+  [data-ui="ios26"] .nfc-guide-rail {
+    display: block;
+  }
+
+  [data-ui="ios26"] .nfc-guide-rail {
+    margin-top: 14px;
+  }
+
+  [data-ui="ios26"] .ui-group,
+  [data-ui="ios26"] .nfc-guide-card,
+  [data-ui="ios26"] .nfc-guide-device {
+    break-inside: avoid;
+    border: 1px solid #bbb;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  [data-ui="ios26"] .nfc-guide-block,
+  [data-ui="ios26"] .nfc-guide-card {
+    margin-bottom: 12px;
+  }
+
+  [data-ui="ios26"] .nfc-guide-step,
+  [data-ui="ios26"] .nfc-guide-trouble-item {
+    break-inside: avoid;
+  }
+
+  [data-ui="ios26"] .nfc-guide-disclosure {
+    display: block;
+  }
+
+  /* A printed guide is more useful with the troubleshooting answers open. */
+  [data-ui="ios26"] .nfc-guide-disclosure-mark {
+    display: none;
+  }
+
+  [data-ui="ios26"] .nfc-guide-disclosure::details-content {
+    content-visibility: visible;
+    block-size: auto;
+  }
+
+  [data-ui="ios26"] .nfc-guide-disclosure > .nfc-guide-trouble {
+    display: block !important;
+    padding-top: 12px;
+  }
+
+  [data-ui="ios26"] .nfc-guide-store {
+    border-color: #bbb;
+    background: #fff;
+  }
+
+  [data-ui="ios26"] .nfc-guide-warning {
+    border-color: #bbb;
+  }
+
+  [data-ui="ios26"] a {
+    color: #000;
+    text-decoration: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="ios26"] .nfc-guide-disclosure-mark,
+  [data-ui="ios26"] .nfc-guide-store {
+    transition-duration: 0.01ms;
+  }
+}

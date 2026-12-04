@@ -623,3 +623,44 @@
     color: CanvasText;
   }
 }
+
+/* NFC setup help in the preview card. The tag is programmed outside Tapify. */
+[data-ui="ios26"] .new-qr-nfc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--raised);
+}
+
+[data-ui="ios26"] .new-qr-nfc-copy {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+[data-ui="ios26"] .new-qr-nfc-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+[data-ui="ios26"] .new-qr-nfc-text {
+  margin: 1px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+[data-ui="ios26"] .new-qr-nfc .nfc-guide-link {
+  flex: none;
+}
+
+@media (min-width: 640px) {
+  [data-ui="ios26"] .new-qr-nfc {
+    padding-inline: 20px;
+  }
+}

@@ -21,6 +21,7 @@ import { api, type QrDetailWithOrigin } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { Link, useRouter } from '../lib/router';
 import { DeleteQrDialog } from '../components/DeleteQrDialog';
+import { NfcGuideLink } from '../components/NfcGuideLink';
 import { ProfileEditor, emptyProfileInput } from '../components/ProfileEditor';
 import { QrPreviewCard } from '../components/QrPreviewCard';
 import { RedirectRoute } from '../components/RedirectRoute';
@@ -855,6 +856,12 @@ export function QrDetailPage({ qrId }: QrDetailPageProps) {
 
         <aside className="qrd-aside" aria-label="Print preview">
           <div className="qrd-preview">
+            <div className="qrd-nfc">
+              <p className="qrd-nfc-text">
+                NFC tags are programmed separately with the free NFC Tools app.
+              </p>
+              <NfcGuideLink newTab>NFC setup guide</NfcGuideLink>
+            </div>
             <QrPreviewCard
               qrId={qr.id}
               code={qr.code}

@@ -13,6 +13,7 @@ import {
 import { renderCardTemplateDataUrl } from '../lib/cardRenderer';
 import { CardTemplatePicker } from '../components/CardTemplatePicker';
 import { Generate } from '../components/Generate';
+import { NfcGuideLink } from '../components/NfcGuideLink';
 import { Button, buttonClass } from '../components/ui/Button';
 import { LabelInput } from '../components/ui/LabelInput';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -425,6 +426,16 @@ export function NewQrPage() {
                   </Switch>
                 </div>
               </div>
+            </div>
+
+            <div className="new-qr-nfc">
+              <div className="new-qr-nfc-copy">
+                <p className="new-qr-nfc-title">Card with an NFC tag?</p>
+                <p className="new-qr-nfc-text">
+                  The tag is programmed separately, after the destination is set.
+                </p>
+              </div>
+              <NfcGuideLink newTab>Setup guide</NfcGuideLink>
             </div>
           </section>
         </aside>

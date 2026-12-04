@@ -1,0 +1,86 @@
+[data-ui="ios26"] .nfc-guide-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  border-radius: 10px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  text-decoration: none;
+  transition:
+    color var(--motion-hover, 120ms) ease,
+    background-color var(--motion-hover, 120ms) ease;
+}
+
+[data-ui="ios26"] .nfc-guide-link:hover {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+[data-ui="ios26"] .nfc-guide-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[data-ui="ios26"] .nfc-guide-link-icon {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+[data-ui="ios26"] .nfc-guide-link-arrow {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  opacity: 0.7;
+}
+
+[data-ui="ios26"] .ui-sidebar-foot .nfc-guide-link {
+  width: 100%;
+  justify-content: flex-start;
+  margin-bottom: 4px;
+  padding: 0 10px;
+  color: var(--muted);
+}
+
+[data-ui="ios26"] .ui-sidebar-foot .nfc-guide-link:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+[data-ui="ios26"] .ui-sidebar-foot .nfc-guide-link-arrow {
+  margin-left: auto;
+}
+
+[data-ui="ios26"] .ui-public-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+}
+
+[data-ui="ios26"] .nfc-guide-footer-sep {
+  color: var(--faint);
+}
+
+[data-ui="ios26"] .ui-public-footer .nfc-guide-link {
+  min-height: 0;
+  padding: 0;
+  color: var(--accent);
+  font-size: inherit;
+}
+
+[data-ui="ios26"] .ui-public-footer .nfc-guide-link:hover {
+  background: transparent;
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="ios26"] .nfc-guide-link {
+    transition-duration: 0.01ms;
+  }
+}

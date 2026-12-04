@@ -14,6 +14,7 @@ import { NewQrPage } from './NewQrPage';
 import { BulkQrPage } from './BulkQrPage';
 import { QrDetailPage } from './QrDetailPage';
 import { ActivatePage } from './ActivatePage';
+import { NfcGuidePage } from './NfcGuidePage';
 import { PublicStatusPage } from './PublicStatusPage';
 
 function TapifyRoutes() {
@@ -121,6 +122,11 @@ function TapifyRoutes() {
   const publicScanMatch = pathname.match(/^\/q\/([^/]+)\/?$/);
   if (publicScanMatch?.[1]) {
     return <PublicStatusPage code={decodeURIComponent(publicScanMatch[1])} />;
+  }
+
+  // Public NFC setup guide. This is documentation only; no tag API is involved.
+  if (/^\/guides\/nfc\/?$/.test(pathname)) {
+    return <NfcGuidePage />;
   }
 
   // First-scan activation route (/activate/:code)

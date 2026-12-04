@@ -857,3 +857,31 @@
     animation-iteration-count: infinite !important;
   }
 }
+
+/* NFC setup help under the print preview. No tag data is stored. */
+.qrd-nfc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.qrd-nfc-text {
+  min-width: 0;
+  flex: 1 1 170px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.qrd-nfc .nfc-guide-link {
+  min-height: 32px;
+  flex: none;
+}

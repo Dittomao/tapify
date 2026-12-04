@@ -5,6 +5,7 @@ import {
   Copy,
   Link2,
   Loader2,
+  Nfc,
   QrCode,
   User,
   type LucideIcon,
@@ -14,6 +15,7 @@ import { api, type PublicQrResponse } from '../lib/api';
 import { Link } from '../lib/router';
 import { PublicShell } from '../components/PublicShell';
 import { RedirectRoute } from '../components/RedirectRoute';
+import { NfcGuideLink } from '../components/NfcGuideLink';
 import { ProfileEditor, emptyProfileInput } from '../components/ProfileEditor';
 import { Badge, type BadgeTone } from '../components/ui/Badge';
 import { Button, buttonClass } from '../components/ui/Button';
@@ -702,6 +704,17 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
             </div>
           </footer>
         </form>
+
+        <div className="act-nfc-help">
+          <span className="act-nfc-icon" aria-hidden="true">
+            <Nfc size={18} strokeWidth={1.8} />
+          </span>
+          <div className="act-nfc-copy">
+            <p className="act-nfc-title">Have an NFC card?</p>
+            <p className="act-nfc-text">Set up the tap separately with the free NFC Tools app.</p>
+          </div>
+          <NfcGuideLink newTab>Open guide</NfcGuideLink>
+        </div>
       </div>
     </PublicShell>
   );

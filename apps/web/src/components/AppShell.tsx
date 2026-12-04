@@ -13,6 +13,7 @@ import {
 import { Link, useRouteAnnouncement, useRouter } from '../lib/router';
 import { cn } from '../lib/cn';
 import { BrandMark } from './BrandMark';
+import { NfcGuideLink } from './NfcGuideLink';
 import { ThemeToggle } from './ThemeToggle';
 
 export interface AppShellBreadcrumb {
@@ -323,6 +324,8 @@ export function AppShell({
           <p className="ui-policy-note">The printed code never changes.</p>
         </div>
       )}
+
+      <NfcGuideLink className="ui-nfc-guide-link" newTab />
 
       <div className="ui-account">
         <p

@@ -69,6 +69,13 @@ The server looks up `<code>` in D1, finds the current destination, and returns a
 - Download a ZIP of SVGs/PNGs and a CSV manifest.
 - Activate each card by scanning, or assign destinations in bulk later.
 
+### NFC setup guide
+
+- A public `/guides/nfc` page explains how to read and write an NTAG213 tag with the third-party NFC Tools app.
+- A tag contains one direct URL record. It does not use the Tapify `/q/<code>` redirect.
+- Tapify does not write, track, disable or update NFC tags.
+- The guide is linked from first-scan setup, card creation, card detail, bulk generation and the dashboard.
+
 ### Analytics
 
 - Total scans per QR.
@@ -83,7 +90,7 @@ The server looks up `<code>` in D1, finds the current destination, and returns a
 - PDF/PNG card sheet generation
 - Physical inventory
 - Manufacturing statuses
-- NFC writing and diagnostics
+- NFC writing, tag provisioning and diagnostics inside Tapify; the public guide only explains how to use NFC Tools
 - Reseller accounts and rewards
 - Online payments
 - Per-link click analytics (only QR scans are counted)
