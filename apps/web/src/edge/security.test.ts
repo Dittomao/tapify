@@ -209,6 +209,85 @@ test('permanent delete requires the card code at the server', async () => {
   assert.equal(await store.getById(qr.id), null);
 });
 
+test('client overview omits internal admin notes', async () => {
+  const { store, auth, worker, env } = harness();
+  const passwordHash = await hashPasswordPbkdf2('ClientNotesTest123!');
+  const client = await store.createClient({
+    name: 'Client Notes',
+    email: 'notes@test.example',
+    passwordHash,
+    notes: 'Internal: do not show this to the client.',
+  });
+  const token = await auth.issueClientToken({
+    id: client.id,
+    email: client.email,
+    name: client.name,
+    sessionVersion: 1,
+  });
+
+  const response = await worker.fetch(
+    new Request('https://go.tapify.app/api/client/overview', {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    env,
+    ctx
+  );
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as { client: Record<string, unknown> };
+  assert.equal('notes' in body.client, false);
+  assert.equal(body.client.name, 'Client Notes');
+});
+
+test('admin token version mismatch is rejected', async () => {
+  const store = new TapifyStore({ seed: true });
+  const auth = new AdminAuthManager({
+    AUTH_SECRET,
+    ADMIN_SESSION_VERSION: '1',
+  });
+  const token = await auth.issueToken('admin@test.example');
+  const worker = createWorkerHandler(() => store, auth);
+  const env = {
+    DB: {} as never,
+    ADMIN_SESSION_VERSION: '2',
+  } satisfies WorkerEnv;
+
+  const response = await worker.fetch(
+    new Request('https://go.tapify.app/api/admin/overview', {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    env,
+    ctx
+  );
+  assert.equal(response.status, 401);
+});
+
+test('missing or weak AUTH_SECRET fails closed for auth APIs', async () => {
+  const store = new TapifyStore({ seed: true });
+  const worker = createWorkerHandler(() => store);
+  const env = { DB: {} as never } satisfies WorkerEnv;
+
+  const response = await worker.fetch(
+    new Request('https://go.tapify.app/api/auth/status'),
+    env,
+    ctx
+  );
+  assert.equal(response.status, 503);
+});
+
+test('activation rejects non-JSON bodies', async () => {
+  const { worker, env } = harness();
+  const response = await worker.fetch(
+    new Request('https://go.tapify.app/api/activate/9M4P2X', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ destinationUrl: 'https://example.com/' }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(response.status, 415);
+});
+
 test('first-run setup is disabled unless explicitly enabled', async () => {
   const store = new TapifyStore({ seed: true });
   const auth = new AdminAuthManager({ AUTH_SECRET, ADMIN_SESSION_VERSION: '1' });

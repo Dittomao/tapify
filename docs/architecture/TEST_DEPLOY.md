@@ -61,22 +61,24 @@ Generate a hashed password (copy the `pbkdf2$...` line it prints):
 node scripts/hash-password.mjs
 ```
 
-Now store your 3 private secrets on Cloudflare (Wrangler will prompt you to paste each value):
+Store the required secrets on Cloudflare (Wrangler prompts for each value). The hash must use 100,000 iterations because that is the current Cloudflare WebCrypto limit.
 
 ```bash
 npx wrangler secret put ADMIN_EMAIL
 npx wrangler secret put ADMIN_PASSWORD_HASH
 npx wrangler secret put AUTH_SECRET
+npx wrangler secret put PUBLIC_BASE_URL
 ```
 
-*(For `AUTH_SECRET`, paste any long random string of 32+ characters.)*
+*(For `AUTH_SECRET`, paste at least 32 random characters. For `PUBLIC_BASE_URL`, use the exact HTTPS origin with no path, query or fragment. Leave `ALLOW_ADMIN_SETUP` unset after bootstrap.)*
 
 ---
 
 ## Step 5: Build and deploy `qr-test`
 
 ```bash
-npm run build && npx wrangler deploy
+npx pnpm@10.0.0 install --frozen-lockfile && npx pnpm@10.0.0 build
+npx wrangler@4.171.0 deploy
 ```
 
 Wrangler will print your live URL:
@@ -103,5 +105,5 @@ Do **not** order physical printed cards while using a `.workers.dev` test URL. W
 
 1. Attach your permanent short domain (e.g. `qr.yourbrand.com`) to the `qr-test` Worker in **Cloudflare Dashboard → Workers & Pages → qr-test → Settings → Domains & Routes**.
 2. Uncomment `PUBLIC_BASE_URL` in `wrangler.toml` and set it to `https://qr.yourbrand.com`.
-3. Run `npm run build && npx wrangler deploy`.
+3. Run the pinned pnpm build and `npx wrangler@4.171.0 deploy`.
 4. Generate and export your print batch from `/admin/bulk` — the temporary test-domain notice will disappear automatically once your permanent domain is active.
