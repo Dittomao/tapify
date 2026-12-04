@@ -59,7 +59,7 @@ Eight read-only audit agents reviewed separate feature areas. The lead verified 
 
 ```text
 npm run typecheck
-npm test                         # 42 passing
+npm test                         # 46 passing
 npm run build
 npx wrangler deploy --dry-run
 ```
@@ -78,3 +78,22 @@ A full D1 SQL export was taken before migration `0006` and stored outside the re
 `C:\Users\neeru\AppData\Local\Temp\opencode\tapify-d1-backup-2026-12-04.sql`
 
 The current D1 Time Travel bookmark before migration was `00000042-00000000-00005137-db8f29b5c057aed14d1e053952468ff2`.
+
+## Live verification matrix
+
+| Check | Result |
+|---|---|
+| `/` and `/admin` | 200 with CSP, HSTS, frame/referrer/permissions headers |
+| `/api/auth/status` | 200 JSON, no-store |
+| `/api/auth/setup` | 409 configured |
+| `/api/auth/login` with wrong credential | 401 JSON |
+| `/api/nope` | 404 JSON |
+| `/q/%E0%A4%A` | 404 HTML, no 500 |
+| `/api/admin/overview` anonymous | 401 |
+| Activation with `Origin: https://evil.example` | 403 |
+| Activation with `Content-Type: text/plain` | 415 |
+| Activation with 600 KB body | 413 |
+| Worker version URL | 404 |
+| Workers Builds production deploy | Success, version `2e9c488b` |
+
+The Workers Builds **preview** check still fails because the repository has no `previews` block and preview URLs are intentionally disabled. It does not affect the production deployment. Fix the Preview Base command or disable preview builds before relying on PR preview checks.
