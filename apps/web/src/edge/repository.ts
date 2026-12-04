@@ -54,6 +54,7 @@ export interface ClientAccountInternal {
   password_hash: string;
   status: ClientStatus;
   notes: string | null;
+  session_version: number;
   created_at: string;
   updated_at: string;
 }
@@ -131,7 +132,8 @@ export interface QrRepository {
   saveProfile(
     qrId: number,
     profile: NormalizedProfile,
-    changedBy: string
+    changedBy: string,
+    activateIfUnassigned?: boolean
   ): Promise<ProfileSummary>;
   updateStatus(id: number, targetStatus: QrStatus, changedBy: string): Promise<QrLink>;
   deleteQr(id: number, deletedBy: string): Promise<QrLink>;
@@ -143,6 +145,7 @@ export interface QrRepository {
   // Client accounts & QR batch assignment
   listClients(): Promise<ClientAccountSummary[]>;
   getClientById(id: number): Promise<ClientAccountSummary | null>;
+  getClientSessionVersion(id: number): Promise<number | null>;
   getClientAuthByEmail(email: string): Promise<ClientAccountInternal | null>;
   createClient(input: CreateClientInput): Promise<ClientAccountSummary>;
   updateClient(id: number, patch: UpdateClientInput): Promise<ClientAccountSummary>;

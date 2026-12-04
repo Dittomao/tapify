@@ -27,6 +27,7 @@ import {
   updateClientAccount,
 } from './client-ops';
 import { renderProfilePage } from './profile-page';
+import { APP_CSP, BASE_SECURITY_HEADERS, PROFILE_CSP } from './security';
 
 interface AuthenticatedRequest extends Request {
   adminSession?: SessionPayload;
@@ -42,12 +43,7 @@ function extractBearerToken(req: Request): string | null {
 }
 
 function getClientIp(req: Request): string {
-  const forwarded = req.header('x-forwarded-for');
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  return req.socket.remoteAddress ?? 'unknown';
+  return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
 function resolvePublicBaseUrl(req: Request): string {
@@ -55,10 +51,8 @@ function resolvePublicBaseUrl(req: Request): string {
   if (configured) {
     return configured.replace(/\/+$/, '');
   }
-  const proto = req.header('x-forwarded-proto')?.split(',')[0]?.trim() || req.protocol || 'http';
-  const host =
-    req.header('x-forwarded-host')?.split(',')[0]?.trim() || req.get('host') || 'localhost:3000';
-  return `${proto}://${host}`;
+  const proto = req.protocol || 'http';
+  return `${proto}://${req.get('host') || 'localhost:3000'}`;
 }
 
 function parsePositiveId(raw: string | string[] | undefined): number | null {
@@ -93,6 +87,10 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
       res.status(403).json({ error: 'Main administrator access required.' });
       return;
     }
+    if (!auth.isCurrentAdminSession(session)) {
+      res.status(401).json({ error: 'Admin session expired. Sign in again.' });
+      return;
+    }
     req.adminSession = session;
     req.rawToken = token ?? undefined;
     next();
@@ -113,9 +111,16 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
       res.status(403).json({ error: 'Client portal account required.' });
       return;
     }
-    const client = await store.getClientById(session.clientId);
+    const [client, clientSessionVersion] = await Promise.all([
+      store.getClientById(session.clientId),
+      store.getClientSessionVersion(session.clientId),
+    ]);
     if (!client || client.status !== 'active') {
       res.status(403).json({ error: 'This client account is currently suspended.' });
+      return;
+    }
+    if (clientSessionVersion === null || session.sv !== clientSessionVersion) {
+      res.status(401).json({ error: 'Client session expired. Sign in again.' });
       return;
     }
     req.clientSession = { ...session, clientId: session.clientId };
@@ -186,9 +191,20 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
     const token = extractBearerToken(req);
     const session = await auth.verifyToken(token);
     let activeSession = session;
+    if (activeSession?.role === 'admin' && !auth.isCurrentAdminSession(activeSession)) {
+      activeSession = null;
+    }
     if (activeSession?.role === 'client' && typeof activeSession.clientId === 'number') {
-      const client = await store.getClientById(activeSession.clientId);
-      if (!client || client.status !== 'active') {
+      const [client, clientSessionVersion] = await Promise.all([
+        store.getClientById(activeSession.clientId),
+        store.getClientSessionVersion(activeSession.clientId),
+      ]);
+      if (
+        !client ||
+        client.status !== 'active' ||
+        clientSessionVersion === null ||
+        activeSession.sv !== clientSessionVersion
+      ) {
         activeSession = null;
       }
     }
@@ -204,6 +220,17 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
 
   router.post('/api/auth/setup', async (req: Request, res: Response) => {
     res.set(NO_STORE_HEADERS);
+    if (
+      process.env.NODE_ENV === 'production' &&
+      process.env.ALLOW_ADMIN_SETUP !== 'true'
+    ) {
+      res.status(403).json({ error: 'Admin setup is disabled.' });
+      return;
+    }
+    if (auth.isConfigured()) {
+      res.status(409).json({ error: 'Admin account is already set up. Sign in instead.' });
+      return;
+    }
     const clientIp = getClientIp(req);
     const limit = auth.checkRateLimit(clientIp);
     if (!limit.allowed) {
@@ -214,17 +241,11 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
       return;
     }
 
-    if (auth.isConfigured()) {
-      res.status(409).json({ error: 'Admin account is already set up. Sign in instead.' });
-      return;
-    }
-
     const email = typeof req.body?.email === 'string' ? req.body.email : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
     try {
       const result = await auth.claimAdmin(email, password);
-      auth.clearRateLimit(clientIp);
       res.status(201).json({
         authenticated: true,
         role: 'admin',
@@ -278,7 +299,6 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
 
     if (expectedRole && result.role !== expectedRole) {
       auth.revokeToken(result.token);
-      auth.clearRateLimit(clientIp);
       res.status(403).json({
         error:
           expectedRole === 'admin'
@@ -288,7 +308,6 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
       return;
     }
 
-    auth.clearRateLimit(clientIp);
     if (result.role === 'client') {
       res.json({
         authenticated: true,
@@ -765,6 +784,19 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
         return;
       }
       try {
+        const existing = await store.getById(id);
+        if (!existing) {
+          res.status(404).json({ error: 'QR code not found.' });
+          return;
+        }
+        const confirmCode =
+          typeof req.body?.confirmCode === 'string'
+            ? req.body.confirmCode.trim().toUpperCase()
+            : '';
+        if (!confirmCode || confirmCode !== existing.code.toUpperCase()) {
+          res.status(400).json({ error: 'Type the card code to confirm deletion.' });
+          return;
+        }
         const deleted = await store.deleteQr(id, req.adminSession?.sub ?? 'admin');
         res.json({ deleted: true, id: deleted.id, code: deleted.code });
       } catch (err) {
@@ -1146,7 +1178,30 @@ export function createTapifyRouter(store: QrRepository, auth: AdminAuthManager):
 export function createTapifyApp(store: QrRepository, auth: AdminAuthManager): express.Express {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', false);
   app.use(express.json({ limit: '512kb' }));
+  app.use((req: Request, res: Response, next) => {
+    res.set(BASE_SECURITY_HEADERS);
+    res.set('Content-Security-Policy', req.path.startsWith('/p/') ? PROFILE_CSP : APP_CSP);
+    if (req.path === '/api' || req.path.startsWith('/api/')) {
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    }
+    next();
+  });
   app.use(createTapifyRouter(store, auth));
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (res.headersSent) return;
+    const status =
+      typeof err === 'object' &&
+      err !== null &&
+      ((err as { type?: string }).type === 'entity.too.large' ||
+        (err as { status?: number }).status === 413)
+        ? 413
+        : 400;
+    res
+      .status(status)
+      .set(NO_STORE_HEADERS)
+      .json({ error: status === 413 ? 'Request body too large.' : 'Invalid request.' });
+  });
   return app;
 }

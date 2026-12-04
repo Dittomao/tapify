@@ -246,8 +246,11 @@ test('Hosted profile mode activates without login, redirects /q to /p, renders O
   const base = `http://127.0.0.1:${port}`;
 
   // A near-limit data URL that is larger than Express's old 100kb JSON cap.
-  // Validation only needs a syntactically valid image data URL here.
-  const avatarDataUrl = `data:image/png;base64,${'A'.repeat(200_000)}`;
+  const avatarBytes = Buffer.alloc(200_000, 0x41);
+  for (const [index, byte] of [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].entries()) {
+    avatarBytes[index] = byte;
+  }
+  const avatarDataUrl = `data:image/png;base64,${avatarBytes.toString('base64')}`;
 
   const profile = {
     displayName: 'Kora Coffee Roasters',
@@ -536,9 +539,19 @@ test('Admin can permanently delete a QR with its profile and keep an audit snaps
     assert.equal(unauthenticated.status, 401);
 
     const { token } = await auth.claimAdmin('delete@tapify.test', 'DeletePass2026!');
-    const deletedRes = await fetch(`${base}/api/admin/qr/${record.id}`, {
+    const unconfirmedRes = await fetch(`${base}/api/admin/qr/${record.id}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(unconfirmedRes.status, 400);
+
+    const deletedRes = await fetch(`${base}/api/admin/qr/${record.id}`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ confirmCode: '7K2M9Q' }),
     });
     assert.equal(deletedRes.status, 200);
     const deleted = (await deletedRes.json()) as { deleted: boolean; code: string };

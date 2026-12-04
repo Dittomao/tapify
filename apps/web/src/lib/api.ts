@@ -31,7 +31,6 @@ export interface AuthSessionResponse {
 
 export interface PublicQrResponse {
   code: string;
-  serial: string | null;
   status: QrStatus | 'not_found';
   destinationType?: 'redirect' | 'profile';
   profileUrl?: string;
@@ -242,9 +241,10 @@ export const api = {
       body: JSON.stringify({ mode: 'profile', profile, label }),
     }),
 
-  deleteQr: (id: number) =>
+  deleteQr: (id: number, confirmCode: string) =>
     requestJson<{ deleted: true; id: number; code: string }>(`/api/admin/qr/${id}`, {
       method: 'DELETE',
+      body: JSON.stringify({ confirmCode }),
     }),
 
   updateQrStatus: (id: number, status: QrStatus) =>

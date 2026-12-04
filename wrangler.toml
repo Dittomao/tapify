@@ -2,14 +2,17 @@
 # Plain-English guide: docs/architecture/TEST_DEPLOY.md
 #
 # Quick deploy on a separate free Cloudflare account:
-#   1. npx wrangler logout && npx wrangler login   (sign into your NEW Cloudflare account)
+#   1. npx wrangler logout && npx wrangler login
 #   2. npx wrangler d1 create router-db
 #   3. Paste the returned database_id below
 #   4. npx wrangler d1 migrations apply router-db --remote
-#   5. npx wrangler secret put AUTH_SECRET
+#   5. npx wrangler secret put AUTH_SECRET (32+ random chars)
 #   6. npx wrangler secret put ADMIN_EMAIL
-#   7. npx wrangler secret put ADMIN_PASSWORD_HASH  (run: node scripts/hash-password.mjs)
-#   8. npm run build && npx wrangler deploy
+#   7. npx wrangler secret put ADMIN_PASSWORD_HASH (node scripts/hash-password.mjs)
+#   8. npx wrangler secret put PUBLIC_BASE_URL (exact https origin)
+#   9. npx pnpm@10.0.0 install --frozen-lockfile && npx pnpm@10.0.0 build
+#  10. npx wrangler@4.171.0 deploy
+# Migrations are a separate reviewed step, never part of the deploy command.
 #
 # Your test URL will be: https://qr-test.<your-new-subdomain>.workers.dev
 
@@ -18,12 +21,46 @@ main = "apps/web/src/edge/worker.ts"
 compatibility_date = "2026-01-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
+# Do not expose old immutable versions of the Worker at public URLs.
+preview_urls = false
 
 [assets]
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/q/*", "/p/*", "/api/*", "/health"]
+run_worker_first = [
+  "/q/*",
+  "/p/*",
+  "/api/*",
+  "/health",
+  "/",
+  "/admin*",
+  "/login*",
+  "/portal*",
+  "/activate*",
+  "/guides*",
+]
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+# Approximate per-location abuse brakes. Strict account/session state is
+# enforced in application code and D1; these stop rapid bursts cheaply.
+[[ratelimits]]
+name = "AUTH_RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "PUBLIC_RATE_LIMITER"
+namespace_id = "1002"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "ADMIN_RATE_LIMITER"
+namespace_id = "1003"
+simple = { limit = 120, period = 60 }
 
 [[d1_databases]]
 binding = "DB"

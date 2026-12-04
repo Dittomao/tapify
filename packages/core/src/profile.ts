@@ -139,6 +139,35 @@ export function normalizeProfileLink(
   return { valid: true, url: check.normalizedUrl };
 }
 
+function imageMagicMatches(mime: string, data: string): boolean {
+  try {
+    const binary = atob(data);
+    if (!binary) return false;
+    const byte = (index: number) => binary.charCodeAt(index);
+    if (mime === 'image/png') {
+      return (
+        byte(0) === 0x89 &&
+        byte(1) === 0x50 &&
+        byte(2) === 0x4e &&
+        byte(3) === 0x47 &&
+        byte(4) === 0x0d &&
+        byte(5) === 0x0a &&
+        byte(6) === 0x1a &&
+        byte(7) === 0x0a
+      );
+    }
+    if (mime === 'image/jpeg') {
+      return byte(0) === 0xff && byte(1) === 0xd8 && byte(2) === 0xff;
+    }
+    return (
+      binary.slice(0, 4) === 'RIFF' &&
+      binary.slice(8, 12) === 'WEBP'
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function validateProfileInput(input: ProfileInput): ProfileValidationResult {
   const errors: string[] = [];
   const displayName = (input.displayName ?? '').trim();
@@ -185,18 +214,22 @@ export function validateProfileInput(input: ProfileInput): ProfileValidationResu
   });
 
   let avatar: NormalizedProfile['avatar'] = null;
+  const removeAvatar = input.avatarDataUrl === null;
   const avatarDataUrl = input.avatarDataUrl?.trim();
   if (avatarDataUrl) {
     const match = avatarDataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
     if (!match) {
       errors.push('Profile picture must be a PNG, JPEG, or WebP image.');
     } else {
+      const mime = match[1] ?? 'image/jpeg';
       const data = match[2] ?? '';
       const bytes = Math.floor((data.length * 3) / 4);
       if (bytes > 250_000) {
         errors.push('Profile picture must be 250 KB or smaller.');
+      } else if (!imageMagicMatches(mime, data)) {
+        errors.push('Profile picture must contain a valid PNG, JPEG, or WebP image.');
       } else {
-        avatar = { mime: match[1] ?? 'image/jpeg', data };
+        avatar = { mime, data };
       }
     }
   }
@@ -210,6 +243,7 @@ export function validateProfileInput(input: ProfileInput): ProfileValidationResu
       headline,
       bio,
       avatar,
+      removeAvatar,
       links: normalizedLinks,
     },
   };

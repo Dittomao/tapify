@@ -70,6 +70,8 @@ export interface NormalizedProfile {
   headline: string | null;
   bio: string | null;
   avatar: { mime: string; data: string } | null;
+  /** Explicit null from the editor means "remove the stored picture". */
+  removeAvatar?: boolean;
   links: NormalizedProfileLink[];
 }
 

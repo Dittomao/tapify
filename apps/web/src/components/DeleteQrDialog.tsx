@@ -41,7 +41,7 @@ export function DeleteQrDialog({ qr, onClose, onDeleted }: DeleteQrDialogProps) 
     setDeleting(true);
     setError(null);
     try {
-      await api.deleteQr(activeQr.id);
+      await api.deleteQr(activeQr.id, activeQr.code);
       onDeleted(activeQr);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete this card.');
