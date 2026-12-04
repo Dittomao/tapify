@@ -15,6 +15,8 @@ export interface SessionPayload {
   role: 'admin' | 'client';
   clientId?: number;
   clientName?: string;
+  /** Credential/session generation. Bumped to revoke old tokens. */
+  sv: number;
   iat: number;
   exp: number;
 }
@@ -24,11 +26,16 @@ export interface AuthEnv {
   ADMIN_EMAIL?: string;
   ADMIN_PASSWORD?: string;
   ADMIN_PASSWORD_HASH?: string;
+  ADMIN_SESSION_VERSION?: string;
 }
 
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const CLIENT_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const RATE_LIMIT_MAX_ATTEMPTS = 10;
+// Cloudflare Workers currently rejects PBKDF2 iteration counts above 100,000.
+// Do not raise this without verifying the runtime; stored hashes carry their
+// own iteration count so a future platform increase can be migrated on login.
 const PBKDF2_ITERATIONS = 100_000;
 
 const textEncoder = new TextEncoder();
@@ -214,6 +221,12 @@ export class AdminAuthManager {
     return this.claimedCredential?.email ?? null;
   }
 
+  isCurrentAdminSession(session: SessionPayload | null): boolean {
+    return Boolean(
+      session && session.role === 'admin' && session.sv === this.getAdminSessionVersion()
+    );
+  }
+
   checkRateLimit(clientKey: string, now = Date.now()): { allowed: boolean; retryAfterSec?: number } {
     const entry = this.rateLimits.get(clientKey);
     if (!entry || now >= entry.resetAt) {
@@ -335,17 +348,23 @@ export class AdminAuthManager {
     return `${encodedPayload}.${sig}`;
   }
 
+  private getAdminSessionVersion(): number {
+    const parsed = Number(this.env.ADMIN_SESSION_VERSION ?? '1');
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+  }
+
   async issueToken(email: string, now = Date.now()): Promise<string> {
     return this.signPayload({
       sub: email,
       role: 'admin',
+      sv: this.getAdminSessionVersion(),
       iat: now,
-      exp: now + SESSION_TTL_MS,
+      exp: now + ADMIN_SESSION_TTL_MS,
     });
   }
 
   async issueClientToken(
-    client: { id: number; email: string; name: string },
+    client: { id: number; email: string; name: string; sessionVersion: number },
     now = Date.now()
   ): Promise<string> {
     return this.signPayload({
@@ -353,8 +372,9 @@ export class AdminAuthManager {
       role: 'client',
       clientId: client.id,
       clientName: client.name,
+      sv: client.sessionVersion,
       iat: now,
-      exp: now + SESSION_TTL_MS,
+      exp: now + CLIENT_SESSION_TTL_MS,
     });
   }
 
@@ -381,11 +401,25 @@ export class AdminAuthManager {
       const parsed = JSON.parse(
         textDecoder.decode(base64UrlToBytes(encodedPayload))
       ) as Partial<SessionPayload>;
-      if (!parsed.sub || typeof parsed.exp !== 'number' || now >= parsed.exp) {
+      if (
+        !parsed.sub ||
+        typeof parsed.exp !== 'number' ||
+        typeof parsed.iat !== 'number' ||
+        parsed.iat > now + 60_000 ||
+        parsed.exp <= parsed.iat ||
+        now >= parsed.exp ||
+        (parsed.role !== 'admin' && parsed.role !== 'client') ||
+        typeof parsed.sv !== 'number' ||
+        !Number.isInteger(parsed.sv) ||
+        parsed.sv < 1
+      ) {
         return null;
       }
-      const role = parsed.role === 'client' ? 'client' : 'admin';
-      if (role === 'client' && (typeof parsed.clientId !== 'number' || !Number.isInteger(parsed.clientId))) {
+      const role = parsed.role;
+      if (
+        role === 'client' &&
+        (typeof parsed.clientId !== 'number' || !Number.isInteger(parsed.clientId))
+      ) {
         return null;
       }
       return {
@@ -394,7 +428,8 @@ export class AdminAuthManager {
         ...(role === 'client'
           ? { clientId: parsed.clientId, clientName: parsed.clientName }
           : {}),
-        iat: typeof parsed.iat === 'number' ? parsed.iat : now,
+        sv: parsed.sv,
+        iat: parsed.iat,
         exp: parsed.exp,
       };
     } catch {

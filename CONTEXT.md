@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-02
 **Status:** redirect bridge, dashboard, client portal and hosted profile pages implemented
-**Repository:** `Dittomao/tapify` (private)
+**Repository:** `Dittomao/tapify` (public source; proprietary licence)
 
 ## What we are building
 

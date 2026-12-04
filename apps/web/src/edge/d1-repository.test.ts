@@ -295,11 +295,12 @@ test('Cloudflare Worker allows unauthenticated first-scan activation once, redir
   );
   assert.equal(activateRes.status, 200);
   const activated = (await activateRes.json()) as {
-    qr: { code: string; status: string; destination_url: string; label: string };
+    qr: { code: string; status: string; destination_url: string };
   };
   assert.equal(activated.qr.status, 'active');
   assert.equal(activated.qr.destination_url, 'https://example.com/worker-review');
-  assert.equal(activated.qr.label, 'Walk-in Client Card');
+  assert.equal(activated.qr.code, '7K2M9Q');
+  assert.equal('label' in activated.qr, false);
 
   // 3. Subsequent scan redirects immediately with 302 + no-store
   const secondScan = await worker.fetch(new Request('https://go.tapify.app/q/7K2M9Q'), env, ctx);

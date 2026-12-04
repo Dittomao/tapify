@@ -17,6 +17,14 @@ import { ActivatePage } from './ActivatePage';
 import { NfcGuidePage } from './NfcGuidePage';
 import { PublicStatusPage } from './PublicStatusPage';
 
+function safeDecodeRouteSegment(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return '';
+  }
+}
+
 function TapifyRoutes() {
   const { pathname, search, navigate } = useRouter();
   const [authReady, setAuthReady] = useState(false);
@@ -121,7 +129,7 @@ function TapifyRoutes() {
   // Public scan fallback route (/q/:code) when disabled or unknown
   const publicScanMatch = pathname.match(/^\/q\/([^/]+)\/?$/);
   if (publicScanMatch?.[1]) {
-    return <PublicStatusPage code={decodeURIComponent(publicScanMatch[1])} />;
+    return <PublicStatusPage code={safeDecodeRouteSegment(publicScanMatch[1])} />;
   }
 
   // Public NFC setup guide. This is documentation only; no tag API is involved.
@@ -141,7 +149,7 @@ function TapifyRoutes() {
     }
     return (
       <ActivatePage
-        code={decodeURIComponent(activateMatch[1])}
+        code={safeDecodeRouteSegment(activateMatch[1])}
         authenticated={authenticated && role === 'admin'}
         adminEmail={role === 'admin' ? adminEmail : null}
       />

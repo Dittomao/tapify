@@ -79,4 +79,4 @@ pnpm db:migrate:local
 
 ## License
 
-Private and proprietary. See [`LICENSE`](LICENSE).
+Public source, proprietary licence. The repository is visible for transparency and review; reuse is not permitted without permission. See [`LICENSE`](LICENSE) and [`SECURITY.md`](SECURITY.md).

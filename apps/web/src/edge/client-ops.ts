@@ -67,6 +67,7 @@ export async function authenticateUnifiedLogin(
     id: client.id,
     email: client.email,
     name: client.name,
+    sessionVersion: Number.isInteger(client.session_version) ? client.session_version : 1,
   });
 
   return {

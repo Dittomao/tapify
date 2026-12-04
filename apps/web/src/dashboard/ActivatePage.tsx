@@ -110,6 +110,15 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
     });
   }, [activatedResult, toast]);
 
+  // An activated card must never expose the setup surface again. The API
+  // already rejects writes, and the UI leaves the old activation URL entirely.
+  useEffect(() => {
+    if (activatedResult) return;
+    if (info?.status === 'active' || info?.status === 'disabled') {
+      window.location.replace(`/q/${encodeURIComponent(info.code)}`);
+    }
+  }, [activatedResult, info]);
+
   // Bring the success state into view and move focus to its heading. The
   // profile editor can leave the reader deep in a long form.
   useEffect(() => {
@@ -127,7 +136,7 @@ export function ActivatePage({ code, authenticated }: ActivatePageProps) {
       const res = await api.getPublicQr(code);
       setInfo(res);
     } catch {
-      setInfo({ code: code.toUpperCase(), serial: null, status: 'not_found' });
+      setInfo({ code: code.toUpperCase(), status: 'not_found' });
     } finally {
       setLoading(false);
     }

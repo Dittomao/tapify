@@ -9,7 +9,7 @@ import {
   type QrStatus,
 } from '@tapify/core';
 import { generateQrSvg, type QrErrorCorrection } from '@tapify/qr';
-import { AdminAuthManager, type AuthEnv } from './auth';
+import { AdminAuthManager, type AuthEnv, type SessionPayload } from './auth';
 import { executeBatchQrAction } from './batch';
 import {
   assignClientQrsAction,
@@ -20,16 +20,31 @@ import {
 } from './client-ops';
 import { D1QrRepository, type D1DatabaseLike } from './d1-repository';
 import { renderProfilePage } from './profile-page';
+import {
+  APP_CSP,
+  BASE_SECURITY_HEADERS,
+  isHtmlResponse,
+  PROFILE_CSP,
+  withSecurityHeaders,
+} from './security';
 import type { QrRepository } from './repository';
 
 export interface WorkerAssetsBinding {
   fetch(request: Request): Promise<Response>;
 }
 
+export interface RateLimitBinding {
+  limit(input: { key: string; delta?: number }): Promise<{ success: boolean }>;
+}
+
 export interface WorkerEnv extends AuthEnv {
   DB: D1DatabaseLike;
   PUBLIC_BASE_URL?: string;
   ASSETS?: WorkerAssetsBinding;
+  ALLOW_ADMIN_SETUP?: string;
+  AUTH_RATE_LIMITER?: RateLimitBinding;
+  PUBLIC_RATE_LIMITER?: RateLimitBinding;
+  ADMIN_RATE_LIMITER?: RateLimitBinding;
 }
 
 export interface WorkerExecutionContext {
@@ -41,6 +56,7 @@ function jsonResponse(data: unknown, status = 200, extraHeaders?: Record<string,
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
+      ...BASE_SECURITY_HEADERS,
       ...NO_STORE_HEADERS,
       ...extraHeaders,
     },
@@ -55,17 +71,54 @@ function extractBearerToken(request: Request): string | null {
 }
 
 function getClientIp(request: Request): string {
-  return (
-    request.headers.get('cf-connecting-ip') ||
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    'unknown'
-  );
+  // Cloudflare overwrites this header at the edge. Do not trust user-supplied
+  // X-Forwarded-For here; a forged header must not reset the rate-limit key.
+  return request.headers.get('cf-connecting-ip')?.trim() || 'unknown';
 }
 
 function resolveBaseUrl(request: Request, env: WorkerEnv): string {
   const configured = env.PUBLIC_BASE_URL?.trim();
-  if (configured) return configured.replace(/\/+$/, '');
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      if (
+        parsed.protocol !== 'https:' ||
+        parsed.username ||
+        parsed.password ||
+        parsed.search ||
+        parsed.hash ||
+        (parsed.pathname !== '/' && parsed.pathname !== '')
+      ) {
+        throw new Error('invalid public base URL');
+      }
+      return parsed.origin;
+    } catch {
+      throw new RequestError(503, 'Server base URL is not configured correctly.');
+    }
+  }
   return new URL(request.url).origin;
+}
+
+function getAdminSessionVersion(env: WorkerEnv): number {
+  const parsed = Number(env.ADMIN_SESSION_VERSION ?? '1');
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+}
+
+function isCurrentAdminSession(
+  session: SessionPayload | null,
+  env: WorkerEnv
+): session is SessionPayload & { role: 'admin' } {
+  return Boolean(session && session.role === 'admin' && session.sv === getAdminSessionVersion(env));
+}
+
+function hasStrongAuthSecret(env: WorkerEnv): boolean {
+  if (typeof env.AUTH_SECRET !== 'string') return false;
+  const secret = env.AUTH_SECRET.trim();
+  return (
+    secret.length >= 32 &&
+    !/^(replace|change|example|your)[-_ ]/i.test(secret) &&
+    !/placeholder|changeme|example/i.test(secret)
+  );
 }
 
 function parsePositiveId(raw: string | undefined): number | null {
@@ -79,14 +132,70 @@ function parseStatus(raw: unknown): QrStatus | null {
   return null;
 }
 
-async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
+class RequestError extends Error {
+  constructor(
+    readonly status: number,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
+function decodePathSegment(raw: string): string | null {
   try {
-    const parsed = await request.json();
-    return typeof parsed === 'object' && parsed !== null
-      ? (parsed as Record<string, unknown>)
-      : {};
+    return decodeURIComponent(raw);
   } catch {
-    return {};
+    return null;
+  }
+}
+
+const MAX_JSON_BODY_BYTES = 512 * 1024;
+
+async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
+  const contentType = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+  if (contentType && contentType !== 'application/json') {
+    throw new RequestError(415, 'Content-Type must be application/json.');
+  }
+  const declaredLength = Number(request.headers.get('content-length') ?? '');
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_JSON_BODY_BYTES) {
+    throw new RequestError(413, 'Request body too large.');
+  }
+  if (!request.body) return {};
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_JSON_BODY_BYTES) {
+        await reader.cancel();
+        throw new RequestError(413, 'Request body too large.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      throw new RequestError(400, 'Invalid JSON body.');
+    }
+    return parsed as Record<string, unknown>;
+  } catch (err) {
+    if (err instanceof RequestError) throw err;
+    throw new RequestError(400, 'Invalid JSON body.');
   }
 }
 
@@ -98,7 +207,11 @@ async function serveSpaFallback(
   if (!env.ASSETS) {
     return new Response(status === 410 ? 'QR code inactive' : 'Not found', {
       status,
-      headers: { 'Content-Type': 'text/plain; charset=utf-8', ...NO_STORE_HEADERS },
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        ...BASE_SECURITY_HEADERS,
+        ...NO_STORE_HEADERS,
+      },
     });
   }
   const indexReq = new Request(new URL('/index.html', request.url), { method: 'GET' });
@@ -107,6 +220,8 @@ async function serveSpaFallback(
     status,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': APP_CSP,
+      ...BASE_SECURITY_HEADERS,
       ...NO_STORE_HEADERS,
     },
   });
@@ -131,12 +246,74 @@ export function createWorkerHandler(
     ): Promise<Response> {
       const url = new URL(request.url);
       const { pathname, searchParams } = url;
+      try {
       const method = request.method.toUpperCase();
       const isHead = method === 'HEAD';
       const isGetOrHead = method === 'GET' || isHead;
       const repo = createRepo(env);
       const auth = cachedAuth ?? (cachedAuth = new AdminAuthManager(env));
       const baseUrl = resolveBaseUrl(request, env);
+
+      // A production Worker must never mint tokens from an ephemeral/absent
+      // signing key. Tests inject sharedAuth and are exempt.
+      if (
+        !sharedAuth &&
+        !hasStrongAuthSecret(env) &&
+        (pathname.startsWith('/api/auth/') ||
+          pathname.startsWith('/api/admin/') ||
+          pathname.startsWith('/api/client/'))
+      ) {
+        return jsonResponse({ error: 'Server authentication is not configured.' }, 503);
+      }
+
+      if (method === 'POST' || method === 'PATCH' || method === 'DELETE' || method === 'PUT') {
+        const origin = request.headers.get('origin');
+        if (origin && origin !== url.origin && origin !== baseUrl) {
+          return jsonResponse({ error: 'Cross-origin request rejected.' }, 403);
+        }
+        if (request.headers.get('sec-fetch-site') === 'cross-site') {
+          return jsonResponse({ error: 'Cross-site request rejected.' }, 403);
+        }
+      }
+
+      const clientIp = getClientIp(request);
+      if (
+        env.AUTH_RATE_LIMITER &&
+        (pathname === '/api/auth/login' || pathname === '/api/auth/setup')
+      ) {
+        const result = await env.AUTH_RATE_LIMITER.limit({ key: `auth:${clientIp}` });
+        if (!result.success) {
+          return jsonResponse(
+            { error: 'Too many sign-in attempts. Please wait before trying again.' },
+            429,
+            { 'Retry-After': '60' }
+          );
+        }
+      }
+      if (
+        env.PUBLIC_RATE_LIMITER &&
+        (pathname === '/api/activate' || pathname.startsWith('/api/activate/') ||
+          pathname === '/api/public/qr' || pathname.startsWith('/api/public/qr/'))
+      ) {
+        const result = await env.PUBLIC_RATE_LIMITER.limit({ key: `public:${clientIp}` });
+        if (!result.success) {
+          return jsonResponse(
+            { error: 'Too many requests. Please wait before trying again.' },
+            429,
+            { 'Retry-After': '60' }
+          );
+        }
+      }
+      if (env.ADMIN_RATE_LIMITER && pathname.startsWith('/api/admin/')) {
+        const result = await env.ADMIN_RATE_LIMITER.limit({ key: `admin:${clientIp}` });
+        if (!result.success) {
+          return jsonResponse(
+            { error: 'Too many admin requests. Please wait before trying again.' },
+            429,
+            { 'Retry-After': '60' }
+          );
+        }
+      }
 
       // 1. Health check (for external uptime monitors)
       if (method === 'GET' && pathname === '/health') {
@@ -151,7 +328,8 @@ export function createWorkerHandler(
       // 2. Public QR Redirect Bridge — GET /q/:code (302 Found + Cache-Control: no-store)
       const scanMatch = pathname.match(/^\/q\/([^/]+)\/?$/);
       if (isGetOrHead && scanMatch?.[1]) {
-        const rawCode = decodeURIComponent(scanMatch[1]);
+        const rawCode = decodePathSegment(scanMatch[1]);
+        if (rawCode === null) return serveSpaFallback(request, env, 404);
         const record = isValidCode(rawCode) ? await repo.getByCode(rawCode) : null;
         const decision = evaluateRedirect(record, rawCode);
 
@@ -161,7 +339,11 @@ export function createWorkerHandler(
           }
           return new Response(null, {
             status: 302,
-            headers: { Location: decision.location, ...decision.headers },
+            headers: {
+              Location: decision.location,
+              ...BASE_SECURITY_HEADERS,
+              ...decision.headers,
+            },
           });
         }
 
@@ -169,7 +351,11 @@ export function createWorkerHandler(
           const activateLocation = new URL(decision.location, url.origin).toString();
           return new Response(null, {
             status: 302,
-            headers: { Location: activateLocation, ...decision.headers },
+            headers: {
+              Location: activateLocation,
+              ...BASE_SECURITY_HEADERS,
+              ...decision.headers,
+            },
           });
         }
 
@@ -181,6 +367,7 @@ export function createWorkerHandler(
             status: 302,
             headers: {
               Location: new URL(decision.location, url.origin).toString(),
+              ...BASE_SECURITY_HEADERS,
               ...decision.headers,
             },
           });
@@ -192,45 +379,93 @@ export function createWorkerHandler(
       // 2b. Hosted profile page and avatar (public, server-rendered for link previews)
       const profileAvatarMatch = pathname.match(/^\/p\/([^/]+)\/avatar\/?$/);
       if (isGetOrHead && profileAvatarMatch?.[1]) {
-        const avatar = await repo.getProfileAvatarByCode(decodeURIComponent(profileAvatarMatch[1]));
-        if (!avatar) return new Response('Not found', { status: 404 });
-        const binary = Uint8Array.from(atob(avatar.data), (char) => char.charCodeAt(0));
-        return new Response(isHead ? null : binary, {
+        const avatarCode = decodePathSegment(profileAvatarMatch[1]);
+        if (avatarCode === null) {
+          return new Response('Not found', {
+            status: 404,
+            headers: { ...BASE_SECURITY_HEADERS, ...NO_STORE_HEADERS },
+          });
+        }
+        const avatar = await repo.getProfileAvatarByCode(avatarCode);
+        const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/webp']);
+        if (!avatar || !allowedMimes.has(avatar.mime)) {
+          return new Response('Not found', { status: 404, headers: BASE_SECURITY_HEADERS });
+        }
+        let binary: Uint8Array;
+        try {
+          binary = Uint8Array.from(atob(avatar.data), (char) => char.charCodeAt(0));
+        } catch {
+          return new Response('Not found', { status: 404, headers: BASE_SECURITY_HEADERS });
+        }
+        return new Response(isHead ? null : (binary.buffer as ArrayBuffer), {
           status: 200,
           headers: {
             'Content-Type': avatar.mime,
+            'Content-Disposition': 'inline; filename="avatar"',
             'Cache-Control': 'public, max-age=300',
-            'X-Content-Type-Options': 'nosniff',
+            ...BASE_SECURITY_HEADERS,
           },
         });
       }
 
       const profileMatch = pathname.match(/^\/p\/([^/]+)\/?$/);
       if (isGetOrHead && profileMatch?.[1]) {
-        const record = await repo.getByCode(decodeURIComponent(profileMatch[1]));
+        const profileCode = decodePathSegment(profileMatch[1]);
+        if (profileCode === null) {
+          return new Response('<!doctype html><title>Profile not found</title><p>This profile page is not available.</p>', {
+            status: 404,
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Content-Security-Policy': PROFILE_CSP,
+              ...BASE_SECURITY_HEADERS,
+              ...NO_STORE_HEADERS,
+            },
+          });
+        }
+        const record = await repo.getByCode(profileCode);
         if (!record || record.status === 'unassigned') {
           return new Response('<!doctype html><title>Profile not found</title><p>This profile page is not available.</p>', {
             status: 404,
-            headers: { 'Content-Type': 'text/html; charset=utf-8', ...NO_STORE_HEADERS },
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Content-Security-Policy': PROFILE_CSP,
+              ...BASE_SECURITY_HEADERS,
+              ...NO_STORE_HEADERS,
+            },
           });
         }
         if (record.status === 'disabled') {
           return new Response('<!doctype html><title>Profile disabled</title><p>This profile page is disabled.</p>', {
             status: 410,
-            headers: { 'Content-Type': 'text/html; charset=utf-8', ...NO_STORE_HEADERS },
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Content-Security-Policy': PROFILE_CSP,
+              ...BASE_SECURITY_HEADERS,
+              ...NO_STORE_HEADERS,
+            },
           });
         }
         if (record.destination_type !== 'profile') {
           return new Response('<!doctype html><title>Profile not found</title><p>This card does not have a profile page.</p>', {
             status: 404,
-            headers: { 'Content-Type': 'text/html; charset=utf-8', ...NO_STORE_HEADERS },
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Content-Security-Policy': PROFILE_CSP,
+              ...BASE_SECURITY_HEADERS,
+              ...NO_STORE_HEADERS,
+            },
           });
         }
         const profile = await repo.getProfileByQrId(record.id);
         if (!profile) {
           return new Response('<!doctype html><title>Profile not found</title><p>This profile page has not been set up.</p>', {
             status: 404,
-            headers: { 'Content-Type': 'text/html; charset=utf-8', ...NO_STORE_HEADERS },
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Content-Security-Policy': PROFILE_CSP,
+              ...BASE_SECURITY_HEADERS,
+              ...NO_STORE_HEADERS,
+            },
           });
         }
         const html = renderProfilePage(profile, {
@@ -242,7 +477,8 @@ export function createWorkerHandler(
           status: 200,
           headers: {
             'Content-Type': 'text/html; charset=utf-8',
-            'X-Content-Type-Options': 'nosniff',
+            'Content-Security-Policy': PROFILE_CSP,
+            ...BASE_SECURITY_HEADERS,
             ...NO_STORE_HEADERS,
           },
         });
@@ -251,9 +487,20 @@ export function createWorkerHandler(
       // 3. Auth API
       if (method === 'GET' && pathname === '/api/auth/status') {
         let session = await auth.verifyToken(extractBearerToken(request));
+        if (session?.role === 'admin' && !isCurrentAdminSession(session, env)) {
+          session = null;
+        }
         if (session?.role === 'client' && typeof session.clientId === 'number') {
-          const client = await repo.getClientById(session.clientId);
-          if (!client || client.status !== 'active') {
+          const [client, clientSessionVersion] = await Promise.all([
+            repo.getClientById(session.clientId),
+            repo.getClientSessionVersion(session.clientId),
+          ]);
+          if (
+            !client ||
+            client.status !== 'active' ||
+            clientSessionVersion === null ||
+            session.sv !== clientSessionVersion
+          ) {
             session = null;
           }
         }
@@ -268,6 +515,12 @@ export function createWorkerHandler(
       }
 
       if (method === 'POST' && pathname === '/api/auth/setup') {
+        if (auth.isConfigured()) {
+          return jsonResponse({ error: 'Admin account is already set up. Sign in instead.' }, 409);
+        }
+        if (env.ALLOW_ADMIN_SETUP !== 'true') {
+          return jsonResponse({ error: 'Admin setup is disabled.' }, 403);
+        }
         const clientIp = getClientIp(request);
         const limit = auth.checkRateLimit(clientIp);
         if (!limit.allowed) {
@@ -277,16 +530,12 @@ export function createWorkerHandler(
             { 'Retry-After': String(limit.retryAfterSec ?? 60) }
           );
         }
-        if (auth.isConfigured()) {
-          return jsonResponse({ error: 'Admin account is already set up. Sign in instead.' }, 409);
-        }
         const body = await readJsonBody(request);
         try {
           const res = await auth.claimAdmin(
             typeof body.email === 'string' ? body.email : '',
             typeof body.password === 'string' ? body.password : ''
           );
-          auth.clearRateLimit(clientIp);
           return jsonResponse(
             {
               authenticated: true,
@@ -322,6 +571,19 @@ export function createWorkerHandler(
           body.expectedRole === 'admin' || body.expectedRole === 'client'
             ? body.expectedRole
             : null;
+        const emailKey = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+        if (env.AUTH_RATE_LIMITER && emailKey) {
+          const perEmail = await env.AUTH_RATE_LIMITER.limit({
+            key: `auth-email:${emailKey}`,
+          });
+          if (!perEmail.success) {
+            return jsonResponse(
+              { error: 'Too many sign-in attempts. Please wait before trying again.' },
+              429,
+              { 'Retry-After': '60' }
+            );
+          }
+        }
         const result = await authenticateUnifiedLogin(
           repo,
           auth,
@@ -340,7 +602,6 @@ export function createWorkerHandler(
         }
         if (expectedRole && result.role !== expectedRole) {
           auth.revokeToken(result.token);
-          auth.clearRateLimit(clientIp);
           return jsonResponse(
             {
               error:
@@ -351,7 +612,6 @@ export function createWorkerHandler(
             403
           );
         }
-        auth.clearRateLimit(clientIp);
         if (result.role === 'client') {
           return jsonResponse({
             authenticated: true,
@@ -380,7 +640,11 @@ export function createWorkerHandler(
       // 4. Public QR Status & First-Scan Activation (unassigned cards only)
       const publicQrMatch = pathname.match(/^\/api\/public\/qr\/([^/]+)\/?$/);
       if (method === 'GET' && publicQrMatch?.[1]) {
-        const normalized = normalizeCode(decodeURIComponent(publicQrMatch[1]));
+        const decoded = decodePathSegment(publicQrMatch[1]);
+        if (decoded === null) {
+          return jsonResponse({ status: 'not_found', code: '' }, 404);
+        }
+        const normalized = normalizeCode(decoded);
         if (!isValidCode(normalized)) {
           return jsonResponse({ status: 'not_found', code: normalized }, 404);
         }
@@ -390,7 +654,6 @@ export function createWorkerHandler(
         }
         return jsonResponse({
           code: record.code,
-          serial: record.serial,
           status: record.status,
           destinationType: record.destination_type,
           profileUrl: `${baseUrl}/p/${encodeURIComponent(record.code)}`,
@@ -400,6 +663,22 @@ export function createWorkerHandler(
 
       const activateMatch = pathname.match(/^\/api\/activate\/([^/]+)\/?$/);
       if (method === 'POST' && activateMatch?.[1]) {
+        const activateCode = decodePathSegment(activateMatch[1]);
+        if (activateCode === null || !isValidCode(activateCode)) {
+          return jsonResponse({ error: 'QR code not found.' }, 404);
+        }
+        if (env.PUBLIC_RATE_LIMITER) {
+          const perCode = await env.PUBLIC_RATE_LIMITER.limit({
+            key: `activate-code:${activateCode}`,
+          });
+          if (!perCode.success) {
+            return jsonResponse(
+              { error: 'Too many activation attempts. Please wait before trying again.' },
+              429,
+              { 'Retry-After': '60' }
+            );
+          }
+        }
         const rateKey = `activate:${getClientIp(request)}`;
         const limit = auth.checkRateLimit(rateKey);
         if (!limit.allowed) {
@@ -414,7 +693,10 @@ export function createWorkerHandler(
         const trimmedLabel = typeof body.label === 'string' ? body.label.trim() : '';
         const label = trimmedLabel ? trimmedLabel : undefined;
         const session = await auth.verifyToken(extractBearerToken(request));
-        const changedBy = session?.sub ?? 'first-scan';
+        // Activation is a public, anonymous action. Authenticated client tokens
+        // must not turn it into a tenant/admin read or influence the audit actor.
+        const adminSession = isCurrentAdminSession(session, env) ? session : null;
+        const changedBy = adminSession?.sub ?? 'first-scan';
 
         try {
           const mode = body.mode === 'profile' ? 'profile' : 'redirect';
@@ -430,20 +712,18 @@ export function createWorkerHandler(
               );
             }
             const activated = await repo.activateProfileByCode(
-              decodeURIComponent(activateMatch[1]),
+              activateCode,
               validation.value,
               label,
               changedBy
             );
             auth.clearRateLimit(rateKey);
             return jsonResponse({
-              qr: session
+              qr: adminSession
                 ? activated
                 : {
                     id: activated.id,
                     code: activated.code,
-                    serial: activated.serial,
-                    label: activated.label,
                     destination_url: activated.destination_url,
                     destination_type: activated.destination_type,
                     status: activated.status,
@@ -455,20 +735,18 @@ export function createWorkerHandler(
           }
 
           const activated = await repo.activateByCode(
-            decodeURIComponent(activateMatch[1]),
+            activateCode,
             typeof body.destinationUrl === 'string' ? body.destinationUrl : '',
             label,
             changedBy
           );
           auth.clearRateLimit(rateKey);
           return jsonResponse({
-            qr: session
+            qr: adminSession
               ? activated
               : {
                   id: activated.id,
                   code: activated.code,
-                  serial: activated.serial,
-                  label: activated.label,
                   destination_url: activated.destination_url,
                   destination_type: activated.destination_type,
                   status: activated.status,
@@ -496,6 +774,9 @@ export function createWorkerHandler(
         }
         if (session.role !== 'admin') {
           return jsonResponse({ error: 'Main administrator access required.' }, 403);
+        }
+        if (!isCurrentAdminSession(session, env)) {
+          return jsonResponse({ error: 'Admin session expired. Sign in again.' }, 401);
         }
 
         if (method === 'GET' && pathname === '/api/admin/overview') {
@@ -670,6 +951,16 @@ export function createWorkerHandler(
           }
           if (method === 'DELETE') {
             try {
+              const existing = await repo.getById(id);
+              if (!existing) {
+                return jsonResponse({ error: 'QR code not found.' }, 404);
+              }
+              const body = await readJsonBody(request);
+              const confirmCode =
+                typeof body.confirmCode === 'string' ? body.confirmCode.trim().toUpperCase() : '';
+              if (!confirmCode || confirmCode !== existing.code.toUpperCase()) {
+                return jsonResponse({ error: 'Type the card code to confirm deletion.' }, 400);
+              }
               const deleted = await repo.deleteQr(id, session.sub);
               return jsonResponse({ deleted: true, id: deleted.id, code: deleted.code });
             } catch (err) {
@@ -837,9 +1128,15 @@ export function createWorkerHandler(
         if (session.role !== 'client' || typeof session.clientId !== 'number') {
           return jsonResponse({ error: 'Client portal account required.' }, 403);
         }
-        const clientAccount = await repo.getClientById(session.clientId);
+        const [clientAccount, clientSessionVersion] = await Promise.all([
+          repo.getClientById(session.clientId),
+          repo.getClientSessionVersion(session.clientId),
+        ]);
         if (!clientAccount || clientAccount.status !== 'active') {
           return jsonResponse({ error: 'This client account is currently suspended.' }, 403);
+        }
+        if (clientSessionVersion === null || session.sv !== clientSessionVersion) {
+          return jsonResponse({ error: 'Client session expired. Sign in again.' }, 401);
         }
         const clientId = session.clientId;
 
@@ -850,7 +1147,30 @@ export function createWorkerHandler(
           ]);
           return jsonResponse({
             ...overview,
-            client: clientAccount,
+            recentChanges: overview.recentChanges.map((change) => ({
+              id: change.id,
+              qr_id: change.qr_id,
+              old_url: change.old_url,
+              new_url: change.new_url,
+              changed_at: change.changed_at,
+              change_kind: change.change_kind,
+              detail: change.detail,
+              code: change.code,
+              label: change.label,
+            })),
+            client: {
+              id: clientAccount.id,
+              name: clientAccount.name,
+              email: clientAccount.email,
+              status: clientAccount.status,
+              qr_count: clientAccount.qr_count,
+              active_qr_count: clientAccount.active_qr_count,
+              unassigned_qr_count: clientAccount.unassigned_qr_count,
+              total_scans: clientAccount.total_scans,
+              pending_requests: clientAccount.pending_requests,
+              created_at: clientAccount.created_at,
+              updated_at: clientAccount.updated_at,
+            },
             pendingRequests: requests.filter((r) => r.status === 'pending').length,
             publicBaseUrl: baseUrl,
           });
@@ -874,7 +1194,19 @@ export function createWorkerHandler(
             if (!detail || detail.qr.owner_client_id !== clientId) {
               return jsonResponse({ error: 'QR code not found.' }, 404);
             }
-            return jsonResponse({ ...detail, publicBaseUrl: baseUrl });
+            return jsonResponse({
+              ...detail,
+              changes: detail.changes.map((change) => ({
+                id: change.id,
+                qr_id: change.qr_id,
+                old_url: change.old_url,
+                new_url: change.new_url,
+                changed_at: change.changed_at,
+                change_kind: change.change_kind,
+                detail: change.detail,
+              })),
+              publicBaseUrl: baseUrl,
+            });
           }
 
           if (method === 'PATCH') {
@@ -935,7 +1267,20 @@ export function createWorkerHandler(
 
         if (method === 'GET' && pathname === '/api/client/requests') {
           const requests = await repo.listQrRequests({ clientId });
-          return jsonResponse({ requests });
+          return jsonResponse({
+            requests: requests.map((request) => ({
+              id: request.id,
+              client_id: request.client_id,
+              client_name: request.client_name,
+              requested_count: request.requested_count,
+              approved_count: request.approved_count,
+              status: request.status,
+              client_note: request.client_note,
+              admin_note: request.admin_note,
+              created_at: request.created_at,
+              reviewed_at: request.reviewed_at,
+            })),
+          });
         }
 
         if (method === 'POST' && pathname === '/api/client/requests') {
@@ -956,14 +1301,30 @@ export function createWorkerHandler(
         return jsonResponse({ error: 'API endpoint not found.' }, 404);
       }
 
+      if (pathname === '/api' || pathname.startsWith('/api/')) {
+        return jsonResponse({ error: 'API endpoint not found.' }, 404);
+      }
+
       // 6. Serve static Vite assets + SPA fallback
       if (env.ASSETS) {
         const assetResponse = await env.ASSETS.fetch(request);
         if (assetResponse.status !== 404) {
-          return assetResponse;
+          return withSecurityHeaders(assetResponse, {
+            csp: isHtmlResponse(assetResponse) ? APP_CSP : undefined,
+          });
         }
       }
       return serveSpaFallback(request, env, 200);
+      } catch (err) {
+        if (err instanceof RequestError) {
+          return jsonResponse({ error: err.message }, err.status);
+        }
+        console.error(
+          'worker-request-failed',
+          err instanceof Error ? `${err.name}: ${err.message}` : String(err)
+        );
+        return jsonResponse({ error: 'Internal server error.' }, 500);
+      }
     },
   };
 }

@@ -286,12 +286,18 @@ export class TapifyStore implements QrRepository {
       if (this.codeIndex.has(normalized)) {
         throw new Error(`Code "${normalized}" already exists.`);
       }
+      if (this.deletions.some((record) => record.code === normalized)) {
+        throw new Error(`Code "${normalized}" was deleted and cannot be reused.`);
+      }
       return normalized;
     }
 
     for (let attempt = 0; attempt < 25; attempt++) {
       const candidate = generateCode(6);
-      if (!this.codeIndex.has(candidate)) {
+      if (
+        !this.codeIndex.has(candidate) &&
+        !this.deletions.some((record) => record.code === candidate)
+      ) {
         return candidate;
       }
     }
@@ -685,7 +691,7 @@ export class TapifyStore implements QrRepository {
     const id = this.codeIndex.get(code);
     if (id === undefined) return null;
     const link = this.links.get(id);
-    if (!link || link.destination_type !== 'profile' || link.status === 'unassigned') return null;
+    if (!link || link.destination_type !== 'profile' || link.status !== 'active') return null;
     const profile = this.profiles.get(id);
     if (!profile?.avatar_data || !profile.avatar_mime) return null;
     return {
@@ -698,7 +704,8 @@ export class TapifyStore implements QrRepository {
   async saveProfile(
     qrId: number,
     profile: NormalizedProfile,
-    changedBy: string
+    changedBy: string,
+    activateIfUnassigned = true
   ): Promise<ProfileSummary> {
     const link = this.links.get(qrId);
     if (!link) throw new Error('QR code not found.');
@@ -724,10 +731,20 @@ export class TapifyStore implements QrRepository {
       display_name: profile.displayName,
       headline: profile.headline,
       bio: profile.bio,
-      has_avatar: Boolean(profile.avatar || existing?.avatar_data),
-      avatar_updated_at: profile.avatar ? now : (existing?.avatar_updated_at ?? null),
-      avatar_data: profile.avatar?.data ?? existing?.avatar_data ?? null,
-      avatar_mime: profile.avatar?.mime ?? existing?.avatar_mime ?? null,
+      has_avatar: profile.removeAvatar
+        ? false
+        : Boolean(profile.avatar || existing?.avatar_data),
+      avatar_updated_at: profile.removeAvatar
+        ? null
+        : profile.avatar
+          ? now
+          : (existing?.avatar_updated_at ?? null),
+      avatar_data: profile.removeAvatar
+        ? null
+        : (profile.avatar?.data ?? existing?.avatar_data ?? null),
+      avatar_mime: profile.removeAvatar
+        ? null
+        : (profile.avatar?.mime ?? existing?.avatar_mime ?? null),
       links,
       created_at: existing?.created_at ?? now,
       updated_at: now,
@@ -737,8 +754,9 @@ export class TapifyStore implements QrRepository {
     this.links.set(qrId, {
       ...link,
       destination_type: 'profile',
-      status: link.status === 'unassigned' ? 'active' : link.status,
-      activated_at: link.status === 'unassigned' ? now : link.activated_at,
+      status: activateIfUnassigned && link.status === 'unassigned' ? 'active' : link.status,
+      activated_at:
+        activateIfUnassigned && link.status === 'unassigned' ? now : link.activated_at,
       updated_at: now,
     });
     this.changes.push({
@@ -773,7 +791,7 @@ export class TapifyStore implements QrRepository {
     // A reset card may still hold the previous owner's profile. Public setup
     // starts from a clean page, so an old avatar or links can never carry over.
     this.profiles.delete(id);
-    await this.saveProfile(id, profile, changedBy);
+    await this.saveProfile(id, profile, changedBy, false);
     const now = new Date().toISOString();
     const updated: QrLink = {
       ...existing,
@@ -1041,6 +1059,10 @@ export class TapifyStore implements QrRepository {
     return client ? this.summarizeClient(client) : null;
   }
 
+  async getClientSessionVersion(id: number): Promise<number | null> {
+    return this.clients.get(id)?.session_version ?? null;
+  }
+
   async getClientAuthByEmail(email: string): Promise<ClientAccountInternal | null> {
     const normalized = email.trim().toLowerCase();
     const id = this.clientEmailIndex.get(normalized);
@@ -1074,6 +1096,7 @@ export class TapifyStore implements QrRepository {
       password_hash: input.passwordHash,
       status: 'active',
       notes: cleanOptionalText(input.notes, 400),
+      session_version: 1,
       created_at: now,
       updated_at: now,
     };
@@ -1116,6 +1139,10 @@ export class TapifyStore implements QrRepository {
     const nextNotes =
       patch.notes !== undefined ? cleanOptionalText(patch.notes, 400) : existing.notes;
     const nextHash = patch.passwordHash ?? existing.password_hash;
+    const revokeSessions =
+      patch.passwordHash !== undefined ||
+      nextEmail !== existing.email ||
+      nextStatus !== existing.status;
 
     const updated: ClientAccountInternal = {
       ...existing,
@@ -1124,6 +1151,7 @@ export class TapifyStore implements QrRepository {
       password_hash: nextHash,
       status: nextStatus,
       notes: nextNotes,
+      session_version: revokeSessions ? existing.session_version + 1 : existing.session_version,
       updated_at: new Date().toISOString(),
     };
 

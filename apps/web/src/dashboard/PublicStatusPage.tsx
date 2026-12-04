@@ -44,7 +44,7 @@ export function PublicStatusPage({ code }: PublicStatusPageProps) {
     api
       .getPublicQr(code)
       .then((res) => setInfo(res))
-      .catch(() => setInfo({ code: code.toUpperCase(), serial: null, status: 'not_found' }))
+      .catch(() => setInfo({ code: code.toUpperCase(), status: 'not_found' }))
       .finally(() => setLoading(false));
   }, [code]);
 

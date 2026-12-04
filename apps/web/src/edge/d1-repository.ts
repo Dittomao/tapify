@@ -105,11 +105,24 @@ export class D1QrRepository implements QrRepository {
           password_hash TEXT NOT NULL,
           status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
           notes TEXT,
+          session_version INTEGER NOT NULL DEFAULT 1,
           created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )`
       )
       .run();
+    const { results: clientCols } = await this.db
+      .prepare('PRAGMA table_info(client_accounts)')
+      .all<{ name: string }>();
+    if (!clientCols.some((column) => column.name === 'session_version')) {
+      try {
+        await this.db
+          .prepare('ALTER TABLE client_accounts ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1')
+          .run();
+      } catch {
+        // Column may already have been added concurrently
+      }
+    }
     await this.db
       .prepare(
         `CREATE TABLE IF NOT EXISTS qr_requests (
@@ -351,6 +364,19 @@ export class D1QrRepository implements QrRepository {
     return found !== null;
   }
 
+  private async isCodeTombstoned(code: string): Promise<boolean> {
+    try {
+      const row = await this.db
+        .prepare('SELECT 1 AS found FROM qr_deletions WHERE code = ? LIMIT 1')
+        .bind(code)
+        .first<{ found: number }>();
+      return row !== null;
+    } catch {
+      // A partially migrated database must not silently reuse deleted codes.
+      return true;
+    }
+  }
+
   private async allocateUniqueCode(preferred?: string | null): Promise<string> {
     if (preferred && preferred.trim()) {
       const normalized = normalizeCode(preferred);
@@ -361,13 +387,16 @@ export class D1QrRepository implements QrRepository {
       if (existing) {
         throw new Error(`Code "${normalized}" already exists.`);
       }
+      if (await this.isCodeTombstoned(normalized)) {
+        throw new Error(`Code "${normalized}" was deleted and cannot be reused.`);
+      }
       return normalized;
     }
 
     for (let attempt = 0; attempt < 25; attempt++) {
       const candidate = generateCode(6);
       const existing = await this.getByCode(candidate);
-      if (!existing) {
+      if (!existing && !(await this.isCodeTombstoned(candidate))) {
         return candidate;
       }
     }
@@ -618,7 +647,7 @@ export class D1QrRepository implements QrRepository {
       .bind(nextLabel, check.normalizedUrl, now, now, existing.id)
       .run();
 
-    if (updateRes.meta?.changes === 0) {
+    if (updateRes.meta?.changes !== 1) {
       throw new Error(
         'This QR code is already activated or disabled. Edit it from the admin dashboard.'
       );
@@ -684,7 +713,7 @@ export class D1QrRepository implements QrRepository {
       .prepare(
         `SELECT p.avatar_data, p.avatar_mime, p.updated_at
          FROM profiles p JOIN qr_links q ON q.id = p.qr_id
-         WHERE q.code = ? AND q.destination_type = 'profile' AND q.status != 'unassigned' AND p.avatar_data IS NOT NULL`
+         WHERE q.code = ? AND q.destination_type = 'profile' AND q.status = 'active' AND p.avatar_data IS NOT NULL`
       )
       .bind(code)
       .first<{ avatar_data: string; avatar_mime: string; updated_at: string }>();
@@ -695,7 +724,8 @@ export class D1QrRepository implements QrRepository {
   async saveProfile(
     qrId: number,
     profile: NormalizedProfile,
-    changedBy: string
+    changedBy: string,
+    activateIfUnassigned = true
   ): Promise<ProfileSummary> {
     await this.ensureProfileSchema();
     const link = await this.getById(qrId);
@@ -707,8 +737,12 @@ export class D1QrRepository implements QrRepository {
       .first<{ avatar_data: string | null; avatar_mime: string | null }>();
 
     const now = new Date().toISOString();
-    const avatarData = profile.avatar?.data ?? existing?.avatar_data ?? null;
-    const avatarMime = profile.avatar?.mime ?? existing?.avatar_mime ?? null;
+    const avatarData = profile.removeAvatar
+      ? null
+      : (profile.avatar?.data ?? existing?.avatar_data ?? null);
+    const avatarMime = profile.removeAvatar
+      ? null
+      : (profile.avatar?.mime ?? existing?.avatar_mime ?? null);
 
     const statements: D1PreparedStatementLike[] = [
       this.db
@@ -742,12 +776,12 @@ export class D1QrRepository implements QrRepository {
         .prepare(
           `UPDATE qr_links
            SET destination_type = 'profile',
-               status = CASE WHEN status = 'unassigned' THEN 'active' ELSE status END,
-               activated_at = CASE WHEN status = 'unassigned' THEN ? ELSE activated_at END,
+               status = CASE WHEN status = 'unassigned' AND ? = 1 THEN 'active' ELSE status END,
+               activated_at = CASE WHEN status = 'unassigned' AND ? = 1 THEN ? ELSE activated_at END,
                updated_at = ?
            WHERE id = ?`
         )
-        .bind(now, now, qrId),
+        .bind(activateIfUnassigned ? 1 : 0, activateIfUnassigned ? 1 : 0, now, now, qrId),
       this.db
         .prepare(
           `INSERT INTO qr_changes (qr_id, old_url, new_url, changed_by, changed_at, change_kind, detail)
@@ -821,16 +855,19 @@ export class D1QrRepository implements QrRepository {
           .bind(existing.id),
         this.db.prepare('DELETE FROM profiles WHERE qr_id = ?').bind(existing.id),
       ]);
-      await this.saveProfile(existing.id, profile, changedBy);
+      await this.saveProfile(existing.id, profile, changedBy, false);
       profileWritten = true;
-      await this.db
+      const finalUpdate = await this.db
         .prepare(
           `UPDATE qr_links
            SET label = ?, destination_url = NULL, destination_type = 'profile', status = 'active', activated_at = COALESCE(activated_at, ?), updated_at = ?
-           WHERE id = ?`
+           WHERE id = ? AND status = 'active'`
         )
         .bind(nextLabel, now, now, existing.id)
         .run();
+      if (finalUpdate.meta?.changes !== 1) {
+        throw new Error('This QR code was changed during activation. Try again.');
+      }
     } catch (err) {
       // Put the card back into first-scan setup when the profile write did not
       // complete. Once saveProfile has committed, the page is usable, so keep
@@ -1254,13 +1291,22 @@ export class D1QrRepository implements QrRepository {
     return row ? this.normalizeClientSummary(row) : null;
   }
 
+  async getClientSessionVersion(id: number): Promise<number | null> {
+    await this.ensureClientSchema();
+    const row = await this.db
+      .prepare('SELECT session_version FROM client_accounts WHERE id = ?')
+      .bind(id)
+      .first<{ session_version: number }>();
+    return row ? Number(row.session_version) : null;
+  }
+
   async getClientAuthByEmail(email: string): Promise<ClientAccountInternal | null> {
     await this.ensureClientSchema();
     const normalized = email.trim().toLowerCase();
     if (!normalized) return null;
     return this.db
       .prepare(
-        'SELECT id, name, email, password_hash, status, notes, created_at, updated_at FROM client_accounts WHERE lower(email) = lower(?) LIMIT 1'
+        'SELECT id, name, email, password_hash, status, notes, session_version, created_at, updated_at FROM client_accounts WHERE lower(email) = lower(?) LIMIT 1'
       )
       .bind(normalized)
       .first<ClientAccountInternal>();
@@ -1310,7 +1356,7 @@ export class D1QrRepository implements QrRepository {
     await this.ensureClientSchema();
     const existing = await this.db
       .prepare(
-        'SELECT id, name, email, password_hash, status, notes, created_at, updated_at FROM client_accounts WHERE id = ?'
+        'SELECT id, name, email, password_hash, status, notes, session_version, created_at, updated_at FROM client_accounts WHERE id = ?'
       )
       .bind(id)
       .first<ClientAccountInternal>();
@@ -1349,15 +1395,22 @@ export class D1QrRepository implements QrRepository {
     const nextNotes =
       patch.notes !== undefined ? cleanOptionalText(patch.notes, 400) : existing.notes;
     const nextHash = patch.passwordHash ?? existing.password_hash;
+    const revokeSessions =
+      patch.passwordHash !== undefined ||
+      nextEmail !== existing.email ||
+      nextStatus !== existing.status;
+    const nextSessionVersion = revokeSessions
+      ? existing.session_version + 1
+      : existing.session_version;
     const now = new Date().toISOString();
 
     await this.db
       .prepare(
         `UPDATE client_accounts
-         SET name = ?, email = ?, password_hash = ?, status = ?, notes = ?, updated_at = ?
+         SET name = ?, email = ?, password_hash = ?, status = ?, notes = ?, session_version = ?, updated_at = ?
          WHERE id = ?`
       )
-      .bind(nextName, nextEmail, nextHash, nextStatus, nextNotes, now, id)
+      .bind(nextName, nextEmail, nextHash, nextStatus, nextNotes, nextSessionVersion, now, id)
       .run();
 
     const updated = await this.getClientById(id);
